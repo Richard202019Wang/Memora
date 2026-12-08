@@ -1,43 +1,89 @@
 package com.memora.account;
 
 import java.security.Principal;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.mail.MailException;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1")
 class AccountController {
-    private final JdbcClient db;
-    private final PasswordEncoder passwords;
+    private static final String ADDRESS = "[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+";
+    private final Accounts accounts;
+    private final VerificationCodes codes;
+    private final RegistrationMail mail;
+    private final SocialLogin social;
 
-    AccountController(JdbcClient db, PasswordEncoder passwords) {
-        this.db = db;
-        this.passwords = passwords;
+    AccountController(Accounts accounts, VerificationCodes codes, RegistrationMail mail, SocialLogin social) {
+        this.accounts = accounts;
+        this.codes = codes;
+        this.mail = mail;
+        this.social = social;
     }
 
+    record CodeRequest(@NotBlank @Size(max = 254) @Email @Pattern(regexp = ADDRESS) String email) {}
     record Registration(@NotBlank @Pattern(regexp = "[a-zA-Z0-9._-]{3,40}") String username,
-                        @NotBlank @Size(min = 8, max = 128) String password) {}
-    record SessionInfo(String username, String csrfToken) {}
+                        @NotBlank @Size(max = 254) @Email @Pattern(regexp = ADDRESS) String email,
+                        @NotBlank @Pattern(regexp = "[0-9]{6}") String code,
+                        @NotBlank @Size(max = 128) String password) {}
+    record SessionInfo(String username, String csrfToken, String mailMode, List<String> providers) {}
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<Void> invalidInput() {
+        return ResponseEntity.badRequest().build();
+    }
 
     @GetMapping("/session")
     SessionInfo session(Principal principal, CsrfToken csrf) {
-        return new SessionInfo(principal == null ? null : principal.getName(), csrf.getToken());
+        return new SessionInfo(principal == null ? null : principal.getName(), csrf.getToken(),
+                mail.mode(), social.providers());
+    }
+
+    @PostMapping("/registration-codes")
+    ResponseEntity<Void> requestCode(@Valid @RequestBody CodeRequest input, HttpServletRequest request) {
+        if (mail.mode().equals("disabled")) return ResponseEntity.status(503).build();
+        String email = input.email().toLowerCase(Locale.ROOT);
+        if (mail.mode().equals("preview") && !email.endsWith("@example.test")) {
+            return ResponseEntity.badRequest().build();
+        }
+        String code = codes.issue(email, request.getRemoteAddr());
+        if (code == null) return ResponseEntity.status(429).build();
+        try {
+            mail.send(email, code);
+            return ResponseEntity.accepted().build();
+        } catch (MailException failed) {
+            codes.consume(email, code);
+            return ResponseEntity.status(503).build();
+        }
     }
 
     @PostMapping("/accounts")
-    ResponseEntity<Void> register(@Valid @RequestBody Registration input) {
+    ResponseEntity<Void> register(@Valid @RequestBody Registration input, HttpServletRequest request) {
+        String email = input.email().toLowerCase(Locale.ROOT);
+        String password = input.password();
+        String lower = password.toLowerCase(Locale.ROOT);
+        if (password.codePointCount(0, password.length()) < 15 || lower.equals(email)
+                || lower.equalsIgnoreCase(input.username()) || password.codePoints().distinct().count() == 1
+                || Set.of("123456789012345", "1234567890123456", "passwordpassword",
+                        "qwertyuiopasdfgh", "password12345678").contains(lower)) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (!codes.allow("register:" + request.getRemoteAddr(), 30, 600)) {
+            return ResponseEntity.status(429).build();
+        }
+        if (!codes.consume(email, input.code())) return ResponseEntity.status(422).build();
         try {
-            db.sql("INSERT INTO accounts (username, password_hash) VALUES (?, ?)")
-                    .params(input.username(), passwords.encode(input.password())).update();
+            accounts.register(input.username(), email, password);
             return ResponseEntity.status(201).build();
         } catch (DuplicateKeyException duplicate) {
             return ResponseEntity.status(409).build();

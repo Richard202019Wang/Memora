@@ -9,7 +9,16 @@ fi
 MEMORA_DB_PASSWORD=$(sed -n 's/^MEMORA_DB_PASSWORD=//p' .env)
 export MEMORA_DB_PASSWORD
 : "${MEMORA_DB_PASSWORD:?Missing MEMORA_DB_PASSWORD in .env}"
-docker compose up -d --wait
+if [ "${1:-}" = "--mailpit" ]; then
+    if [ -f .memora.properties ] && grep -q '^spring.mail.host=' .memora.properties; then
+        echo "A mail server is already configured. Use ./start.sh for real delivery." >&2
+        exit 1
+    fi
+    export SPRING_PROFILES_ACTIVE=mailpit
+    docker compose --profile mailpit up -d --wait
+else
+    docker compose up -d --wait
+fi
 cd memora-server
 mvn -B -ntp verify
-exec java -jar target/memora-server-0.2.0-SNAPSHOT.jar
+exec java -jar target/memora-server-0.2.1-SNAPSHOT.jar

@@ -34,7 +34,7 @@ class MemoryApiTests {
 
     @BeforeEach
     void createAccounts(@Autowired JdbcClient db) {
-        db.sql("INSERT INTO accounts VALUES ('alice', 'unused'), ('bob', 'unused')").update();
+        db.sql("INSERT INTO accounts (username, password_hash) VALUES ('alice', 'unused'), ('bob', 'unused')").update();
     }
 
     @Test

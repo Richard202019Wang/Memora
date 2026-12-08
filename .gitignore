@@ -6,3 +6,6 @@ target/
 *.log
 .env
 .env.*
+
+.memora.properties
+.memora.properties.*

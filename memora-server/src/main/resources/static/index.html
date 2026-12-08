@@ -31,13 +31,29 @@
         <label><span data-text="username"></span>
           <input name="username" autocomplete="username" required maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}">
         </label>
+        <fieldset id="verification" hidden disabled>
+          <label><span data-text="email"></span>
+            <input type="email" name="email" autocomplete="email" required maxlength="254">
+          </label>
+          <p id="mail-info"></p>
+          <label><span data-text="code"></span>
+            <span class="verify-row">
+              <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+              <button type="button" id="send-code"></button>
+            </span>
+          </label>
+        </fieldset>
         <label><span data-text="password"></span>
           <input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+        </label>
+        <label hidden id="repeat"><span data-text="repeat"></span>
+          <input name="confirmation" type="password" autocomplete="new-password" disabled required maxlength="128">
         </label>
         <p id="rules" hidden data-text="rules"></p>
         <p id="auth-status" role="alert"></p>
         <button class="primary" id="submit-auth" type="submit"></button>
         <button id="switch-auth" type="button"></button>
+        <div id="providers"></div>
       </form>
     </section>
     <div id="workspace" hidden>

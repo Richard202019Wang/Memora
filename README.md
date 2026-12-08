@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 2 complete.** The [local web app](http://127.0.0.1:8080/) supports account registration, sign-in, private text notes, and English and Simplified Chinese interfaces. PostgreSQL stores accounts and notes across restarts. Local AI and retrieval are next.
+**Phase 2 · Accounts and verified registration.** The [local web app](http://127.0.0.1:8080/) supports account registration, sign-in, private text notes, and English and Simplified Chinese interfaces. PostgreSQL stores accounts and notes across restarts. Local AI and retrieval are next.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -34,12 +34,48 @@ Use JDK 21, Maven 3.9.x, Docker Compose v2, and OpenSSL. Start Docker Desktop, t
 
 The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 on loopback port 55432, builds and tests the application, then starts Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
 
-1. Open [Memora](http://127.0.0.1:8080/) and choose **Create a new account**. Usernames are case sensitive.
+Choose a [mail delivery mode](#email-verification) before registering. Existing accounts can still sign in with their original credentials.
+
+1. Open [Memora](http://127.0.0.1:8080/) and choose **Create a new account**. Enter a username and email, request a code, and enter the code and your passphrase. Sign-in uses the original username casing.
 2. Save a note, edit it, and refresh the page. The most recent 20 notes appear first.
 3. Sign out and register a second account to check that its list starts empty.
 4. Press Ctrl+C to stop the app. Run `docker compose stop` to stop PostgreSQL. Run `./start.sh` again and sign back in with the first account to see the saved note.
 
 Keep `.env` with this installation. The Docker volume `memora_memora-data` contains the database. Removing the volume deletes the accounts and notes. Phase 1 stored anonymous notes in memory only. Each new account starts empty.
+
+## Email verification
+
+For local testing, start with `./start.sh --mailpit`, use an address such as `demo@example.test`, and open the [test inbox](http://127.0.0.1:18025/). This mode accepts only addresses ending in `@example.test`. All users on the host can access this test inbox. Use sample data only.
+
+For Gmail, enable [two-step verification](https://myaccount.google.com/signinoptions/two-step-verification) and create an [app password](https://myaccount.google.com/apppasswords) if your account supports it. Stop the server and run `./setup-gmail.command` with Python 3. The script verifies the credentials over STARTTLS and stores them in a private, Git-ignored `.memora.properties` file in the repository root. Start with `./start.sh`. Alternatively, configure another authenticated STARTTLS relay in that file.
+
+```properties
+spring.mail.host=smtp.example.org
+spring.mail.port=587
+spring.mail.username=sender@example.org
+spring.mail.password=REPLACE_LOCALLY
+memora.mail.from=sender@example.org
+```
+
+New password accounts require a six-digit email code and a passphrase of 15–128 characters. The server limits resends to once a minute and five per hour per address, with an additional IP limit. Each code expires after ten minutes, five wrong guesses, successful validation, or replacement. Codes and rate limits live in the single application process and reset on restart. PostgreSQL enforces unique normalized email addresses and reserves usernames case-insensitively. Older password accounts retain access to their own notes.
+
+## Optional social sign-in
+
+Create a traditional web application in Logto. Configure its social connectors for [Google](https://docs.logto.io/integrations/google), [Apple](https://docs.logto.io/integrations/apple), or [WeChat Web](https://docs.logto.io/integrations/wechat-web). Register the exact Memora callback with Logto and each connector's callback with its provider. Limit the Logto app to your trusted sign-in methods.
+
+Add these settings to the private `.memora.properties` file. Use the issuer from OIDC discovery. Include a provider key only for an enabled connector and use its actual target identifier.
+
+```properties
+memora.logto.issuer=https://YOUR-TENANT.logto.app/oidc
+memora.logto.client-id=YOUR_CLIENT_ID
+memora.logto.client-secret=YOUR_CLIENT_SECRET
+memora.logto.callback=http://127.0.0.1:8080/login/oauth2/code/logto
+memora.logto.google=google
+memora.logto.apple=apple
+memora.logto.wechat=wechat
+```
+
+Restart the server to apply changes. The callback must use the same host as the browser session. Social identities use the validated issuer and subject as their unique key. Each new identity gets a separate notebook. Linking by matching email is disabled.
 
 ## Current API
 
@@ -48,7 +84,8 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/api/v1/session` | Returns the username when signed in and a CSRF token. |
-| POST | `/api/v1/accounts` | Register with JSON fields `username` and `password`. Duplicate names return 409. |
+| POST | `/api/v1/registration-codes` | Send JSON with `email`. Verification emails are always in English, regardless of the interface language. Returns 202, 429 for throttling, or 503 for delivery failure. |
+| POST | `/api/v1/accounts` | Register with `username`, `email`, `password`, and `code`. Returns 409 for duplicates and 422 for invalid codes. |
 | POST | `/api/v1/login` | Submit form-encoded credentials to start a session. |
 | POST | `/api/v1/logout` | Invalidate the current session. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |

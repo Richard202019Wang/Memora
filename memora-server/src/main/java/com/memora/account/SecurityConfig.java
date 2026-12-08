@@ -20,7 +20,7 @@ class SecurityConfig {
 
     @Bean
     UserDetailsService users(JdbcClient db) {
-        return name -> db.sql("SELECT username, password_hash FROM accounts WHERE username = ?")
+        return name -> db.sql("SELECT username, password_hash FROM accounts WHERE username = ? AND password_hash IS NOT NULL")
                 .param(name)
                 .query((row, index) -> User.withUsername(row.getString("username"))
                         .password(row.getString("password_hash")).roles("USER").build())
@@ -28,11 +28,14 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, SocialLogin social, VerificationCodes codes) throws Exception {
+        social.configure(http);
+        http.addFilterBefore(new LoginThrottle(codes),
+                org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/index.html", "/styles.css", "/notes.js", "/error",
-                                "/api/v1/session", "/api/v1/accounts").permitAll()
+                                "/api/v1/session", "/api/v1/accounts", "/api/v1/registration-codes").permitAll()
                         .anyRequest().authenticated())
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(
