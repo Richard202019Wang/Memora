@@ -2,13 +2,13 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 1 · In progress** — The local API can create and retrieve text notes. It keeps them in memory and clears them on restart. There are no accounts, persistent storage, AI features, or client apps yet. Use sample data and keep the server on localhost.
+**Phase 1 · In progress** — The [local web preview](http://127.0.0.1:8080/) lets you save text notes, view the latest 20, and switch between English and Simplified Chinese. It keeps them in memory and clears them on restart. Accounts, persistent storage, AI features, and native mobile apps are still planned. Use sample data and keep the server on localhost.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
 ## Development roadmap
 
-Each phase has a result you can verify. Only the features listed in the current API are available today.
+Each phase has a result you can verify. The Phase 1 preview uses plain HTML, CSS, and JavaScript served by Spring Boot.
 
 | Phase | Scope | Completion criteria |
 | --- | --- | --- |
@@ -38,7 +38,9 @@ mvn clean verify
 java -jar target/memora-server-0.1.0-SNAPSHOT.jar
 ```
 
-When the server logs `Started MemoraApplication`, open [the notes endpoint](http://127.0.0.1:8080/api/v1/memories). A fresh process returns `[]`. Leave it running and use a second terminal to create a note.
+When the server logs `Started MemoraApplication`, open [Memora](http://127.0.0.1:8080/). Enter a title and body, then choose **Save note**. The language button is in the top right.
+
+The [notes API](http://127.0.0.1:8080/api/v1/memories) returns JSON. To create a note from a second terminal, run the following command.
 
 ```sh
 curl -i http://127.0.0.1:8080/api/v1/memories \

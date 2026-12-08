@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Memora</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/notes.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="2" y="8" width="10" height="26" rx="5" fill="#b9b4f5"/>
+          <rect x="13" y="2" width="10" height="32" rx="5" fill="#8176e7"/>
+          <rect x="24" y="8" width="10" height="26" rx="5" fill="#564ac5"/>
+        </svg>Memora
+      </div>
+      <button id="language" type="button" data-text="language"></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <h1 data-text="heading"></h1>
+    <p class="notice" data-text="notice"></p>
+    <div class="columns">
+      <section>
+        <h2 data-text="compose"></h2>
+        <form id="editor">
+          <input name="title" maxlength="120" required data-hint="title">
+          <textarea name="content" maxlength="10000" required data-hint="body"></textarea>
+          <div class="actions">
+            <span id="status" role="status"></span>
+            <button id="save" type="submit" data-text="save"></button>
+          </div>
+        </form>
+      </section>
+      <section>
+        <div class="bar">
+          <h2 data-text="recent"></h2>
+          <button id="refresh" type="button" data-text="refresh"></button>
+        </div>
+        <div id="notes" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
