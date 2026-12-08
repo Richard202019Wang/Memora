@@ -1,0 +1,19 @@
+name: memora
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: memora
+      POSTGRES_DB: memora
+      POSTGRES_PASSWORD: ${MEMORA_DB_PASSWORD:?Set MEMORA_DB_PASSWORD before starting PostgreSQL}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - memora-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U memora -d memora"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  memora-data:

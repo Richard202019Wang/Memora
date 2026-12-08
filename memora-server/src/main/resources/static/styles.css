@@ -38,3 +38,26 @@ time { font-size: 13px; }
   textarea { min-height: 130px; }
   form, article { padding: 16px; }
 }
+[hidden] { display: none !important; }
+.account-actions, .note-actions { display: flex; align-items: center; gap: 10px; }
+#identity { max-width: 20vw; overflow: hidden; text-overflow: ellipsis; }
+#access { max-width: 430px; margin: 8vh auto; }
+#access h1 { font-size: 32px; margin-bottom: 24px; }
+#credentials label { display: block; margin: 6px 0 16px; font-size: 14px; font-weight: 550; }
+#credentials input { margin-top: 6px; padding: 10px 12px; border: 1px solid #dedee8; border-radius: 9px; font-size: 16px; font-weight: 400; }
+#credentials button { width: 100%; margin-top: 8px; }
+.primary { background: #574ac6; color: white; }
+.primary:hover { background: #4436b1; }
+#auth-status, #rules { font-size: 14px; }
+#auth-status, .danger { color: #a42b43; }
+#rules { color: #636379; }
+#workspace h1 { margin-bottom: 30px; }
+.note-actions { margin-top: 12px; }
+.note-actions button { padding: 5px 12px; }
+#status { flex: 1; }
+@media (max-width: 560px) {
+  header .bar { height: auto; padding: 14px 0; flex-wrap: wrap; }
+  .account-actions { flex-wrap: wrap; }
+  #identity { max-width: 32vw; }
+  .actions { flex-wrap: wrap; }
+}

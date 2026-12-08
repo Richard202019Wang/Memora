@@ -17,31 +17,53 @@
           <rect x="24" y="8" width="10" height="26" rx="5" fill="#564ac5"/>
         </svg>Memora
       </div>
-      <button id="language" type="button" data-text="language"></button>
+      <div class="account-actions">
+        <span id="identity"></span>
+        <button hidden id="logout" data-text="logout"></button>
+        <button id="language" type="button" data-text="language"></button>
+      </div>
     </div>
   </header>
   <main class="wrap">
-    <h1 data-text="heading"></h1>
-    <p class="notice" data-text="notice"></p>
-    <div class="columns">
-      <section>
-        <h2 data-text="compose"></h2>
-        <form id="editor">
-          <input name="title" maxlength="120" required data-hint="title">
-          <textarea name="content" maxlength="10000" required data-hint="body"></textarea>
-          <div class="actions">
-            <span id="status" role="status"></span>
-            <button id="save" type="submit" data-text="save"></button>
+    <section id="access">
+      <h1 id="auth-title"></h1>
+      <form id="credentials">
+        <label><span data-text="username"></span>
+          <input name="username" autocomplete="username" required maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}">
+        </label>
+        <label><span data-text="password"></span>
+          <input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+        </label>
+        <p id="rules" hidden data-text="rules"></p>
+        <p id="auth-status" role="alert"></p>
+        <button class="primary" id="submit-auth" type="submit"></button>
+        <button id="switch-auth" type="button"></button>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <h1 data-text="heading"></h1>
+
+      <div class="columns">
+        <section>
+          <h2 data-text="compose"></h2>
+          <form id="editor">
+            <input name="title" maxlength="120" required data-hint="title">
+            <textarea name="content" maxlength="10000" required data-hint="body"></textarea>
+            <div class="actions">
+              <span id="status" role="status"></span>
+              <button id="cancel" type="button" hidden data-text="cancel"></button>
+              <button id="save" type="submit" data-text="save"></button>
+            </div>
+          </form>
+        </section>
+        <section>
+          <div class="bar">
+            <h2 data-text="recent"></h2>
+            <button id="refresh" type="button" data-text="refresh"></button>
           </div>
-        </form>
-      </section>
-      <section>
-        <div class="bar">
-          <h2 data-text="recent"></h2>
-          <button id="refresh" type="button" data-text="refresh"></button>
-        </div>
-        <div id="notes" aria-live="polite"></div>
-      </section>
+          <div id="notes" aria-live="polite"></div>
+        </section>
+      </div>
     </div>
   </main>
 </body>

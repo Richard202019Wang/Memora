@@ -1,7 +1,13 @@
 const strings = {
   en: {
     language: '简体中文', heading: 'My notes', compose: 'New note', recent: 'Recent notes',
-    notice: 'Local preview · Notes are cleared when the server restarts.',
+    username: 'Username', password: 'Password', login: 'Sign in', register: 'Create account',
+    switchRegister: 'Create a new account', switchLogin: 'Already registered? Sign in', logout: 'Sign out',
+    rules: 'Use 3–40 letters (A–Z, a–z), digits, periods, underscores or hyphens. Passwords must be 8–128 characters.',
+    conflict: 'That username is taken.', invalid: 'Check your username and password.',
+    offline: 'Could not connect. Refresh and try again.', edit: 'Edit', remove: 'Delete',
+    confirm: 'Permanently delete this note?', change: 'Edit note', update: 'Save changes', cancel: 'Cancel',
+    failure: 'Could not complete the action. Refresh and try again.',
     title: 'Title', body: 'What would you like to remember?', save: 'Save note',
     refresh: 'Refresh', loading: 'Loading…', empty: 'Your first note will appear here.',
     saved: 'Note saved', required: 'Enter a title and some text.',
@@ -9,7 +15,13 @@ const strings = {
   },
   zh: {
     language: 'English', heading: '我的笔记', compose: '新建笔记', recent: '最近的笔记',
-    notice: '本地预览 · 服务重启后，笔记会被清空。',
+    username: '用户名', password: '密码', login: '登录', register: '创建账号',
+    switchRegister: '注册新账号', switchLogin: '已有账号？登录', logout: '退出登录',
+    rules: '用户名为 3–40 位英文字母、数字、点、下划线或短横线。密码为 8–128 个字符。',
+    conflict: '用户名已被使用。', invalid: '请检查用户名和密码。',
+    offline: '无法连接，请刷新重试。', edit: '编辑', remove: '删除',
+    confirm: '确定永久删除这条笔记吗？', change: '编辑笔记', update: '保存修改', cancel: '取消',
+    failure: '操作失败，请刷新重试。',
     title: '标题', body: '有什么想记下来的？', save: '保存笔记',
     refresh: '刷新', loading: '正在加载…', empty: '保存第一条笔记后，它会出现在这里。',
     saved: '笔记已保存', required: '请填写标题和正文。',
@@ -27,6 +39,16 @@ const text = key => strings[language][key];
 let records = [];
 let listMessage = 'loading';
 let requestId = 0;
+
+const access = document.querySelector('#access');
+const workspace = document.querySelector('#workspace');
+const credentials = document.querySelector('#credentials');
+const authStatus = document.querySelector('#auth-status');
+const logout = document.querySelector('#logout');
+const cancel = document.querySelector('#cancel');
+let registering = false;
+let csrfToken;
+let editingId = null;
 
 function element(tag, content) {
   const node = document.createElement(tag);
@@ -47,11 +69,51 @@ function renderNotes() {
     const time = element('time', format.format(new Date(note.createdAt)));
     time.dateTime = note.createdAt;
     card.append(element('h3', note.title), element('p', note.content), time);
+    const buttons = element('div', '');
+    buttons.className = 'note-actions';
+    const edit = element('button', text('edit'));
+    edit.onclick = () => {
+      editingId = note.id;
+      editor.elements.title.value = note.title;
+      editor.elements.content.value = note.content;
+      renderLanguage();
+      editor.elements.title.focus();
+    };
+    const remove = element('button', text('remove'));
+    remove.className = 'danger';
+    remove.onclick = async () => {
+      if (!confirm(text('confirm'))) return;
+      try {
+        const response = await write(endpoint + '/' + note.id, 'DELETE');
+        if (!response.ok) throw new Error();
+        if (editingId === note.id) resetEditor();
+        await loadNotes();
+      } catch {
+        statusLabel.textContent = text('failure');
+      }
+    };
+    buttons.append(edit, remove);
+    card.append(buttons);
     return card;
   }));
 }
 
+function resetEditor() {
+  editingId = null;
+  editor.reset();
+  renderLanguage();
+}
+
 function renderLanguage() {
+  document.querySelector('#auth-title').textContent = text(registering ? 'register' : 'login');
+  document.querySelector('#submit-auth').textContent = text(registering ? 'register' : 'login');
+  document.querySelector('#switch-auth').textContent = text(registering ? 'switchLogin' : 'switchRegister');
+  document.querySelector('#rules').hidden = !registering;
+  credentials.elements.password.autocomplete = registering ? 'new-password' : 'current-password';
+  authStatus.textContent = '';
+  cancel.hidden = editingId === null;
+  document.querySelector('#save').dataset.text = editingId === null ? 'save' : 'update';
+  document.querySelector('#workspace h2').dataset.text = editingId === null ? 'compose' : 'change';
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
   document.querySelectorAll('[data-text]').forEach(node => node.textContent = text(node.dataset.text));
   document.querySelectorAll('[data-hint]').forEach(node => {
@@ -67,6 +129,7 @@ async function loadNotes() {
   refresh.disabled = true;
   try {
     const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    if (response.status === 401) return location.reload();
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (id !== requestId) return;
@@ -91,12 +154,11 @@ editor.addEventListener('submit', async event => {
   statusLabel.textContent = '';
   for (const field of editor.elements) field.disabled = true;
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data), signal: AbortSignal.timeout(10000)
-    });
+    const response = editingId === null
+      ? await write(endpoint, 'POST', data)
+      : await write(endpoint + '/' + editingId, 'PUT', data);
     if (!response.ok) throw new Error();
-    editor.reset();
+    resetEditor();
     statusLabel.textContent = text('saved');
     await loadNotes();
   } catch {
@@ -113,5 +175,86 @@ document.querySelector('#language').addEventListener('click', () => {
   renderLanguage();
 });
 refresh.addEventListener('click', loadNotes);
+cancel.addEventListener('click', resetEditor);
+
+async function write(url, method, data) {
+  const form = data instanceof URLSearchParams;
+  const response = await fetch(url, {
+    method,
+    headers: {
+      'X-CSRF-TOKEN': csrfToken,
+      'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json'
+    },
+    body: form ? data : JSON.stringify(data),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (response.status === 403 || (response.status === 401 && url !== '/api/v1/login')) {
+    location.reload();
+  }
+  return response;
+}
+
+async function loadSession() {
+  const response = await fetch('/api/v1/session', { cache: 'no-store' });
+  if (!response.ok) throw new Error();
+  const session = await response.json();
+  csrfToken = session.csrfToken;
+  document.querySelector('#identity').textContent = session.username || '';
+  access.hidden = Boolean(session.username);
+  workspace.hidden = logout.hidden = !session.username;
+  if (session.username) await loadNotes();
+}
+
+document.querySelector('#switch-auth').onclick = () => {
+  registering = !registering;
+  credentials.elements.password.value = '';
+  renderLanguage();
+};
+
+credentials.onsubmit = async event => {
+  event.preventDefault();
+  const input = Object.fromEntries(new FormData(credentials));
+  document.querySelector('#submit-auth').disabled = true;
+  authStatus.textContent = '';
+  try {
+    if (!csrfToken) await loadSession();
+    if (registering) {
+      const created = await write('/api/v1/accounts', 'POST', input);
+      if (!created.ok) {
+        authStatus.textContent = text(created.status === 409 ? 'conflict' : 'rules');
+        return;
+      }
+      registering = false;
+      renderLanguage();
+    }
+    const login = await write('/api/v1/login', 'POST', new URLSearchParams(input));
+    if (!login.ok) {
+      authStatus.textContent = text('invalid');
+      return;
+    }
+    credentials.reset();
+    await loadSession();
+    localStorage.setItem('memora.session', crypto.randomUUID());
+  } catch {
+    authStatus.textContent = text('offline');
+  } finally {
+    document.querySelector('#submit-auth').disabled = false;
+  }
+};
+
+logout.onclick = async () => {
+  try {
+    const response = await write('/api/v1/logout', 'POST');
+    if (!response.ok) throw new Error();
+    localStorage.setItem('memora.session', crypto.randomUUID());
+    location.reload();
+  } catch {
+    statusLabel.textContent = text('failure');
+  }
+};
+
+window.addEventListener('storage', event => {
+  if (event.key === 'memora.session') location.reload();
+});
 renderLanguage();
-loadNotes();
+loadSession().catch(() => authStatus.textContent = text('offline'));

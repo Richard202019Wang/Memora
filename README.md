@@ -2,18 +2,18 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 1 · In progress** — The [local web preview](http://127.0.0.1:8080/) lets you save text notes, view the latest 20, and switch between English and Simplified Chinese. It keeps them in memory and clears them on restart. Accounts, persistent storage, AI features, and native mobile apps are still planned. Use sample data and keep the server on localhost.
+**Phase 2 complete.** The [local web app](http://127.0.0.1:8080/) supports account registration, sign-in, private text notes, and English and Simplified Chinese interfaces. PostgreSQL stores accounts and notes across restarts. Local AI and retrieval are next.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
 ## Development roadmap
 
-Each phase has a result you can verify. The Phase 1 preview uses plain HTML, CSS, and JavaScript served by Spring Boot.
+Each phase has a result you can verify. The current preview uses plain HTML, CSS, and JavaScript served by Spring Boot.
 
 | Phase | Scope | Completion criteria |
 | --- | --- | --- |
-| 1 · Notes API | Java 21, Spring Boot, Maven | Create, list, read, edit, and delete notes. Test validation and missing IDs. **Next up: edit and delete.** |
-| 2 · Persistence and accounts | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
+| 1 · Notes API ✓ | Java 21, Spring Boot, Maven | Create, list, read, edit, and delete notes. Test validation and missing IDs. |
+| 2 · Persistence and accounts ✓ | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
 | 3 · Local AI and retrieval | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
 | 4 · Web app | React, TypeScript, internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media | React Native, Expo, local file storage | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
@@ -26,41 +26,40 @@ A later extension could extract places from saved items and show them on a priva
 
 ## Quick start
 
-Install **JDK 21** and **Maven 3.9.x**. The first build downloads dependencies. Phase 1 requires no database, containers, or API keys.
-
-From the repository root, run:
+Use JDK 21, Maven 3.9.x, Docker Compose v2, and OpenSSL. Start Docker Desktop, then run this command from the repository root on macOS or Linux.
 
 ```sh
-java -version
-mvn -v
-cd memora-server
-mvn clean verify
-java -jar target/memora-server-0.1.0-SNAPSHOT.jar
+./start.sh
 ```
 
-When the server logs `Started MemoraApplication`, open [Memora](http://127.0.0.1:8080/). Enter a title and body, then choose **Save note**. The language button is in the top right.
+The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 on loopback port 55432, builds and tests the application, then starts Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
 
-The [notes API](http://127.0.0.1:8080/api/v1/memories) returns JSON. To create a note from a second terminal, run the following command.
+1. Open [Memora](http://127.0.0.1:8080/) and choose **Create a new account**. Usernames are case sensitive.
+2. Save a note, edit it, and refresh the page. The most recent 20 notes appear first.
+3. Sign out and register a second account to check that its list starts empty.
+4. Press Ctrl+C to stop the app. Run `docker compose stop` to stop PostgreSQL. Run `./start.sh` again and sign back in with the first account to see the saved note.
 
-```sh
-curl -i http://127.0.0.1:8080/api/v1/memories \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Weekend plans","content":"Try the sushi at Miku."}'
-```
-
-The response includes a `Location` header with the new note's URL path. Refresh the list to see the saved note. Press Ctrl+C in the server terminal to stop the process and clear its notes.
+Keep `.env` with this installation. The Docker volume `memora_memora-data` contains the database. Removing the volume deletes the accounts and notes. Phase 1 stored anonymous notes in memory only. Each new account starts empty.
 
 ## Current API
 
+The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` and include it in the `X-CSRF-TOKEN` header for all writes. Fetch a fresh token after login or logout.
+
 | Method | Path | Behavior |
 | --- | --- | --- |
-| POST | `/api/v1/memories` | Returns `201` and the created note, or `400` for invalid input. |
-| GET | `/api/v1/memories` | Returns `200` and up to 20 notes, newest first. Older notes remain available by ID. |
-| GET | `/api/v1/memories/{id}` | Returns `200` and one note, or `404` for an unknown ID. |
+| GET | `/api/v1/session` | Returns the username when signed in and a CSRF token. |
+| POST | `/api/v1/accounts` | Register with JSON fields `username` and `password`. Duplicate names return 409. |
+| POST | `/api/v1/login` | Submit form-encoded credentials to start a session. |
+| POST | `/api/v1/logout` | Invalidate the current session. |
+| POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
+| GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
+| GET | `/api/v1/memories/{id}` | Read one note. |
+| PUT | `/api/v1/memories/{id}` | Replace the title and content. |
+| DELETE | `/api/v1/memories/{id}` | Delete one note. Returns 204. |
 
-Both fields are required. The title accepts up to 120 characters and the content up to 10,000. Neither can be blank.
+Titles and content must contain text and have limits of 120 and 10,000 characters respectively. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
 
-[MemoryController](memora-server/src/main/java/com/memora/memory/MemoryController.java) handles HTTP requests and validates the [input](memora-server/src/main/java/com/memora/memory/CreateMemoryRequest.java). [MemoryService](memora-server/src/main/java/com/memora/memory/MemoryService.java) assigns IDs and stores notes in memory. Run `mvn test` from `memora-server` to run the [API tests](memora-server/src/test/java/com/memora/memory/MemoryApiTests.java).
+Run `mvn test` from `memora-server` for the [API tests](memora-server/src/test/java/com/memora/memory/MemoryApiTests.java). They run the Flyway migration on an isolated in-memory H2 database in PostgreSQL compatibility mode.
 
 ## Design decisions
 
