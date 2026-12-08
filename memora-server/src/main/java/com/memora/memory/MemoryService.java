@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class MemoryService {
-    // Lesson 1: a single in-memory store. Restarting the server clears it.
+    // Notes live in memory until the server restarts.
     private final SequencedMap<Long, Memory> memories = new LinkedHashMap<>();
     private long nextId = 1;
 
