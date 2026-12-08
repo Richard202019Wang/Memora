@@ -1,0 +1,5 @@
+package com.memora.memory;
+
+import java.time.Instant;
+
+public record Memory(long id, String title, String content, Instant createdAt) {}
