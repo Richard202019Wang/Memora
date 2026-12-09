@@ -1,6 +1,6 @@
 package com.memora.account;
 
-import java.security.Principal;
+import org.springframework.security.core.Authentication;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
@@ -36,7 +36,8 @@ class AccountController {
                         @NotBlank @Size(max = 254) @Email @Pattern(regexp = ADDRESS) String email,
                         @NotBlank @Pattern(regexp = "[0-9]{6}") String code,
                         @NotBlank @Size(max = 128) String password) {}
-    record SessionInfo(String username, String csrfToken, String mailMode, Map<String, String> providers) {}
+    record GoogleProfile(@NotBlank @Pattern(regexp = "[a-zA-Z0-9._-]{3,40}") String username) {}
+    record SessionInfo(String username, boolean needsUsername, String csrfToken, String mailMode, Map<String, String> providers) {}
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<Void> invalidInput() {
@@ -44,9 +45,24 @@ class AccountController {
     }
 
     @GetMapping("/session")
-    SessionInfo session(Principal principal, CsrfToken csrf) {
-        return new SessionInfo(principal == null ? null : principal.getName(), csrf.getToken(),
+    SessionInfo session(Authentication principal, CsrfToken csrf) {
+        String username = accounts.username(principal);
+        return new SessionInfo(username, principal != null && username == null, csrf.getToken(),
                 mail.mode(), social.providers());
+    }
+
+    @PostMapping("/google-profile")
+    ResponseEntity<Void> chooseUsername(Authentication auth, @Valid @RequestBody GoogleProfile input) {
+        if (accounts.username(auth) != null) return ResponseEntity.status(403).build();
+        if (!codes.allow("profile:" + SocialLogin.googleKey(auth), 30, 600)) {
+            return ResponseEntity.status(429).build();
+        }
+        try {
+            accounts.createGoogleAccount(auth, input.username());
+            return ResponseEntity.status(201).build();
+        } catch (DuplicateKeyException duplicate) {
+            return ResponseEntity.status(409).build();
+        }
     }
 
     @PostMapping("/registration-codes")

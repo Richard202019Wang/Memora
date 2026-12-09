@@ -1,7 +1,8 @@
 package com.memora.memory;
 
 import java.net.URI;
-import java.security.Principal;
+import com.memora.account.Accounts;
+import org.springframework.security.core.Authentication;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -20,35 +21,38 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemoryController {
     private final MemoryService service;
 
-    public MemoryController(MemoryService service) {
+    private final Accounts accounts;
+
+    public MemoryController(MemoryService service, Accounts accounts) {
+        this.accounts = accounts;
         this.service = service;
     }
 
     @PostMapping
-    public ResponseEntity<Memory> create(Principal user, @Valid @RequestBody CreateMemoryRequest request) {
-        Memory memory = service.create(user.getName(), request);
+    public ResponseEntity<Memory> create(Authentication user, @Valid @RequestBody CreateMemoryRequest request) {
+        Memory memory = service.create(accounts.requireUsername(user), request);
         return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
     }
 
     @GetMapping
-    public List<Memory> recent(Principal user) {
-        return service.recent(user.getName());
+    public List<Memory> recent(Authentication user) {
+        return service.recent(accounts.requireUsername(user));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Memory> find(Principal user, @PathVariable long id) {
-        return ResponseEntity.of(service.find(user.getName(), id));
+    public ResponseEntity<Memory> find(Authentication user, @PathVariable long id) {
+        return ResponseEntity.of(service.find(accounts.requireUsername(user), id));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Memory> update(Principal user, @PathVariable long id,
+    public ResponseEntity<Memory> update(Authentication user, @PathVariable long id,
                                          @Valid @RequestBody CreateMemoryRequest input) {
-        return ResponseEntity.of(service.update(user.getName(), id, input));
+        return ResponseEntity.of(service.update(accounts.requireUsername(user), id, input));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(Principal user, @PathVariable long id) {
-        return service.delete(user.getName(), id)
+    public ResponseEntity<Void> delete(Authentication user, @PathVariable long id) {
+        return service.delete(accounts.requireUsername(user), id)
                 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 }

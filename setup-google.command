@@ -16,8 +16,6 @@ secret = getpass.getpass('Client secret (hidden): ').strip()
 if not re.fullmatch(r'[A-Za-z0-9_-]{16,}', secret):
     raise SystemExit('Enter the OAuth client secret from Google Auth Platform.')
 lines = settings.read_text().splitlines() if settings.exists() else []
-if any(re.match(r'^\s*memora\.logto\.google\s*[:=]\s*\S', line) for line in lines):
-    raise SystemExit('Google sign-in is already configured through Logto.')
 with tempfile.NamedTemporaryFile(mode='w', dir=settings.parent, prefix=settings.name+'.', delete=False) as out:
     for line in lines:
         if not line.startswith(('memora.google.client-id=', 'memora.google.client-secret=')):

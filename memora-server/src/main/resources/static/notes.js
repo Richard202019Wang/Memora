@@ -10,7 +10,9 @@ const strings = {
     disabled: 'Email delivery needs to be configured on this Mac.', preview: 'Local test only. Use a name ending in @example.test.',
     inbox: 'Open test inbox', deliveryError: 'Could not send a code. Check the mail settings.',
     unavailable: 'Not configured', otherSignIn: 'Other sign-in options',
-    google: 'Continue with Google', wechat: 'Continue with WeChat', apple: 'Sign in with Apple',
+    google: 'Continue with Google', chooseName: 'Choose your Memora username',
+    nameRules: 'Use 3–40 letters (A–Z, a–z), digits, dots, underscores or hyphens. You can only choose this once.',
+    nameTaken: 'That username is taken. Try another.', continue: 'Open my notebook',
     socialError: 'Sign-in failed. Please try again.',
     conflict: 'Username or email already registered. Sign in or request a new code with different details.', invalid: 'Check your username and password.',
     offline: 'Could not connect. Refresh and try again.', edit: 'Edit', remove: 'Delete',
@@ -32,7 +34,9 @@ const strings = {
     disabled: '需要先在这台 Mac 上配置邮件发送。', preview: '本机测试模式，请使用以 @example.test 结尾的地址。',
     inbox: '打开测试收件箱', deliveryError: '验证码发送失败，请检查邮件设置。',
     unavailable: '尚未配置', otherSignIn: '其他登录方式',
-    google: '使用 Google 登录', wechat: '微信登录', apple: '通过 Apple 登录',
+    google: '使用 Google 登录', chooseName: '设置你的 Memora 用户名',
+    nameRules: '请输入 3–40 位英文字母、数字、点、下划线或短横线。用户名只能设置一次。',
+    nameTaken: '此用户名已被占用，请换一个。', continue: '进入我的笔记',
     socialError: '登录失败，请重试。',
     conflict: '用户名或邮箱已注册，请登录或更换信息后重新获取验证码。', invalid: '请检查用户名和密码。',
     offline: '无法连接，请刷新重试。', edit: '编辑', remove: '删除',
@@ -58,6 +62,9 @@ let requestId = 0;
 
 const access = document.querySelector('#access');
 const workspace = document.querySelector('#workspace');
+const onboarding = document.querySelector('#onboarding');
+const profile = document.querySelector('#profile');
+const nameError = document.querySelector('#name-error');
 const credentials = document.querySelector('#credentials');
 const authStatus = document.querySelector('#auth-status');
 const logout = document.querySelector('#logout');
@@ -93,19 +100,15 @@ function renderAuthOptions() {
     link.rel = 'noopener noreferrer';
     info.append(' ', link);
   }
-  const methods = ['google', 'wechat', 'apple'].map(provider => {
-    if (!providers[provider]) {
-      const button = element('button', text(provider));
-      button.type = 'button';
-      button.disabled = true;
-      button.append(element('span', text('unavailable')));
-      return button;
-    }
-    const link = element('a', text(provider));
-    link.href = providers[provider];
-    return link;
-  });
-  document.querySelector('#providers').replaceChildren(element('p', text('otherSignIn')), ...methods);
+  const google = element(providers.google ? 'a' : 'button', text('google'));
+  if (providers.google) {
+    google.href = providers.google;
+  } else {
+    google.type = 'button';
+    google.disabled = true;
+    google.append(element('span', text('unavailable')));
+  }
+  document.querySelector('#providers').replaceChildren(element('p', text('otherSignIn')), google);
   renderSend();
 }
 
@@ -287,10 +290,33 @@ async function loadSession() {
   mailMode = session.mailMode;
   renderAuthOptions();
   document.querySelector('#identity').textContent = session.username || '';
-  access.hidden = Boolean(session.username);
-  workspace.hidden = logout.hidden = !session.username;
+  access.hidden = Boolean(session.username || session.needsUsername);
+  onboarding.hidden = !session.needsUsername;
+  logout.hidden = !access.hidden;
+  workspace.hidden = !session.username;
+  if (session.needsUsername) profile.elements.username.focus();
   if (session.username) await loadNotes();
 }
+
+profile.onsubmit = async event => {
+  event.preventDefault();
+  const submit = profile.querySelector('button');
+  submit.disabled = true;
+  nameError.textContent = '';
+  try {
+    const result = await write('/api/v1/google-profile', 'POST', { username: profile.elements.username.value });
+    if (!result.ok) {
+      nameError.textContent = text(({409: 'nameTaken', 429: 'limited', 400: 'nameRules'})[result.status] || 'failure');
+      return;
+    }
+    await loadSession();
+    localStorage.setItem('memora.session', crypto.randomUUID());
+  } catch {
+    nameError.textContent = text('offline');
+  } finally {
+    submit.disabled = false;
+  }
+};
 
 document.querySelector('#switch-auth').onclick = () => {
   registering = !registering;

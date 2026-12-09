@@ -59,34 +59,16 @@ memora.mail.from=sender@example.org
 
 New password accounts require a six-digit email code and a passphrase of 15–128 characters. The server limits resends to once a minute and five per hour per address, with an additional IP limit. Each code expires after ten minutes, five wrong guesses, successful validation, or replacement. Codes and rate limits live in the single application process and reset on restart. PostgreSQL enforces unique normalized email addresses and reserves usernames case-insensitively. Older password accounts retain access to their own notes.
 
-## Optional social sign-in
+## Google sign-in for local development
 
-The sign-in and registration forms show all three providers. A disabled option marked “Not configured” requires setup. Gmail SMTP credentials only enable email delivery.
-
-### Direct Google sign-in for local development
+Google is the only third-party sign-in option. Email registration remains available. Gmail SMTP credentials only enable email delivery.
 
 1. Create or select a project in [Google Cloud](https://console.cloud.google.com/). In Google Auth Platform, configure Branding, choose External for a personal account, and add your Gmail address under Audience → Test users while testing.
 2. In [Clients](https://console.cloud.google.com/auth/clients), create a Web application. Add `http://127.0.0.1:8080/login/oauth2/code/google` under Authorized redirect URIs.
 3. Run `./setup-google.command` and enter the client ID and secret locally. The script stores them in the private `.memora.properties` file. Keep downloaded credentials outside the repository.
 4. Restart Memora with `./start.sh`. Open [Memora](http://127.0.0.1:8080/) using the same host and choose Continue with Google. The app requests only the `openid` scope. First sign-in creates a separate notebook even if you already registered with that email address.
 
-### WeChat, Apple, or Google through Logto
-
-Use only one Google connection. Switching issuers creates a separate identity. Create a traditional web application in Logto. Configure its social connectors for [Google](https://docs.logto.io/integrations/google), [Apple](https://docs.logto.io/integrations/apple), or [WeChat Web](https://docs.logto.io/integrations/wechat-web). Register the exact Memora callback with Logto and each connector's callback with its provider. Limit the Logto app to your trusted sign-in methods.
-
-Add these settings to the private `.memora.properties` file. Use the issuer from OIDC discovery. Include a provider key only for an enabled connector and use its actual target identifier.
-
-```properties
-memora.logto.issuer=https://YOUR-TENANT.logto.app/oidc
-memora.logto.client-id=YOUR_CLIENT_ID
-memora.logto.client-secret=YOUR_CLIENT_SECRET
-memora.logto.callback=http://127.0.0.1:8080/login/oauth2/code/logto
-memora.logto.google=google
-memora.logto.apple=apple
-memora.logto.wechat=wechat
-```
-
-Restart the server to apply changes. The callback must use the same host as the browser session. Social identities use the validated issuer and subject as their unique key. Each new identity gets a separate notebook. Linking by matching email is disabled.
+After Google verifies your identity, choose a unique Memora username. Use 3–40 ASCII letters, digits, dots, underscores, or hyphens. A name is reserved once, case-insensitively, across both sign-in methods. Until you finish this step, you cannot access notes. Later sign-ins resolve the same notebook by Google's verified subject identifier. Memora does not automatically link accounts by email.
 
 ## Current API
 
@@ -94,7 +76,8 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `/api/v1/session` | Returns the username when signed in and a CSRF token. |
+| GET | `/api/v1/session` | Returns the username, `needsUsername`, enabled providers, and a CSRF token. |
+| POST | `/api/v1/google-profile` | Choose a `username` once after Google sign-in. Returns 409 if taken. |
 | POST | `/api/v1/registration-codes` | Send JSON with `email`. Verification emails are always in English, regardless of the interface language. Returns 202, 429 for throttling, or 503 for delivery failure. |
 | POST | `/api/v1/accounts` | Register with `username`, `email`, `password`, and `code`. Returns 409 for duplicates and 422 for invalid codes. |
 | POST | `/api/v1/login` | Submit form-encoded credentials to start a session. |

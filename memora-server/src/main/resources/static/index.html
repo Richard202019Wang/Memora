@@ -56,6 +56,18 @@
         <div id="providers"></div>
       </form>
     </section>
+    <section id="onboarding" hidden>
+      <h1 data-text="chooseName"></h1>
+      <form id="profile">
+        <label><span data-text="username"></span>
+          <input name="username" autocomplete="username" required minlength="3" maxlength="40"
+                 pattern="[A-Za-z0-9._\-]{3,40}" aria-describedby="name-rules">
+        </label>
+        <p id="name-rules" data-text="nameRules"></p>
+        <p id="name-error" role="alert"></p>
+        <button type="submit" class="primary" data-text="continue"></button>
+      </form>
+    </section>
     <div id="workspace" hidden>
       <h1 data-text="heading"></h1>
 
