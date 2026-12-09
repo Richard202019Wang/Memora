@@ -9,6 +9,7 @@ const strings = {
     mismatch: 'Passwords do not match.', limited: 'Too many attempts. Please try again later.',
     disabled: 'Email delivery needs to be configured on this Mac.', preview: 'Local test only. Use a name ending in @example.test.',
     inbox: 'Open test inbox', deliveryError: 'Could not send a code. Check the mail settings.',
+    unavailable: 'Not configured', otherSignIn: 'Other sign-in options',
     google: 'Continue with Google', wechat: 'Continue with WeChat', apple: 'Sign in with Apple',
     socialError: 'Sign-in failed. Please try again.',
     conflict: 'Username or email already registered. Sign in or request a new code with different details.', invalid: 'Check your username and password.',
@@ -30,6 +31,7 @@ const strings = {
     mismatch: '两次输入的密码不一致。', limited: '操作过于频繁，请稍后再试。',
     disabled: '需要先在这台 Mac 上配置邮件发送。', preview: '本机测试模式，请使用以 @example.test 结尾的地址。',
     inbox: '打开测试收件箱', deliveryError: '验证码发送失败，请检查邮件设置。',
+    unavailable: '尚未配置', otherSignIn: '其他登录方式',
     google: '使用 Google 登录', wechat: '微信登录', apple: '通过 Apple 登录',
     socialError: '登录失败，请重试。',
     conflict: '用户名或邮箱已注册，请登录或更换信息后重新获取验证码。', invalid: '请检查用户名和密码。',
@@ -64,7 +66,7 @@ let registering = false;
 let csrfToken;
 let editingId = null;
 let mailMode = 'disabled';
-let providers = [];
+let providers = {};
 let resendAt = 0;
 let sending = false;
 const verification = document.querySelector('#verification');
@@ -91,11 +93,19 @@ function renderAuthOptions() {
     link.rel = 'noopener noreferrer';
     info.append(' ', link);
   }
-  document.querySelector('#providers').replaceChildren(...providers.map(provider => {
+  const methods = ['google', 'wechat', 'apple'].map(provider => {
+    if (!providers[provider]) {
+      const button = element('button', text(provider));
+      button.type = 'button';
+      button.disabled = true;
+      button.append(element('span', text('unavailable')));
+      return button;
+    }
     const link = element('a', text(provider));
-    link.href = '/oauth2/authorization/logto?provider=' + encodeURIComponent(provider);
+    link.href = providers[provider];
     return link;
-  }));
+  });
+  document.querySelector('#providers').replaceChildren(element('p', text('otherSignIn')), ...methods);
   renderSend();
 }
 

@@ -61,7 +61,18 @@ New password accounts require a six-digit email code and a passphrase of 15–12
 
 ## Optional social sign-in
 
-Create a traditional web application in Logto. Configure its social connectors for [Google](https://docs.logto.io/integrations/google), [Apple](https://docs.logto.io/integrations/apple), or [WeChat Web](https://docs.logto.io/integrations/wechat-web). Register the exact Memora callback with Logto and each connector's callback with its provider. Limit the Logto app to your trusted sign-in methods.
+The sign-in and registration forms show all three providers. A disabled option marked “Not configured” requires setup. Gmail SMTP credentials only enable email delivery.
+
+### Direct Google sign-in for local development
+
+1. Create or select a project in [Google Cloud](https://console.cloud.google.com/). In Google Auth Platform, configure Branding, choose External for a personal account, and add your Gmail address under Audience → Test users while testing.
+2. In [Clients](https://console.cloud.google.com/auth/clients), create a Web application. Add `http://127.0.0.1:8080/login/oauth2/code/google` under Authorized redirect URIs.
+3. Run `./setup-google.command` and enter the client ID and secret locally. The script stores them in the private `.memora.properties` file. Keep downloaded credentials outside the repository.
+4. Restart Memora with `./start.sh`. Open [Memora](http://127.0.0.1:8080/) using the same host and choose Continue with Google. The app requests only the `openid` scope. First sign-in creates a separate notebook even if you already registered with that email address.
+
+### WeChat, Apple, or Google through Logto
+
+Use only one Google connection. Switching issuers creates a separate identity. Create a traditional web application in Logto. Configure its social connectors for [Google](https://docs.logto.io/integrations/google), [Apple](https://docs.logto.io/integrations/apple), or [WeChat Web](https://docs.logto.io/integrations/wechat-web). Register the exact Memora callback with Logto and each connector's callback with its provider. Limit the Logto app to your trusted sign-in methods.
 
 Add these settings to the private `.memora.properties` file. Use the issuer from OIDC discovery. Include a provider key only for an enabled connector and use its actual target identifier.
 

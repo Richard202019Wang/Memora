@@ -1,7 +1,7 @@
 package com.memora.account;
 
 import java.security.Principal;
-import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 
@@ -36,7 +36,7 @@ class AccountController {
                         @NotBlank @Size(max = 254) @Email @Pattern(regexp = ADDRESS) String email,
                         @NotBlank @Pattern(regexp = "[0-9]{6}") String code,
                         @NotBlank @Size(max = 128) String password) {}
-    record SessionInfo(String username, String csrfToken, String mailMode, List<String> providers) {}
+    record SessionInfo(String username, String csrfToken, String mailMode, Map<String, String> providers) {}
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<Void> invalidInput() {

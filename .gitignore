@@ -9,3 +9,4 @@ target/
 
 .memora.properties
 .memora.properties.*
+client_secret*.json
