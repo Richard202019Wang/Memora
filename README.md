@@ -36,9 +36,9 @@ The script generates a random database password in the ignored `.env` file on fi
 
 ### Photos and screenshots
 
-In **My notes**, enter a title, then choose **Attach a photo or screenshot** or paste a screenshot into the editor. The body is optional when a photo is attached. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
+In **My collection**, choose **New note** (the center action on mobile), enter a title, then choose **Attach a photo or screenshot** or paste a screenshot into the editor. The body is optional when a photo is attached. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
 
-Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. Saving stores the original bytes and extracted text in PostgreSQL. Expand the image in your notebook to check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
+Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. Saving stores the original bytes and extracted text in PostgreSQL. The collection uses your attached image as the cover. Text-only notes show the beginning of your writing on a pale yellow card. Open a card to read the full note, inspect its image or check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
 
 Choose a [mail delivery mode](#email-verification) before registering. Existing accounts can still sign in with their original credentials.
 

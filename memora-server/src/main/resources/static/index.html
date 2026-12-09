@@ -11,9 +11,10 @@
 <body>
   <header>
     <div class="wrap masthead">
-      <a class="brand" href="#notes" aria-label="Memora"><span class="brand-stamp" aria-hidden="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5Q7 4 12 7q5-3 9-1.5V19q-4-1.4-9 1-5-2.4-9-1z"/><path d="M12 7v13"/></svg></span>Memora</a>
+      <a class="brand" href="#notes" aria-label="Memora">Memora<span class="brand-stamp" aria-hidden="true"></span></a>
       <nav class="notebook-nav">
         <a id="notes-link" hidden href="#notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5Q7 4 12 7q5-3 9-1.5V19q-4-1.4-9 1-5-2.4-9-1z"/><path d="M12 7v13"/></svg><span data-text="navNotes"></span></a>
+        <button id="mobile-create" type="button" hidden><span aria-hidden="true">＋</span><span data-text="shortNew"></span></button>
         <a id="ask-link" hidden href="#ask"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span data-text="askNotes"></span></a>
       </nav>
       <div class="account-actions">
@@ -28,7 +29,6 @@
   </header>
   <main class="wrap">
     <section id="access">
-      <div class="auth-cover" aria-hidden="true"></div>
       <h1 id="auth-title"></h1>
       <form id="credentials">
         <label id="login-name"><span data-text="identifier"></span>
@@ -176,17 +176,22 @@
         <form method="dialog"><button data-text="closeSource"></button></form>
       </dialog>
     </section>
-    <div id="workspace" hidden>
-      <div class="notebook-cover">
-        <div class="cover-copy"><time id="cover-date"></time>
-          <h1 data-text="heading"></h1>
-          <p data-text="notebookHelp"></p>
-        </div>
+    <section id="workspace" hidden>
+      <div class="collection-heading"><h1 data-text="heading"></h1>
+        <button class="primary" id="new-note" type="button"><span aria-hidden="true">＋</span> <span data-text="compose"></span></button>
       </div>
-
-      <div class="columns">
-        <section class="writing-panel">
-          <div class="panel-heading"><span class="section-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m4 16 11-11 4 4L8 20l-5 1z"/><path d="m13 7 4 4"/></svg></span><h2 data-text="compose"></h2></div>
+      <p id="collection-status" role="status"></p>
+      <div id="notes" aria-live="polite"></div>
+      <button id="refresh" type="button" data-text="refresh" hidden></button>
+    </section>
+    <dialog id="note-reader" aria-labelledby="reader-title">
+      <h2 id="reader-title"></h2><p id="reader-body"></p><div id="reader-media"></div>
+      <div class="actions"><button type="button" class="danger" id="delete-note" data-text="remove"></button>
+        <button type="button" id="edit-note" data-text="edit"></button>
+        <button type="button" id="close-reader" data-text="closeSource"></button></div>
+    </dialog>
+    <dialog id="composer" aria-labelledby="editor-heading">
+      <h2 id="editor-heading" data-text="compose"></h2>
           <form id="editor">
             <input name="title" maxlength="120" required data-hint="title">
             <textarea name="content" maxlength="10000" data-hint="body"></textarea>
@@ -198,20 +203,11 @@
             <div id="photo-draft"></div>
             <div class="actions">
               <span id="status" role="status"></span>
-              <button id="cancel" type="button" hidden data-text="cancel"></button>
+              <button id="cancel" type="button" data-text="cancel"></button>
               <button id="save" type="submit" data-text="save"></button>
             </div>
           </form>
-        </section>
-        <section class="library-panel">
-          <div class="panel-heading"><span class="section-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h13v12H5z"/><path d="M8 19h13V7"/></svg></span>
-            <h2 data-text="recent"></h2>
-            <button id="refresh" type="button" data-text="refresh"></button>
-          </div>
-          <div id="notes" aria-live="polite"></div>
-        </section>
-      </div>
-    </div>
+    </dialog>
   </main>
 </body>
 </html>

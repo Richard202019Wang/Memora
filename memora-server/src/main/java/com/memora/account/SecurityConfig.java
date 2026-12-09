@@ -49,7 +49,7 @@ class SecurityConfig {
                             else event.getResponse().setStatus(401);
                         }))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/index.html", "/styles.css", "/notebook-cover.webp", "/notes.js", "/assistant.js", "/error",
+                        .requestMatchers("/", "/index.html", "/styles.css", "/notes.js", "/assistant.js", "/error",
                                 "/api/v1/session", "/api/v1/accounts", "/api/v1/reset-codes", "/api/v1/password-reset", "/api/v1/registration-codes").permitAll()
                         .anyRequest().authenticated())
                 .requestCache(cache -> cache.disable())

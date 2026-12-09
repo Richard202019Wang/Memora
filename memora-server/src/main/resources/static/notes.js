@@ -1,6 +1,6 @@
 const strings = {
   en: {
-    navNotes: 'Notebook', notebookHelp: 'Keep notes and images together, then find them in your own words.', noNotes: 'Your notebook is empty',
+    navNotes: 'Collection', shortNew: 'New', noNotes: 'Your collection is empty',
     askNotes: 'Ask my notes', askLabel: 'What would you like to find?', askHint: 'Which Japanese restaurants did I save?',
     answerLanguage: 'Answer language', autoLanguage: 'Match my question', askSubmit: 'Ask', closeSource: 'Close',
     thinking: 'Searching your notes…', indexing: 'Preparing more notes for search…', insufficient: 'I couldn’t find enough evidence in your notes.',
@@ -23,7 +23,7 @@ const strings = {
     wrongCurrent: 'Check your current Memora password or verify by email.',
     passwordRules: 'Choose a stronger passphrase of 15–128 characters.',
     differentPassword: 'Choose a different password. If you used a code, request a new one.',
-    language: '简体中文', heading: 'My notebook', compose: 'New note', recent: 'Recent notes',
+    language: '简体中文', heading: 'My collection', compose: 'New note', recent: 'Recent notes',
     identifier: 'Username or email', forgot: 'Forgot password?', reset: 'Reset password', back: 'Back to sign in',
     newPassword: 'New password', resetSent: 'If this email belongs to an account, a reset code will arrive shortly.',
     resetRules: 'Use 15–128 characters. This sets a Memora password and signs you out on all devices. Your Google password stays unchanged.',
@@ -55,8 +55,8 @@ const strings = {
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
-    navNotes: '笔记本', notebookHelp: '把文字和图片收进笔记本，用自己的话找回它们。', noNotes: '笔记本还是空的',
-    askNotes: '问我的笔记', askLabel: '想在笔记里找什么？', askHint: '我之前收藏了哪些日本餐厅？',
+    navNotes: '收藏', shortNew: '新建', noNotes: '收藏还是空的',
+    askNotes: '问笔记', askLabel: '想在笔记里找什么？', askHint: '我之前收藏了哪些日本餐厅？',
     answerLanguage: '回答语言', autoLanguage: '跟随提问语言', askSubmit: '提问', closeSource: '关闭',
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
@@ -76,7 +76,7 @@ const strings = {
     passwordSaved: '密码已保存，可使用用户名或邮箱登录。其他设备已退出登录。',
     wrongCurrent: '当前 Memora 密码不正确，请重试或改用邮箱验证码。',
     passwordRules: '请设置更安全的 15–128 位密码。', differentPassword: '请设置不同的新密码。如已使用验证码，请重新获取。',
-    language: 'English', heading: '我的笔记本', compose: '新建笔记', recent: '最近的笔记',
+    language: 'English', heading: '我的收藏', compose: '新建笔记', recent: '最近的笔记',
     identifier: '用户名或邮箱', forgot: '忘记密码？', reset: '重置密码', back: '返回登录',
     newPassword: '新密码', resetSent: '如果此邮箱已注册，你将收到密码重置验证码。',
     resetRules: '请使用 15–128 位密码。设置 Memora 密码后，所有设备都会退出登录。Google 密码不受影响。',
@@ -306,6 +306,7 @@ function renderDraftImage() {
 
 function renderNotes() {
   notes.classList.toggle('empty-library', listMessage === 'empty');
+  refresh.hidden = listMessage !== 'loadError';
   if (listMessage === 'empty') {
     const art = element('div', '');
     art.className = 'index-cards';
@@ -318,64 +319,108 @@ function renderNotes() {
     notes.replaceChildren(element('p', text(listMessage)));
     return;
   }
-  const format = new Intl.DateTimeFormat(document.documentElement.lang, {
-    dateStyle: 'medium', timeStyle: 'short'
-  });
+  const format = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: 'medium'});
   notes.replaceChildren(...records.map(note => {
-    const card = document.createElement('article');
+    const card = element('button', '');
+    card.type = 'button';
+    card.className = 'collection-card';
+    const cover = element('span', '');
+    cover.className = 'card-cover';
+    const showExcerpt = () => {
+      cover.replaceChildren(element('span', note.content.trim().slice(0, 350) || note.title));
+      cover.classList.add('text-cover');
+    };
+    if (note.hasImage) {
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.onerror = showExcerpt;
+      img.src = endpoint + '/' + note.id + '/image';
+      cover.append(img);
+    } else {
+      showExcerpt();
+    }
+    cover.setAttribute('aria-hidden', 'true');
     const time = element('time', format.format(new Date(note.createdAt)));
     time.dateTime = note.createdAt;
-    card.append(element('h3', note.title), element('p', note.content), time);
-    if (note.hasImage) {
-      const photo = document.createElement('details');
-      photo.append(element('summary', text('original')));
-      photo.ontoggle = () => {
-        if (photo.open && photo.childElementCount === 1) photo.append(imageView(note));
-      };
-      card.append(photo);
-    }
-    const buttons = element('div', '');
-    buttons.className = 'note-actions';
-    const edit = element('button', text('edit'));
-    edit.onclick = () => {
-      if (picker.disabled) return;
-      editingId = note.id;
-      existingPhoto = note.hasImage ? note : null;
-      changeImage(null);
-      editor.elements.title.value = note.title;
-      editor.elements.content.value = note.content;
-      renderLanguage();
-      editor.elements.title.focus();
-    };
-    const remove = element('button', text('remove'));
-    remove.className = 'danger';
-    remove.onclick = async () => {
-      if (!confirm(text('confirm'))) return;
-      try {
-        const response = await write(endpoint + '/' + note.id, 'DELETE');
-        if (!response.ok) throw new Error();
-        if (editingId === note.id) resetEditor();
-        await loadNotes();
-      } catch {
-        statusLabel.textContent = text('failure');
-      }
-    };
-    buttons.append(edit, remove);
-    card.append(buttons);
+    card.append(cover, element('strong', note.title), time);
+    card.onclick = () => openReader(note);
     return card;
   }));
 }
 
-function resetEditor() {
-  editingId = null;
-  existingPhoto = null;
-  changeImage(null);
+const composer = document.querySelector('#composer');
+const reader = document.querySelector('#note-reader');
+const collectionStatus = document.querySelector('#collection-status');
+let reading = null;
+
+function openReader(note) {
+  reading = note;
+  document.querySelector('#reader-title').textContent = note.title;
+  document.querySelector('#reader-body').textContent = note.content;
+  const media = document.querySelector('#reader-media');
+  media.replaceChildren();
+  if (note.hasImage) media.append(imageView(note));
+  reader.showModal();
+}
+
+function openEditor(note = null) {
   editor.reset();
-  renderLanguage();
+  editingId = note?.id ?? null;
+  existingPhoto = note?.hasImage ? note : null;
+  changeImage(null);
+  editor.elements.title.value = note?.title || '';
+  editor.elements.content.value = note?.content || '';
+  statusLabel.textContent = '';
+  renderEditorLabels();
+  collectionStatus.textContent = '';
+  composer.showModal();
+  editor.elements.title.focus();
+}
+
+document.querySelector('#new-note').onclick = () => openEditor();
+document.querySelector('#mobile-create').onclick = () => {
+  location.hash = '#notes';
+  openEditor();
+};
+document.querySelector('#close-reader').onclick = () => reader.close();
+document.querySelector('#edit-note').onclick = () => {
+  reader.close();
+  openEditor(reading);
+};
+document.querySelector('#delete-note').onclick = async event => {
+  const note = reading;
+  if (!confirm(text('confirm'))) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await write(endpoint + '/' + note.id, 'DELETE');
+    if (!response.ok) throw new Error();
+    reader.close();
+    await loadNotes();
+  } catch {
+    reader.close();
+    collectionStatus.textContent = text('failure');
+  } finally {
+    button.disabled = false;
+  }
+};
+
+composer.addEventListener('cancel', event => {
+  if (picker.disabled) event.preventDefault();
+});
+
+function renderEditorLabels() {
+  for (const [selector, key] of [['#save', editingId === null ? 'save' : 'update'],
+                                 ['#editor-heading', editingId === null ? 'compose' : 'change']]) {
+    const node = document.querySelector(selector);
+    node.dataset.text = key;
+    node.textContent = text(key);
+  }
 }
 
 function renderLanguage() {
-  document.querySelector('#cover-date').textContent = new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   renderAuthOptions();
   document.querySelector('#auth-title').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
   document.querySelector('#submit-auth').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
@@ -384,9 +429,7 @@ function renderLanguage() {
   document.querySelector('#rules').dataset.text = resetting ? 'resetRules' : 'rules';
   credentials.elements.password.autocomplete = (registering || resetting) ? 'new-password' : 'current-password';
   authStatus.textContent = '';
-  cancel.hidden = editingId === null;
-  document.querySelector('#save').dataset.text = editingId === null ? 'save' : 'update';
-  document.querySelector('#workspace h2').dataset.text = editingId === null ? 'compose' : 'change';
+  renderEditorLabels();
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
   document.querySelectorAll('[data-text]').forEach(node => node.textContent = text(node.dataset.text));
   document.querySelectorAll('[data-hint]').forEach(node => {
@@ -439,8 +482,8 @@ editor.addEventListener('submit', async event => {
       statusLabel.textContent = text(errors[response.status] || 'saveError');
       return;
     }
-    resetEditor();
-    statusLabel.textContent = text('saved');
+    composer.close();
+    collectionStatus.textContent = text('saved');
     await loadNotes();
   } catch {
     statusLabel.textContent = text('saveError');
@@ -456,7 +499,12 @@ document.querySelector('#language').addEventListener('click', () => {
   renderLanguage();
 });
 refresh.addEventListener('click', loadNotes);
-cancel.addEventListener('click', resetEditor);
+cancel.addEventListener('click', () => composer.close());
+composer.addEventListener('close', () => {
+  existingPhoto = null;
+  changeImage(null);
+  editor.reset();
+});
 
 async function write(url, method, data) {
   const multipart = data instanceof FormData;
@@ -722,6 +770,7 @@ async function showRoute() {
   const signedIn = !accountLink.hidden;
   const viewingProfile = signedIn && location.hash === '#profile';
   const asking = signedIn && location.hash === '#ask';
+  document.querySelector('#mobile-create').hidden = !signedIn;
   document.querySelector('#notes-link').hidden = !signedIn;
   document.querySelector('#notes-link').setAttribute('aria-current', !asking && !viewingProfile ? 'page' : 'false');
   document.querySelector('#ask-link').setAttribute('aria-current', asking ? 'page' : 'false');
