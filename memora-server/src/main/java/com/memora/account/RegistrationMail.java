@@ -25,20 +25,33 @@ class RegistrationMail {
         return preview ? "preview" : "smtp";
     }
 
-    void send(String email, String code) {
+    enum Purpose {
+        REGISTER("Your Memora verification code", "verify your email address"),
+        RESET("Reset your Memora password", "set a new Memora password and sign out all devices"),
+        LINK("Link Google to your Memora account", "link this Google sign-in to your existing notebook");
+
+        final String subject;
+        final String action;
+        Purpose(String subject, String action) {
+            this.subject = subject;
+            this.action = action;
+        }
+    }
+
+    void send(String email, String code, Purpose purpose) {
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);
-        message.setSubject("Your Memora verification code");
+        message.setSubject(purpose.subject);
         message.setText("""
-                Enter this code in Memora to verify your email address:
+                Enter this code in Memora to %s:
 
                 %s
 
                 This code expires in 10 minutes. Do not share it with anyone.
 
                 If you didn't request this code, you can ignore this email.
-                """.formatted(code));
+                """.formatted(purpose.action, code));
         sender.send(message);
     }
 }

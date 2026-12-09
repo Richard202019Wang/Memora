@@ -57,7 +57,7 @@ spring.mail.password=REPLACE_LOCALLY
 memora.mail.from=sender@example.org
 ```
 
-New password accounts require a six-digit email code and a passphrase of 15–128 characters. The server limits resends to once a minute and five per hour per address, with an additional IP limit. Each code expires after ten minutes, five wrong guesses, successful validation, or replacement. Codes and rate limits live in the single application process and reset on restart. PostgreSQL enforces unique normalized email addresses and reserves usernames case-insensitively. Older password accounts retain access to their own notes.
+New password accounts require a six-digit email code and a passphrase of 15–128 characters. The server permits one code per minute per purpose and five per hour across all purposes per mailbox, with an additional IP limit. Each code expires after ten minutes, five wrong guesses, successful validation, or replacement. Codes and rate limits live in the single application process and reset on restart. PostgreSQL enforces unique normalized email addresses and reserves usernames case-insensitively. Older password accounts retain access to their own notes.
 
 ## Google sign-in for local development
 
@@ -66,9 +66,15 @@ Google is the only third-party sign-in option. Email registration remains availa
 1. Create or select a project in [Google Cloud](https://console.cloud.google.com/). In Google Auth Platform, configure Branding, choose External for a personal account, and add your Gmail address under Audience → Test users while testing.
 2. In [Clients](https://console.cloud.google.com/auth/clients), create a Web application. Add `http://127.0.0.1:8080/login/oauth2/code/google` under Authorized redirect URIs.
 3. Run `./setup-google.command` and enter the client ID and secret locally. The script stores them in the private `.memora.properties` file. Keep downloaded credentials outside the repository.
-4. Restart Memora with `./start.sh`. Open [Memora](http://127.0.0.1:8080/) using the same host and choose Continue with Google. The app requests only the `openid` scope. First sign-in creates a separate notebook even if you already registered with that email address.
+4. Restart Memora with `./start.sh`. Open [Memora](http://127.0.0.1:8080/) using the same host and choose Continue with Google. The app requests `openid` and `email` and checks the verified email claim in the Google ID token.
 
-After Google verifies your identity, choose a unique Memora username. Use 3–40 ASCII letters, digits, dots, underscores, or hyphens. A name is reserved once, case-insensitively, across both sign-in methods. Until you finish this step, you cannot access notes. Later sign-ins resolve the same notebook by Google's verified subject identifier. Memora does not automatically link accounts by email.
+### One notebook per mailbox
+
+- New Google users choose a unique username once. Use 3–40 ASCII letters, digits, dots, underscores, or hyphens. Both sign-in methods share a case-insensitive username reservation.
+- If the verified Google email matches a password account, explicitly link it using a code sent to the original mailbox. The code is bound to the Google subject. Notes stay private until verification succeeds. Another Google identity cannot replace an existing link.
+- Returning Google users sign in by the same verified Google subject. A second email registration cannot create another notebook. Gmail dots, plus tags, case, and the googlemail.com domain map to the same mailbox. Other domains use lowercase matching. Migration V3 stops if historical aliases collide so owners can review the records without silently merging notes.
+- Choose **Forgot password?** to set or replace a Memora password, including for a Google-first account. Use the verified email and a fresh reset code. The public response is the same for unknown addresses. Resetting signs out existing sessions on this instance. Sign in again with the username or email and new password, or use a linked Google account. Your Google password is unchanged.
+- Registration, Google linking, and recovery use separate single-use codes. Legacy accounts without a verified email cannot use email recovery. Email delivery and Google OAuth are configured separately.
 
 ## Current API
 
@@ -76,11 +82,15 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `/api/v1/session` | Returns the username, `needsUsername`, enabled providers, and a CSRF token. |
+| GET | `/api/v1/session` | Returns the username, `needsUsername`, `needsLink`, `linkBlocked`, enabled providers, and a CSRF token. |
 | POST | `/api/v1/google-profile` | Choose a `username` once after Google sign-in. Returns 409 if taken. |
 | POST | `/api/v1/registration-codes` | Send JSON with `email`. Verification emails are always in English, regardless of the interface language. Returns 202, 429 for throttling, or 503 for delivery failure. |
 | POST | `/api/v1/accounts` | Register with `username`, `email`, `password`, and `code`. Returns 409 for duplicates and 422 for invalid codes. |
-| POST | `/api/v1/login` | Submit form-encoded credentials to start a session. |
+| POST | `/api/v1/google-link-codes` | Request a link code for the current verified Google identity. |
+| POST | `/api/v1/google-link` | Confirm the link with `code`. |
+| POST | `/api/v1/reset-codes` | Request a password reset with `email`. Returns 202 for both known and unknown addresses. |
+| POST | `/api/v1/password-reset` | Submit `email`, `code`, and a new `password`. Returns 204 on success. |
+| POST | `/api/v1/login` | Submit form-encoded `username` (username or email) and `password` to start a session. |
 | POST | `/api/v1/logout` | Invalidate the current session. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |

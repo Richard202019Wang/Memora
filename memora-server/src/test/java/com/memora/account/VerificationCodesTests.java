@@ -15,27 +15,27 @@ class VerificationCodesTests {
     @Test
     void codesAreSingleUseAndBoundToAnAddress() {
         when(clock.instant()).thenReturn(Instant.EPOCH);
-        String code = codes.issue(email, "local");
+        String code = codes.issue(email, "local", "register");
         assertTrue(code.matches("[0-9]{6}"));
-        assertNull(codes.issue(email, "local"));
-        assertFalse(codes.consume("other@example.test", code));
-        assertTrue(codes.consume(email, code));
-        assertFalse(codes.consume(email, code));
+        assertNull(codes.issue(email, "local", "register"));
+        assertFalse(codes.consume("other@example.test", code, "register"));
+        assertTrue(codes.consume(email, code, "register"));
+        assertFalse(codes.consume(email, code, "register"));
     }
 
     @Test
     void expiresAfterTenMinutes() {
         when(clock.instant()).thenReturn(Instant.EPOCH);
-        String code = codes.issue(email, "local");
+        String code = codes.issue(email, "local", "register");
         when(clock.instant()).thenReturn(Instant.EPOCH.plusSeconds(600));
-        assertFalse(codes.consume(email, code));
+        assertFalse(codes.consume(email, code, "register"));
     }
 
     @Test
     void invalidatesOnFifthFailure() {
         when(clock.instant()).thenReturn(Instant.EPOCH);
-        String code = codes.issue(email, "local");
-        for (int i = 0; i < 5; i++) assertFalse(codes.consume(email, "wrong"));
-        assertFalse(codes.consume(email, code));
+        String code = codes.issue(email, "local", "register");
+        for (int i = 0; i < 5; i++) assertFalse(codes.consume(email, "wrong", "register"));
+        assertFalse(codes.consume(email, code, "register"));
     }
 }

@@ -1,6 +1,13 @@
 const strings = {
   en: {
     language: '简体中文', heading: 'My notes', compose: 'New note', recent: 'Recent notes',
+    identifier: 'Username or email', forgot: 'Forgot password?', reset: 'Reset password', back: 'Back to sign in',
+    newPassword: 'New password', resetSent: 'If this email belongs to an account, a reset code will arrive shortly.',
+    resetRules: 'Use 15–128 characters. This sets a Memora password and signs you out on all devices. Your Google password stays unchanged.',
+    resetDone: 'Password saved. Sign in with your email and new password.', weak: 'Choose a stronger password and request a new code.',
+    linkTitle: 'Connect your account', link: 'Link Google and open my notebook',
+    linkInfo: 'This email already has a Memora account. Request a code at the registered address to keep your existing username and notes.',
+    blocked: 'This email is linked to another Google account. Sign out and use the original account.',
     username: 'Username', password: 'Password', login: 'Sign in', register: 'Create account',
     switchRegister: 'Create a new account', switchLogin: 'Already registered? Sign in', logout: 'Sign out',
     rules: 'Username: 3–40 letters (A–Z, a–z), digits, dots, underscores or hyphens. Use a unique passphrase of 15–128 characters.',
@@ -14,6 +21,7 @@ const strings = {
     nameRules: 'Use 3–40 letters (A–Z, a–z), digits, dots, underscores or hyphens. You can only choose this once.',
     nameTaken: 'That username is taken. Try another.', continue: 'Open my notebook',
     socialError: 'Sign-in failed. Please try again.',
+    emailTaken: 'This email already has a notebook. Sign in, use Google, or choose Forgot password to set a Memora password.',
     conflict: 'Username or email already registered. Sign in or request a new code with different details.', invalid: 'Check your username and password.',
     offline: 'Could not connect. Refresh and try again.', edit: 'Edit', remove: 'Delete',
     confirm: 'Permanently delete this note?', change: 'Edit note', update: 'Save changes', cancel: 'Cancel',
@@ -25,6 +33,13 @@ const strings = {
   },
   zh: {
     language: 'English', heading: '我的笔记', compose: '新建笔记', recent: '最近的笔记',
+    identifier: '用户名或邮箱', forgot: '忘记密码？', reset: '重置密码', back: '返回登录',
+    newPassword: '新密码', resetSent: '如果此邮箱已注册，你将收到密码重置验证码。',
+    resetRules: '请使用 15–128 位密码。设置 Memora 密码后，所有设备都会退出登录。Google 密码不受影响。',
+    resetDone: '密码已保存，请使用邮箱和新密码登录。', weak: '请使用更安全的密码，并重新获取验证码。',
+    linkTitle: '关联已有账号', link: '绑定 Google 并进入原笔记本',
+    linkInfo: '此邮箱已注册 Memora。请向原注册邮箱发送验证码，验证后可保留原来的用户名和笔记。',
+    blocked: '此邮箱已绑定另一个 Google 账号。请退出登录，使用原来的账号。',
     username: '用户名', password: '密码', login: '登录', register: '创建账号',
     switchRegister: '注册新账号', switchLogin: '已有账号？登录', logout: '退出登录',
     rules: '用户名为 3–40 位英文字母、数字、点、下划线或短横线。请使用 15–128 位不易猜到的独立密码。',
@@ -38,6 +53,7 @@ const strings = {
     nameRules: '请输入 3–40 位英文字母、数字、点、下划线或短横线。用户名只能设置一次。',
     nameTaken: '此用户名已被占用，请换一个。', continue: '进入我的笔记',
     socialError: '登录失败，请重试。',
+    emailTaken: '此邮箱已有笔记本。请直接登录、使用 Google 登录，或点击“忘记密码”设置 Memora 密码。',
     conflict: '用户名或邮箱已注册，请登录或更换信息后重新获取验证码。', invalid: '请检查用户名和密码。',
     offline: '无法连接，请刷新重试。', edit: '编辑', remove: '删除',
     confirm: '确定永久删除这条笔记吗？', change: '编辑笔记', update: '保存修改', cancel: '取消',
@@ -70,6 +86,11 @@ const authStatus = document.querySelector('#auth-status');
 const logout = document.querySelector('#logout');
 const cancel = document.querySelector('#cancel');
 let registering = false;
+let resetting = false;
+const linkAccount = document.querySelector('#link-account');
+const linkForm = document.querySelector('#link-form');
+const linkSend = document.querySelector('#link-send');
+const linkStatus = document.querySelector('#link-status');
 let csrfToken;
 let editingId = null;
 let mailMode = 'disabled';
@@ -87,9 +108,18 @@ function renderSend() {
 }
 
 function renderAuthOptions() {
-  verification.hidden = verification.disabled = !registering;
-  document.querySelector('#repeat').hidden = credentials.elements.confirmation.disabled = !registering;
-  credentials.elements.password.minLength = registering ? 15 : 8;
+  const creatingPassword = registering || resetting;
+  document.querySelector('#login-name').hidden = credentials.elements.username.disabled = resetting;
+  credentials.elements.username.maxLength = registering ? 40 : 254;
+  if (registering) credentials.elements.username.pattern = '[A-Za-z0-9._\\-]{3,40}';
+  else credentials.elements.username.removeAttribute('pattern');
+  document.querySelector('#login-name span').dataset.text = registering ? 'username' : 'identifier';
+  credentials.elements.password.parentElement.querySelector('span').dataset.text = resetting ? 'newPassword' : 'password';
+  document.querySelector('#forgot').hidden = creatingPassword;
+  document.querySelector('#providers').hidden = resetting;
+  verification.hidden = verification.disabled = !creatingPassword;
+  document.querySelector('#repeat').hidden = credentials.elements.confirmation.disabled = !creatingPassword;
+  credentials.elements.password.minLength = creatingPassword ? 15 : 8;
   emailField.pattern = mailMode === 'preview' ? '.+@example[.]test' : '.+';
   const info = document.querySelector('#mail-info');
   info.textContent = mailMode === 'smtp' ? '' : text(mailMode);
@@ -114,11 +144,13 @@ function renderAuthOptions() {
 
 sendCode.onclick = async () => {
   if (!emailField.reportValidity() || sending) return;
+  const forReset = resetting;
   sending = true;
   renderSend();
   authStatus.textContent = '';
   try {
-    const response = await write('/api/v1/registration-codes', 'POST', { email: emailField.value });
+    const response = await write(resetting ? '/api/v1/reset-codes' : '/api/v1/registration-codes', 'POST', { email: emailField.value });
+    if (resetting !== forReset || !(registering || resetting)) return;
     if (response.ok) {
       resendAt = Date.now() + 60000;
       const tick = setInterval(() => {
@@ -126,7 +158,7 @@ sendCode.onclick = async () => {
         if (Date.now() >= resendAt) clearInterval(tick);
       }, 1000);
     }
-    authStatus.textContent = text(response.ok ? 'sent' : response.status === 429 ? 'limited' : 'deliveryError');
+    authStatus.textContent = text(response.ok ? (resetting ? 'resetSent' : 'sent') : response.status === 429 ? 'limited' : 'deliveryError');
   } catch {
     authStatus.textContent = text('offline');
   } finally {
@@ -192,11 +224,12 @@ function resetEditor() {
 
 function renderLanguage() {
   renderAuthOptions();
-  document.querySelector('#auth-title').textContent = text(registering ? 'register' : 'login');
-  document.querySelector('#submit-auth').textContent = text(registering ? 'register' : 'login');
-  document.querySelector('#switch-auth').textContent = text(registering ? 'switchLogin' : 'switchRegister');
-  document.querySelector('#rules').hidden = !registering;
-  credentials.elements.password.autocomplete = registering ? 'new-password' : 'current-password';
+  document.querySelector('#auth-title').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
+  document.querySelector('#submit-auth').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
+  document.querySelector('#switch-auth').textContent = text(resetting ? 'back' : registering ? 'switchLogin' : 'switchRegister');
+  document.querySelector('#rules').hidden = !registering && !resetting;
+  document.querySelector('#rules').dataset.text = resetting ? 'resetRules' : 'rules';
+  credentials.elements.password.autocomplete = (registering || resetting) ? 'new-password' : 'current-password';
   authStatus.textContent = '';
   cancel.hidden = editingId === null;
   document.querySelector('#save').dataset.text = editingId === null ? 'save' : 'update';
@@ -283,6 +316,7 @@ async function write(url, method, data) {
 
 async function loadSession() {
   const response = await fetch('/api/v1/session', { cache: 'no-store' });
+  if (response.status === 401) return location.reload();
   if (!response.ok) throw new Error();
   const session = await response.json();
   csrfToken = session.csrfToken;
@@ -290,13 +324,54 @@ async function loadSession() {
   mailMode = session.mailMode;
   renderAuthOptions();
   document.querySelector('#identity').textContent = session.username || '';
-  access.hidden = Boolean(session.username || session.needsUsername);
+  linkAccount.hidden = !(session.needsLink || session.linkBlocked);
+  linkForm.hidden = !session.needsLink;
+  document.querySelector('#blocked').hidden = !session.linkBlocked;
+  linkSend.disabled = mailMode === 'disabled';
+  if (session.needsLink && linkSend.disabled) linkStatus.textContent = text('disabled');
+  access.hidden = Boolean(session.username || session.needsUsername || !linkAccount.hidden);
   onboarding.hidden = !session.needsUsername;
   logout.hidden = !access.hidden;
   workspace.hidden = !session.username;
   if (session.needsUsername) profile.elements.username.focus();
   if (session.username) await loadNotes();
 }
+
+linkSend.onclick = async () => {
+  linkSend.disabled = true;
+  try {
+    const response = await write('/api/v1/google-link-codes', 'POST', {});
+    linkStatus.textContent = text(response.ok ? 'sent' : response.status === 429 ? 'limited' : 'deliveryError');
+    if (response.ok) {
+      setTimeout(() => linkSend.disabled = false, 60000);
+      return;
+    }
+  } catch {
+    linkStatus.textContent = text('offline');
+  }
+  linkSend.disabled = false;
+};
+
+linkForm.onsubmit = async event => {
+  event.preventDefault();
+  const submit = linkForm.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    const result = await write('/api/v1/google-link', 'POST', { code: linkForm.elements.code.value });
+    if (result.status === 409) return location.reload();
+    if (!result.ok) {
+      linkStatus.textContent = text(result.status === 422 ? 'badCode' : 'failure');
+      return;
+    }
+    linkForm.reset();
+    await loadSession();
+    localStorage.setItem('memora.session', crypto.randomUUID());
+  } catch {
+    linkStatus.textContent = text('offline');
+  } finally {
+    submit.disabled = false;
+  }
+};
 
 profile.onsubmit = async event => {
   event.preventDefault();
@@ -306,6 +381,7 @@ profile.onsubmit = async event => {
   try {
     const result = await write('/api/v1/google-profile', 'POST', { username: profile.elements.username.value });
     if (!result.ok) {
+      if (result.status === 409) await loadSession();
       nameError.textContent = text(({409: 'nameTaken', 429: 'limited', 400: 'nameRules'})[result.status] || 'failure');
       return;
     }
@@ -318,8 +394,22 @@ profile.onsubmit = async event => {
   }
 };
 
+document.querySelector('#forgot').onclick = () => {
+  const identifier = credentials.elements.username.value;
+  credentials.reset();
+  if (identifier.includes('@')) emailField.value = identifier;
+  resetting = true;
+  registering = false;
+  resendAt = 0;
+  renderLanguage();
+};
+
 document.querySelector('#switch-auth').onclick = () => {
-  registering = !registering;
+  registering = !resetting && !registering;
+  resetting = false;
+  resendAt = 0;
+  credentials.elements.code.value = '';
+  credentials.elements.username.value = '';
   credentials.elements.password.value = '';
   credentials.elements.confirmation.value = '';
   renderLanguage();
@@ -332,14 +422,36 @@ credentials.onsubmit = async event => {
   authStatus.textContent = '';
   try {
     if (!csrfToken) await loadSession();
-    if (registering) {
+    if (registering || resetting) {
       if (input.password !== input.confirmation) {
         authStatus.textContent = text('mismatch');
         return;
       }
       delete input.confirmation;
+      if (resetting) {
+        const result = await write('/api/v1/password-reset', 'POST', input);
+        if (!result.ok) {
+          authStatus.textContent = text(({400: 'weak', 422: 'badCode', 429: 'limited'})[result.status] || 'failure');
+          return;
+        }
+        resetting = false;
+        credentials.reset();
+        credentials.elements.username.value = input.email;
+        renderLanguage();
+        authStatus.textContent = text('resetDone');
+        localStorage.setItem('memora.session', crypto.randomUUID());
+        return;
+      }
       const created = await write('/api/v1/accounts', 'POST', input);
       if (!created.ok) {
+        if (created.status === 409 && await created.text() === 'email_taken') {
+          registering = false;
+          credentials.reset();
+          renderLanguage();
+          credentials.elements.username.value = input.email;
+          authStatus.textContent = text('emailTaken');
+          return;
+        }
         const errors = {409: 'conflict', 422: 'badCode', 429: 'limited'};
         authStatus.textContent = text(errors[created.status] || 'rules');
         return;

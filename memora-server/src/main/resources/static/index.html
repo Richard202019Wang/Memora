@@ -28,8 +28,8 @@
     <section id="access">
       <h1 id="auth-title"></h1>
       <form id="credentials">
-        <label><span data-text="username"></span>
-          <input name="username" autocomplete="username" required maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}">
+        <label id="login-name"><span data-text="identifier"></span>
+          <input name="username" autocomplete="username" required maxlength="254">
         </label>
         <fieldset id="verification" hidden disabled>
           <label><span data-text="email"></span>
@@ -52,8 +52,24 @@
         <p id="rules" hidden data-text="rules"></p>
         <p id="auth-status" role="alert"></p>
         <button class="primary" id="submit-auth" type="submit"></button>
+        <button type="button" id="forgot" data-text="forgot"></button>
         <button id="switch-auth" type="button"></button>
         <div id="providers"></div>
+      </form>
+    </section>
+    <section id="link-account" hidden>
+      <h1 data-text="linkTitle"></h1>
+      <p id="blocked" data-text="blocked" hidden></p>
+      <form id="link-form">
+        <p data-text="linkInfo"></p>
+        <label><span data-text="code"></span>
+          <span class="verify-row">
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+            <button type="button" id="link-send" data-text="send"></button>
+          </span>
+        </label>
+        <p id="link-status" role="alert"></p>
+        <button class="primary" type="submit" data-text="link"></button>
       </form>
     </section>
     <section id="onboarding" hidden>

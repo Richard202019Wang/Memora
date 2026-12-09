@@ -40,17 +40,19 @@ class VerificationCodes {
         return true;
     }
 
-    synchronized String issue(String email, String address) {
+    synchronized String issue(String email, String address, String purpose) {
+        String key = purpose + ":" + email;
         Instant now = clock.instant();
         codes.values().removeIf(code -> !code.issued().plusSeconds(600).isAfter(now));
-        if (!allow("cooldown:" + email, 1, 60)) return null;
+        if (!allow("cooldown:" + key, 1, 60)) return null;
         if (!allow("ip:" + address, 20, 3600) || !allow("mail:" + email, 5, 3600)) return null;
         String value = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
-        codes.put(email, new Challenge(digest(email, value), now, 0));
+        codes.put(key, new Challenge(digest(key, value), now, 0));
         return value;
     }
 
-    synchronized boolean consume(String email, String value) {
+    synchronized boolean consume(String mailbox, String value, String purpose) {
+        String email = purpose + ":" + mailbox;
         Challenge challenge = codes.remove(email);
         if (challenge == null || !challenge.issued().plusSeconds(600).isAfter(clock.instant())) return false;
         if (MessageDigest.isEqual(challenge.digest(), digest(email, value))) return true;
@@ -58,6 +60,10 @@ class VerificationCodes {
             codes.put(email, new Challenge(challenge.digest(), challenge.issued(), challenge.attempts() + 1));
         }
         return false;
+    }
+
+    synchronized void invalidate(String mailbox) {
+        codes.keySet().removeIf(key -> key.endsWith(":" + mailbox));
     }
 
     private byte[] digest(String email, String value) {

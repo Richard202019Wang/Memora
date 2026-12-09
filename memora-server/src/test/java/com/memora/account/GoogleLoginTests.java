@@ -39,7 +39,7 @@ class GoogleLoginTests {
         var uri = UriComponentsBuilder.fromUriString(location).build(true);
         assertThat(uri.getHost()).isEqualTo("accounts.google.com");
         var params = uri.getQueryParams();
-        assertThat(params.getFirst("scope")).isEqualTo("openid");
+        assertThat(java.net.URLDecoder.decode(params.getFirst("scope"), java.nio.charset.StandardCharsets.UTF_8).split(" ")).containsExactlyInAnyOrder("openid", "email");
         assertThat(params.getFirst("state")).isNotBlank();
         assertThat(params.getFirst("nonce")).isNotBlank();
         assertThat(java.net.URLDecoder.decode(params.getFirst("redirect_uri"), java.nio.charset.StandardCharsets.UTF_8))
@@ -47,7 +47,7 @@ class GoogleLoginTests {
     }
 
     private OAuth2AuthenticationToken google(String subject) {
-        var id = OidcIdToken.withTokenValue("test").issuer("https://accounts.google.com").subject(subject).build();
+        var id = OidcIdToken.withTokenValue("test").issuer("https://accounts.google.com").subject(subject).claim("email", subject + "-google@example.test").claim("email_verified", true).build();
         var principal = new DefaultOidcUser(List.of(), id);
         return new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "google");
     }

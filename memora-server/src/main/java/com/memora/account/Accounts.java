@@ -27,8 +27,8 @@ public class Accounts {
     @Transactional
     public void register(String username, String email, String password) {
         reserve(username);
-        db.sql("INSERT INTO accounts (username, password_hash, email, verified_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)")
-                .params(username, passwords.encode(password), email).update();
+        db.sql("INSERT INTO accounts (username, password_hash, email, email_key, verified_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)")
+                .params(username, passwords.encode(password), email, Mailbox.key(email)).update();
     }
 
     String username(Authentication auth) {
@@ -47,8 +47,27 @@ public class Accounts {
     @Transactional
     public void createGoogleAccount(Authentication auth, String username) {
         String externalId = SocialLogin.googleKey(auth);
+        String email = SocialLogin.googleEmail(auth);
         reserve(username);
-        db.sql("INSERT INTO accounts (username, external_id) VALUES (?, ?)")
-                .params(username, externalId).update();
+        db.sql("INSERT INTO accounts (username, external_id, email, email_key, verified_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)")
+                .params(username, externalId, email, Mailbox.key(email)).update();
+    }
+
+    record Account(String username, String email, String externalId) {}
+
+    Account byEmail(String email) {
+        return db.sql("SELECT username, email, external_id FROM accounts WHERE email_key = ? AND verified_at IS NOT NULL")
+                .param(Mailbox.key(email)).query((rs, i) -> new Account(rs.getString(1), rs.getString(2), rs.getString(3)))
+                .optional().orElse(null);
+    }
+
+    boolean linkGoogle(Authentication auth) {
+        return db.sql("UPDATE accounts SET external_id = ? WHERE email_key = ? AND verified_at IS NOT NULL AND external_id IS NULL")
+                .params(SocialLogin.googleKey(auth), Mailbox.key(SocialLogin.googleEmail(auth))).update() == 1;
+    }
+
+    boolean setPassword(Account account, String password) {
+        return db.sql("UPDATE accounts SET password_hash = ? WHERE username = ? AND email_key = ? AND verified_at IS NOT NULL")
+                .params(passwords.encode(password), account.username(), Mailbox.key(account.email())).update() == 1;
     }
 }
