@@ -18,7 +18,11 @@
         </svg>Memora
       </div>
       <div class="account-actions">
-        <span id="identity"></span>
+        <a id="account-link" hidden href="#profile">
+          <span class="monogram" aria-hidden="true"></span>
+          <span id="identity"></span>
+          <span data-text="myProfile"></span>
+        </a>
         <button hidden id="logout" data-text="logout"></button>
         <button id="language" type="button" data-text="language"></button>
       </div>
@@ -83,6 +87,73 @@
         <p id="name-error" role="alert"></p>
         <button type="submit" class="primary" data-text="continue"></button>
       </form>
+    </section>
+    <section id="account-page" hidden>
+      <a href="#notes" class="back-notes"><span aria-hidden="true">←</span> <span data-text="heading"></span></a>
+      <h1 data-text="myProfile" tabindex="-1"></h1>
+      <p id="account-message" role="status"></p>
+      <button type="button" id="retry-profile" hidden data-text="refresh"></button>
+      <div class="account-grid" hidden>
+        <div>
+          <article class="member">
+            <div class="member-head">
+              <div class="monogram" aria-hidden="true"></div>
+              <div><h2 id="member-name"></h2><span id="member-handle"></span></div>
+            </div>
+            <p id="member-bio"></p>
+            <button type="button" id="edit-profile" data-text="editProfile"></button>
+            <form id="edit-details" hidden>
+              <label><span data-text="displayName"></span>
+                <input name="displayName" required maxlength="60" autocomplete="nickname">
+              </label>
+              <label><span data-text="biography"></span>
+                <textarea name="bio" rows="3" maxlength="240"></textarea>
+              </label>
+              <div class="actions">
+                <button type="button" id="discard-details" data-text="cancel"></button>
+                <button type="submit" data-text="update" class="primary"></button>
+              </div>
+            </form>
+            <p role="status" id="details-status"></p>
+            <dl>
+              <div><dt data-text="email"></dt><dd id="member-email"></dd></div>
+              <div><dt data-text="noteCount"></dt><dd id="member-count"></dd></div>
+            </dl>
+          </article>
+        </div>
+        <article class="security">
+          <h2 data-text="security"></h2>
+          <dl>
+            <div><dt>Google</dt><dd id="google-state"></dd></div>
+            <div><dt data-text="localPassword"></dt><dd id="password-state"></dd></div>
+          </dl>
+          <form id="password-form">
+            <h3 id="password-heading"></h3>
+            <p id="password-guide"></p>
+            <input name="username" autocomplete="username" hidden readonly>
+            <label id="existing-password"><span data-text="currentPassword"></span>
+              <input type="password" name="currentPassword" required autocomplete="current-password" maxlength="128">
+            </label>
+            <div id="account-code" hidden>
+              <label for="password-code" data-text="code"></label>
+              <div class="verify-row">
+                <input id="password-code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required disabled>
+                <button type="button" id="password-send" data-text="send"></button>
+              </div>
+            </div>
+            <button type="button" id="toggle-proof"></button>
+            <label><span data-text="newPassword"></span>
+              <input type="password" name="password" autocomplete="new-password" required minlength="15" maxlength="128" aria-describedby="password-help">
+            </label>
+            <label><span data-text="repeat"></span>
+              <input type="password" name="confirmation" autocomplete="new-password" required minlength="15" maxlength="128">
+            </label>
+            <p id="password-help" data-text="passwordHelp"></p>
+            <p id="password-feedback" role="status"></p>
+            <button class="primary" type="submit"></button>
+          </form>
+        </article>
+      </div>
     </section>
     <div id="workspace" hidden>
       <h1 data-text="heading"></h1>

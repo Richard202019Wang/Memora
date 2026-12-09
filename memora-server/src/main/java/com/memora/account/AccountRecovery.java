@@ -19,14 +19,20 @@ class AccountRecovery {
 
     boolean reset(Accounts.Account account, String password) {
         if (!accounts.setPassword(account, password)) return false;
-        codes.invalidate(Mailbox.key(account.email()));
+        revoke(account, null);
+        return true;
+    }
+
+    void revoke(Accounts.Account account, String keepSession) {
+        if (account.email() != null) codes.invalidate(Mailbox.key(account.email()));
         for (Object principal : sessions.getAllPrincipals()) {
             boolean local = principal instanceof UserDetails user && account.username().equals(user.getUsername());
             boolean google = principal instanceof OidcUser user && SocialLogin.googleKey(user).equals(account.externalId());
             if (local || google) {
-                sessions.getAllSessions(principal, false).forEach(session -> session.expireNow());
+                sessions.getAllSessions(principal, false).stream()
+                        .filter(session -> !session.getSessionId().equals(keepSession))
+                        .forEach(session -> session.expireNow());
             }
         }
-        return true;
     }
 }

@@ -1,0 +1,2 @@
+ALTER TABLE accounts ADD COLUMN display_name VARCHAR(60);
+ALTER TABLE accounts ADD COLUMN bio VARCHAR(240);

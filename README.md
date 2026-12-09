@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 2 · Accounts and verified registration.** The [local web app](http://127.0.0.1:8080/) supports account registration, sign-in, private text notes, and English and Simplified Chinese interfaces. PostgreSQL stores accounts and notes across restarts. Local AI and retrieval are next.
+**Phase 2 · Accounts and verified registration.** The [local web app](http://127.0.0.1:8080/) supports account registration, sign-in, private profiles, password management, private text notes, and English and Simplified Chinese interfaces. PostgreSQL stores accounts and notes across restarts. Local AI and retrieval are next.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -76,6 +76,14 @@ Google is the only third-party sign-in option. Email registration remains availa
 - Choose **Forgot password?** to set or replace a Memora password, including for a Google-first account. Use the verified email and a fresh reset code. The public response is the same for unknown addresses. Resetting signs out existing sessions on this instance. Sign in again with the username or email and new password, or use a linked Google account. Your Google password is unchanged.
 - Registration, Google linking, and recovery use separate single-use codes. Legacy accounts without a verified email cannot use email recovery. Email delivery and Google OAuth are configured separately.
 
+## Personal profile and security
+
+Open [My profile](http://127.0.0.1:8080/#profile) from the header after signing in. Edit your display name and bio without changing the unique username that owns your notes. Your profile shows your email address, total saved notes, Google connection, and Memora password status. Profiles are private.
+
+- **Google-first accounts** can set a Memora password with a six-digit code sent to the verified mailbox on file. This adds password sign-in to the same notebook.
+- **Existing passwords** can be changed with the current password or a dedicated email code. Use 15–128 characters. Editing a password keeps the current device signed in, rotates its session ID, and revokes other sessions on this instance. Signed-out recovery revokes all sessions.
+- Memora never needs your Google password. Google credentials are managed by Google.
+
 ## Current API
 
 The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` and include it in the `X-CSRF-TOKEN` header for all writes. Fetch a fresh token after login or logout.
@@ -83,6 +91,10 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/api/v1/session` | Returns the username, `needsUsername`, `needsLink`, `linkBlocked`, enabled providers, and a CSRF token. |
+| GET | `/api/v1/profile` | Return the current account’s private profile, login method flags, and note count. |
+| PUT | `/api/v1/profile` | Save `displayName` (1–60 characters) and optional `bio` (up to 240 characters). |
+| POST | `/api/v1/profile/password-codes` | Send a password update code to the current verified email. |
+| PUT | `/api/v1/profile/password` | Submit `password` and exactly one of `currentPassword` or `code`. |
 | POST | `/api/v1/google-profile` | Choose a `username` once after Google sign-in. Returns 409 if taken. |
 | POST | `/api/v1/registration-codes` | Send JSON with `email`. Verification emails are always in English, regardless of the interface language. Returns 202, 429 for throttling, or 503 for delivery failure. |
 | POST | `/api/v1/accounts` | Register with `username`, `email`, `password`, and `code`. Returns 409 for duplicates and 422 for invalid codes. |

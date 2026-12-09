@@ -1,5 +1,16 @@
 const strings = {
   en: {
+    myProfile: 'My profile', displayName: 'Display name', biography: 'Bio', editProfile: 'Edit profile',
+    nameRequired: 'Enter a display name.', detailsSaved: 'Profile updated.', noteCount: 'Saved notes',
+    security: 'Sign-in & security', localPassword: 'Memora password', connected: 'Linked', unlinked: 'Not linked',
+    enabled: 'Set', notSet: 'Not set', setPassword: 'Set password', changePassword: 'Change password',
+    currentPassword: 'Current password', useCode: 'Verify by email instead', useCurrent: 'Use current password',
+    confirmEmail: 'To confirm this change, send a code to', passwordGuide: 'Enter your current Memora password to continue.',
+    passwordHelp: 'Use 15–128 characters. Saving signs out other devices. Your Google password stays unchanged.',
+    passwordSaved: 'Password saved. You can sign in with your username or email. Other devices have been signed out.',
+    wrongCurrent: 'Check your current Memora password or verify by email.',
+    passwordRules: 'Choose a stronger passphrase of 15–128 characters.',
+    differentPassword: 'Choose a different password. If you used a code, request a new one.',
     language: '简体中文', heading: 'My notes', compose: 'New note', recent: 'Recent notes',
     identifier: 'Username or email', forgot: 'Forgot password?', reset: 'Reset password', back: 'Back to sign in',
     newPassword: 'New password', resetSent: 'If this email belongs to an account, a reset code will arrive shortly.',
@@ -32,6 +43,16 @@ const strings = {
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
+    myProfile: '个人主页', displayName: '昵称', biography: '个人简介', editProfile: '编辑资料',
+    nameRequired: '请输入昵称。', detailsSaved: '个人资料已保存。', noteCount: '笔记总数',
+    security: '登录与安全', localPassword: 'Memora 密码', connected: '已绑定', unlinked: '未绑定',
+    enabled: '已设置', notSet: '未设置', setPassword: '设置密码', changePassword: '修改密码',
+    currentPassword: '当前密码', useCode: '改用邮箱验证码', useCurrent: '使用当前密码',
+    confirmEmail: '请向以下邮箱发送验证码以确认操作：', passwordGuide: '请输入当前的 Memora 密码。',
+    passwordHelp: '请使用 15–128 位密码。保存后，其他设备将退出登录，Google 密码不受影响。',
+    passwordSaved: '密码已保存，可使用用户名或邮箱登录。其他设备已退出登录。',
+    wrongCurrent: '当前 Memora 密码不正确，请重试或改用邮箱验证码。',
+    passwordRules: '请设置更安全的 15–128 位密码。', differentPassword: '请设置不同的新密码。如已使用验证码，请重新获取。',
     language: 'English', heading: '我的笔记', compose: '新建笔记', recent: '最近的笔记',
     identifier: '用户名或邮箱', forgot: '忘记密码？', reset: '重置密码', back: '返回登录',
     newPassword: '新密码', resetSent: '如果此邮箱已注册，你将收到密码重置验证码。',
@@ -241,6 +262,7 @@ function renderLanguage() {
     node.setAttribute('aria-label', node.placeholder);
   });
   statusLabel.textContent = '';
+  renderAccount();
   renderNotes();
 }
 
@@ -332,7 +354,9 @@ async function loadSession() {
   access.hidden = Boolean(session.username || session.needsUsername || !linkAccount.hidden);
   onboarding.hidden = !session.needsUsername;
   logout.hidden = !access.hidden;
-  workspace.hidden = !session.username;
+  accountLink.hidden = !session.username;
+  accountLink.querySelector('.monogram').textContent = session.username?.[0].toUpperCase() || '';
+  await showRoute();
   if (session.needsUsername) profile.elements.username.focus();
   if (session.username) await loadNotes();
 }
@@ -482,6 +506,196 @@ logout.onclick = async () => {
     location.reload();
   } catch {
     statusLabel.textContent = text('failure');
+  }
+};
+
+const accountPage = document.querySelector('#account-page');
+const accountLink = document.querySelector('#account-link');
+const grid = accountPage.querySelector('.account-grid');
+const details = document.querySelector('#edit-details');
+const passwordForm = document.querySelector('#password-form');
+const passwordSend = document.querySelector('#password-send');
+const toggleProof = document.querySelector('#toggle-proof');
+const detailsStatus = document.querySelector('#details-status');
+const passwordFeedback = document.querySelector('#password-feedback');
+const accountMessage = document.querySelector('#account-message');
+const retryProfile = document.querySelector('#retry-profile');
+let member;
+let useEmailCode = false;
+let profileRequest = 0;
+let passwordResendAt = 0;
+let passwordSending = false;
+
+function feedback(node, key, error = false) {
+  node.classList.toggle('error', error);
+  node.dataset.message = key;
+  node.textContent = key ? text(key) : '';
+}
+
+function renderPasswordSend() {
+  const remaining = Math.ceil((passwordResendAt - Date.now()) / 1000);
+  passwordSend.disabled = passwordSending || remaining > 0 || mailMode === 'disabled';
+  passwordSend.textContent = remaining > 0 ? remaining + 's' : text('send');
+}
+
+function renderAccount() {
+  if (!member || accountPage.hidden) return;
+  const set = (id, value) => document.getElementById(id).textContent = value;
+  set('member-name', member.displayName);
+  set('member-handle', '@' + member.username);
+  set('member-bio', member.bio);
+  set('member-email', member.email || text('notSet'));
+  set('member-count', new Intl.NumberFormat(language).format(member.noteCount));
+  set('google-state', text(member.googleLinked ? 'connected' : 'unlinked'));
+  set('password-state', text(member.hasPassword ? 'enabled' : 'notSet'));
+  document.querySelector('#google-state').classList.toggle('active', member.googleLinked);
+  document.querySelector('#password-state').classList.toggle('active', member.hasPassword);
+  accountPage.querySelector('.monogram').textContent = Array.from(member.displayName)[0].toUpperCase();
+  const action = text(member.hasPassword ? 'changePassword' : 'setPassword');
+  set('password-heading', action);
+  passwordForm.querySelector('[type="submit"]').textContent = action;
+  passwordForm.elements.username.value = member.username;
+  document.querySelector('#existing-password').hidden = passwordForm.elements.currentPassword.disabled = useEmailCode;
+  document.querySelector('#account-code').hidden = passwordForm.elements.code.disabled = !useEmailCode;
+  toggleProof.hidden = !member.hasPassword || !member.verified || mailMode === 'disabled';
+  toggleProof.textContent = text(useEmailCode ? 'useCurrent' : 'useCode');
+  const unavailable = useEmailCode && (!member.verified || mailMode === 'disabled');
+  set('password-guide', unavailable ? text('disabled') : useEmailCode
+    ? text('confirmEmail') + ' ' + member.email : text('passwordGuide'));
+  passwordForm.querySelector('[type="submit"]').disabled = unavailable;
+  renderPasswordSend();
+  for (const node of accountPage.querySelectorAll('[data-message]')) {
+    if (node.dataset.message) node.textContent = text(node.dataset.message);
+  }
+}
+
+function editingProfile(open) {
+  details.hidden = !open;
+  document.querySelector('#edit-profile').hidden = open;
+  details.elements.displayName.value = member.displayName;
+  details.elements.bio.value = member.bio;
+  if (open) details.elements.displayName.focus();
+}
+
+async function showRoute() {
+  const id = ++profileRequest;
+  const signedIn = !accountLink.hidden;
+  const viewingProfile = signedIn && location.hash === '#profile';
+  workspace.hidden = !signedIn || viewingProfile;
+  accountPage.hidden = !viewingProfile;
+  accountLink.setAttribute('aria-current', viewingProfile ? 'page' : 'false');
+  passwordForm.reset();
+  member = null;
+  if (!viewingProfile) return;
+  accountPage.querySelector('h1').focus({ preventScroll: true });
+  grid.hidden = retryProfile.hidden = true;
+  feedback(accountMessage, 'loading');
+  feedback(detailsStatus, '');
+  feedback(passwordFeedback, '');
+  try {
+    const response = await fetch('/api/v1/profile', {cache: 'no-store', signal: AbortSignal.timeout(10000)});
+    if (response.status === 401 || response.status === 403) return location.reload();
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (id !== profileRequest) return;
+    member = result;
+    useEmailCode = !member.hasPassword;
+    editingProfile(false);
+    feedback(accountMessage, '');
+    grid.hidden = false;
+    renderAccount();
+  } catch {
+    if (id !== profileRequest) return;
+    feedback(accountMessage, 'offline', true);
+    retryProfile.hidden = false;
+  }
+}
+
+window.addEventListener('hashchange', showRoute);
+retryProfile.onclick = showRoute;
+document.querySelector('#edit-profile').onclick = () => {
+  feedback(detailsStatus, '');
+  editingProfile(true);
+};
+document.querySelector('#discard-details').onclick = () => editingProfile(false);
+
+details.onsubmit = async event => {
+  event.preventDefault();
+  const current = member;
+  const displayName = details.elements.displayName.value.trim();
+  const bio = details.elements.bio.value.trim();
+  if (!displayName) return feedback(detailsStatus, 'nameRequired', true);
+  const button = details.querySelector('[type="submit"]');
+  button.disabled = true;
+  try {
+    const response = await write('/api/v1/profile', 'PUT', { displayName, bio });
+    if (member !== current) return;
+    if (!response.ok) throw new Error();
+    Object.assign(member, { displayName, bio });
+    editingProfile(false);
+    renderAccount();
+    feedback(detailsStatus, 'detailsSaved');
+  } catch {
+    feedback(detailsStatus, 'failure', true);
+  } finally {
+    button.disabled = false;
+  }
+};
+
+toggleProof.onclick = () => {
+  useEmailCode = !useEmailCode;
+  passwordForm.elements.currentPassword.value = passwordForm.elements.code.value = '';
+  feedback(passwordFeedback, '');
+  renderAccount();
+};
+
+passwordSend.onclick = async () => {
+  passwordSending = true;
+  renderPasswordSend();
+  try {
+    const response = await write('/api/v1/profile/password-codes', 'POST', {});
+    feedback(passwordFeedback, response.ok ? 'sent' : response.status === 429 ? 'limited' : 'deliveryError', !response.ok);
+    if (response.ok) {
+      passwordResendAt = Date.now() + 60000;
+      const tick = setInterval(() => {
+        renderPasswordSend();
+        if (Date.now() >= passwordResendAt) clearInterval(tick);
+      }, 1000);
+      passwordForm.elements.code.focus();
+    }
+  } catch {
+    feedback(passwordFeedback, 'offline', true);
+  } finally {
+    passwordSending = false;
+    renderPasswordSend();
+  }
+};
+
+passwordForm.onsubmit = async event => {
+  event.preventDefault();
+  const current = member;
+  const fields = passwordForm.elements;
+  if (fields.password.value !== fields.confirmation.value) return feedback(passwordFeedback, 'mismatch', true);
+  const byCode = useEmailCode;
+  const proof = byCode ? { code: fields.code.value } : { currentPassword: fields.currentPassword.value };
+  const submit = passwordForm.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    const result = await write('/api/v1/profile/password', 'PUT', { ...proof, password: fields.password.value });
+    if (member !== current) return;
+    if (!result.ok) {
+      const errors = {400: 'passwordRules', 409: 'differentPassword', 422: byCode ? 'badCode' : 'wrongCurrent', 429: 'limited'};
+      return feedback(passwordFeedback, errors[result.status] || 'failure', true);
+    }
+    passwordForm.reset();
+    member.hasPassword = true;
+    useEmailCode = false;
+    renderAccount();
+    feedback(passwordFeedback, 'passwordSaved');
+  } catch {
+    feedback(passwordFeedback, 'offline', true);
+  } finally {
+    submit.disabled = false;
   }
 };
 

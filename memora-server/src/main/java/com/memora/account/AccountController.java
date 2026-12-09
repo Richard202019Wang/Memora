@@ -3,7 +3,7 @@ package com.memora.account;
 import org.springframework.security.core.Authentication;
 import java.util.Map;
 import java.util.Locale;
-import java.util.Set;
+import static com.memora.account.PasswordPolicy.weak;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -122,14 +122,6 @@ class AccountController {
         } catch (DuplicateKeyException duplicate) {
             return ResponseEntity.status(409).build();
         }
-    }
-
-    private boolean weak(String password, String email, String username) {
-        String lower = password.toLowerCase(Locale.ROOT);
-        return password.codePointCount(0, password.length()) < 15 || lower.equalsIgnoreCase(email)
-                || lower.equalsIgnoreCase(username) || password.codePoints().distinct().count() == 1
-                || Set.of("123456789012345", "1234567890123456", "passwordpassword",
-                        "qwertyuiopasdfgh", "password12345678").contains(lower);
     }
 
     @PostMapping("/accounts")

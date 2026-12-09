@@ -120,4 +120,72 @@ class AccountFlowsTests {
         mvc.perform(post("/api/v1/password-reset").contentType("application/json").content("{}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void googleProfileSetsLocalPasswordByVerifiedCodeOnly() throws Exception {
+        String email = "profile@example.test";
+        var first = google("profile", email, true);
+        String path = "/api/v1/profile";
+        mvc.perform(get(path).with(first)).andExpect(status().isForbidden());
+        submit("google-profile", first, "{\"username\":\"Owner\"}", 201);
+        mvc.perform(get(path).with(first)).andExpect(jsonPath("$.googleLinked").value(true))
+                .andExpect(jsonPath("$.hasPassword").value(false)).andExpect(jsonPath("$.verified").value(true))
+                .andExpect(jsonPath("$.email").value(email)).andExpect(jsonPath("$.externalId").doesNotExist());
+        mvc.perform(put(path + "/password").with(first).with(csrf()).contentType("application/json")
+                .content("{\"password\":\"My first long passphrase\"}")).andExpect(status().isBadRequest());
+        submit("profile/password-codes", first, "{\"email\":\"attacker@example.test\"}", 202);
+        String otp = code("Confirm your Memora password", email);
+        String body = "{\"password\":\"My first long passphrase\",\"code\":\"" + otp + "\"}";
+        mvc.perform(put(path + "/password").with(first).with(csrf()).contentType("application/json").content(body))
+                .andExpect(status().isNoContent());
+        mvc.perform(put(path + "/password").with(first).with(csrf()).contentType("application/json").content(body))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(get(path).with(first)).andExpect(jsonPath("$.hasPassword").value(true))
+                .andExpect(jsonPath("$.googleLinked").value(true));
+        mvc.perform(post("/api/v1/login").with(csrf()).param("username", email)
+                .param("password", "My first long passphrase")).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void profileEditsArePrivateAndKeepNotebookOwnership() throws Exception {
+        accounts.register("Writer", "writer@example.test", "A memorable passphrase");
+        accounts.register("Reader", "reader@example.test", "Another memorable passphrase");
+        String path = "/api/v1/profile";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        submit("memories", user("Writer"), "{\"title\":\"Note\",\"content\":\"Private\"}", 201);
+        String edit = "{\"displayName\":\"小林\",\"bio\":\"Coffee and books\",\"username\":\"Reader\"}";
+        mvc.perform(put(path).with(user("Writer")).contentType("application/json").content(edit))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).with(user("Writer")).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user("Writer"))).andExpect(jsonPath("$.displayName").value("小林"))
+                .andExpect(jsonPath("$.username").value("Writer")).andExpect(jsonPath("$.bio").value("Coffee and books"))
+                .andExpect(jsonPath("$.noteCount").value(1)).andExpect(jsonPath("$.passwordHash").doesNotExist());
+        mvc.perform(get(path).with(user("Reader"))).andExpect(jsonPath("$.displayName").value("Reader"))
+                .andExpect(jsonPath("$.noteCount").value(0)).andExpect(jsonPath("$.bio").value(""));
+    }
+
+    @Test
+    void changingPasswordRetainsThisSessionAndRevokesOtherDevices() throws Exception {
+        String original = "Original password for this test";
+        accounts.register("ChangeMe", "change@example.test", original);
+        var current = loginSession("ChangeMe", original);
+        var second = loginSession("ChangeMe", original);
+        String path = "/api/v1/profile/password";
+        String body = "{\"currentPassword\":\"%s\",\"password\":\"A revised long passphrase\"}";
+        mvc.perform(put(path).session(current).with(csrf()).contentType("application/json").content(body.formatted("wrong")))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(put(path).session(current).with(csrf()).contentType("application/json").content(body.formatted(original)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/profile").session(current)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/profile").session(second)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/login").with(csrf()).param("username", "ChangeMe")
+                .param("password", original)).andExpect(status().isUnauthorized());
+        loginSession("ChangeMe", "A revised long passphrase");
+    }
+
+    private MockHttpSession loginSession(String name, String password) throws Exception {
+        return (MockHttpSession) mvc.perform(post("/api/v1/login").with(csrf()).param("username", name)
+                .param("password", password)).andExpect(status().isNoContent()).andReturn().getRequest().getSession();
+    }
 }

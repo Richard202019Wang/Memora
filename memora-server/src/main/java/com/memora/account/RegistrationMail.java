@@ -27,6 +27,7 @@ class RegistrationMail {
 
     enum Purpose {
         REGISTER("Your Memora verification code", "verify your email address"),
+        PASSWORD("Confirm your Memora password update", "set or change your Memora password and sign out other devices"),
         RESET("Reset your Memora password", "set a new Memora password and sign out all devices"),
         LINK("Link Google to your Memora account", "link this Google sign-in to your existing notebook");
 
