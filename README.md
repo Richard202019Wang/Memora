@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 2 · Accounts and verified registration.** The [local web app](http://127.0.0.1:8080/) supports account registration, sign-in, private profiles, password management, private text notes, and English and Simplified Chinese interfaces. PostgreSQL stores accounts and notes across restarts. Local AI and retrieval are next.
+**Phase 3 · Local AI and retrieval.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each cited answer opens the original note. Google and email sign-in, profiles, and note editing are available.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -14,7 +14,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | --- | --- | --- |
 | 1 · Notes API ✓ | Java 21, Spring Boot, Maven | Create, list, read, edit, and delete notes. Test validation and missing IDs. |
 | 2 · Persistence and accounts ✓ | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
-| 3 · Local AI and retrieval | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
+| 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
 | 4 · Web app | React, TypeScript, internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media | React Native, Expo, local file storage | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits | Redis, file deduplication, quotas, backups | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
@@ -26,13 +26,13 @@ A later extension could extract places from saved items and show them on a priva
 
 ## Quick start
 
-Use JDK 21, Maven 3.9.x, Docker Compose v2, and OpenSSL. Start Docker Desktop, then run this command from the repository root on macOS or Linux.
+Use JDK 21, Maven 3.9.x, Docker Compose v2, Python 3, curl, and OpenSSL. Start Docker Desktop, then run this command from the repository root on macOS or Linux.
 
 ```sh
 ./start.sh
 ```
 
-The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 on loopback port 55432, builds and tests the application, then starts Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
+The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 with pgvector on loopback port 55432 and prepares Ollama on loopback port 11434. The first run downloads the models (about 2.6 GB) and any missing container images. Later runs reuse them. Maven builds and tests the application before starting Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
 
 Choose a [mail delivery mode](#email-verification) before registering. Existing accounts can still sign in with their original credentials.
 
@@ -84,6 +84,25 @@ Open [My profile](http://127.0.0.1:8080/#profile) from the header after signing 
 - **Existing passwords** can be changed with the current password or a dedicated email code. Use 15–128 characters. Editing a password keeps the current device signed in, rotates its session ID, and revokes other sessions on this instance. Signed-out recovery revokes all sessions.
 - Memora never needs your Google password. Google credentials are managed by Google.
 
+## Phase 3 · Ask my notes
+
+Sign in, save a note, then open **Ask my notes** in the header. For example, save “Miku Toronto serves sushi on the waterfront,” then ask “我收藏了哪些日本餐厅？” Choose an answer language or let it follow the question. **Open note** fetches the current original, including notes outside the recent list. The chat view retains the last ten questions in the current page. Each question runs an independent search.
+
+| Step | Implementation |
+| --- | --- |
+| 3.1 · Local models | Ollama runs Qwen2.5 3B for answers and Qwen3 Embedding 0.6B for multilingual retrieval. Run `python3 scripts/benchmark-ai.py` to measure chat throughput and embedding latency. |
+| 3.2 · Spring AI | Spring Boot calls the local Ollama chat and embedding models through Spring AI 2.0.3. |
+| 3.3 · Indexing | PostgreSQL stores 1024-dimensional vectors with each text excerpt. The first question indexes existing notes in batches of three. Long notes use overlapping 900-code-point excerpts. |
+| 3.4 · Hybrid retrieval | The authenticated owner's notes are ranked by cosine similarity, English full-text matches, Chinese character pairs and exact phrases. Up to five notes supply context. Edits invalidate indexed text in the same transaction. Deleting a note cascades to its vectors. |
+| 3.5 · Answers and sources | Each answer item includes the note ID, current title and a verified verbatim quote. A missing or invalid citation is discarded. Empty results show an insufficient-evidence message. |
+| 3.6 · Verification | Run unit tests with `mvn verify`. The real-model integration check uses a separate disposable PostgreSQL database and the Mailpit profile. It checks English/Chinese answers, ownership, source freshness and missing evidence. |
+
+`./start-ai.sh` reuses a running Ollama server or starts the Compose CPU service. For native Apple Silicon acceleration, start Ollama on your Mac before launching Memora. The Docker fallback shares the model files under `~/.ollama/models`. To stop the fallback, run `docker compose --profile ai stop ollama`. All inference runs locally. A single active question bounds memory use on the 16 GB target.
+
+On the M1 Pro with 16 GB RAM, a short Chinese response took 67.72 s on the first CPU run and 8.70 s on the second (3.1 generated tokens/s warm). Embedding two short notes took 20.58 s on the first run and 1.24 s warm. These measurements used Docker Desktop, a 4096-token context, and the prompts in the benchmark script. Retrieval and longer answers add time. The model files used about 2.4 GiB on disk. In the final end-to-end run, the two-restaurant question took 5.8 s in Chinese and 5.9 s in English with the models warm. The four-thread chat request returned both citations. The app also declined a missing phone number and respected note edits, deletions, and a second account’s private data.
+
+To repeat the integration check, run a separate app instance on port 18080 with `SPRING_PROFILES_ACTIVE=mailpit` and `MEMORA_DB_URL` pointing to an empty test database. Start the local Mailpit container and run `python3 scripts/check-assistant.py`. The script creates synthetic accounts and notes and checks that the server reports preview delivery before registering.
+
 ## Current API
 
 The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` and include it in the `X-CSRF-TOKEN` header for all writes. Fetch a fresh token after login or logout.
@@ -104,6 +123,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/password-reset` | Submit `email`, `code`, and a new `password`. Returns 204 on success. |
 | POST | `/api/v1/login` | Submit form-encoded `username` (username or email) and `password` to start a session. |
 | POST | `/api/v1/logout` | Invalidate the current session. |
+| POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Returns `indexing`, `answered`, or `insufficient`. Retry after an indexing batch. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
 | GET | `/api/v1/memories/{id}` | Read one note. |

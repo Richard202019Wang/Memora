@@ -1,0 +1,134 @@
+package com.memora.assistant;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+class NoteIndex {
+    record Note(long id, String title, String content) {}
+    record Hit(long id, String title, String excerpt) {}
+
+    private final JdbcClient db;
+    private final TransactionTemplate transactions;
+    private final EmbeddingModel embeddings;
+    private final String model;
+
+    NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings,
+              @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model) {
+        this.db = db;
+        this.transactions = transactions;
+        this.embeddings = embeddings;
+        this.model = model;
+    }
+
+    private static final String PENDING = """
+            FROM memories m WHERE m.owner_name = :owner AND NOT EXISTS
+            (SELECT 1 FROM note_chunks c WHERE c.memory_id = m.id AND c.model = :model AND c.ordinal = 0)
+            """;
+
+    boolean indexBatch(String owner) {
+        var notes = db.sql("SELECT id, title, content " + PENDING + " ORDER BY id LIMIT 3")
+                .param("owner", owner).param("model", model)
+                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+        for (var note : notes) {
+            var parts = split(note.content());
+            var vectors = embeddings.embed(parts.stream().map(p -> note.title() + "\n" + p).toList());
+            if (vectors.size() != parts.size()) throw new IllegalStateException("Incomplete embedding batch");
+            // Generate outside the lock. Publish only if this exact note still exists.
+            transactions.executeWithoutResult(tx -> {
+                var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? FOR UPDATE")
+                        .params(note.id(), owner, note.title(), note.content()).query(Long.class).optional();
+                if (unchanged.isEmpty()) return;
+                db.sql("DELETE FROM note_chunks WHERE memory_id=?").param(note.id()).update();
+                for (int i = 0; i < parts.size(); i++) {
+                    db.sql("INSERT INTO note_chunks (memory_id, ordinal, model, excerpt, embedding) VALUES (?,?,?,?,CAST(? AS vector))")
+                            .params(note.id(), i, model, parts.get(i), vector(vectors.get(i))).update();
+                }
+            });
+        }
+        return !db.sql("SELECT EXISTS (SELECT 1 " + PENDING + ")").param("owner", owner)
+                .param("model", model).query(Boolean.class).single();
+    }
+
+    static List<String> split(String text) {
+        int[] chars = text.codePoints().toArray();
+        var chunks = new ArrayList<String>();
+        for (int start = 0; start < chars.length; start += 800) {
+            int count = Math.min(900, chars.length - start);
+            chunks.add(new String(chars, start, count));
+            if (start + count == chars.length) break;
+        }
+        return chunks;
+    }
+
+    private String vector(float[] values) {
+        if (values.length != 1024) throw new IllegalStateException("Expected a 1024-dimensional embedding");
+        for (float value : values) if (!Float.isFinite(value)) throw new IllegalStateException("Non-finite embedding");
+        return Arrays.toString(values);
+    }
+
+    private static final Pattern WORDS = Pattern.compile("[\\p{IsLatin}\\p{N}]+|\\p{IsHan}+");
+
+    static List<String> keywordTerms(String question) {
+        var terms = new LinkedHashSet<String>();
+        var matcher = WORDS.matcher(question.toLowerCase(Locale.ROOT));
+        while (matcher.find() && terms.size() < 24) {
+            String word = matcher.group();
+            if (Character.UnicodeScript.of(word.codePointAt(0)) == Character.UnicodeScript.HAN) {
+                int[] chars = word.codePoints().toArray();
+                for (int i = 0; i + 1 < chars.length && terms.size() < 24; i++) {
+                    terms.add(new String(chars, i, 2));
+                }
+            } else {
+                terms.add(word);
+            }
+        }
+        return List.copyOf(terms);
+    }
+
+    List<Hit> retrieve(String owner, String question) {
+        if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
+                .param(owner).query(Boolean.class).single()) return List.of();
+        String query = vector(embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + question));
+        List<String> terms = keywordTerms(question);
+        var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
+        return db.sql("""
+                WITH scores AS (
+                    SELECT m.id, m.title, c.ordinal, c.excerpt,
+                      1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
+                      ts_rank_cd(to_tsvector('english', m.title || ' ' || c.excerpt),
+                                 websearch_to_tsquery('english', :words)) AS lexical,
+                      (SELECT count(*) FROM regexp_split_to_table(:grams, ' ') g
+                       WHERE g <> '' AND strpos(m.title || ' ' || c.excerpt, g) > 0) AS overlap,
+                      strpos(lower(m.title || ' ' || c.excerpt), lower(:question)) > 0 AS exact
+                    FROM memories m JOIN note_chunks c ON c.memory_id=m.id
+                    WHERE m.owner_name=:owner AND c.model=:model
+                ), ranked AS (
+                    SELECT *, semantic + least(lexical, 0.22) + least(overlap * 0.04, 0.2) + CASE WHEN exact THEN 0.25 ELSE 0 END AS score
+                    FROM scores WHERE semantic >= 0.45 OR lexical > 0 OR overlap > 0 OR exact
+                ), best AS (
+                    SELECT DISTINCT ON (id) * FROM ranked ORDER BY id, score DESC, ordinal
+                )
+                SELECT id,title,excerpt FROM best ORDER BY score DESC,id LIMIT 5
+                """).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                .param("vector", query).param("question", question).param("owner", owner).param("model", model)
+                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+    }
+
+    boolean stillCurrent(String owner, Hit hit) {
+        return db.sql("""
+                SELECT EXISTS(SELECT 1 FROM memories WHERE owner_name=? AND id=? AND title=?
+                       AND strpos(content, ?) > 0)
+                """).params(owner, hit.id(), hit.title(), hit.excerpt()).query(Boolean.class).single();
+    }
+}

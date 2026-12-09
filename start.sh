@@ -19,6 +19,7 @@ if [ "${1:-}" = "--mailpit" ]; then
 else
     docker compose up -d --wait
 fi
+./start-ai.sh
 cd memora-server
 mvn -B -ntp verify
 exec java -jar target/memora-server-0.2.1-SNAPSHOT.jar

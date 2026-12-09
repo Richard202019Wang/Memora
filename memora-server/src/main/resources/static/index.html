@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Memora</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/assistant.js" defer></script>
   <script src="/notes.js" defer></script>
 </head>
 <body>
@@ -18,6 +19,7 @@
         </svg>Memora
       </div>
       <div class="account-actions">
+        <a id="ask-link" hidden href="#ask" data-text="askNotes"></a>
         <a id="account-link" hidden href="#profile">
           <span class="monogram" aria-hidden="true"></span>
           <span id="identity"></span>
@@ -154,6 +156,28 @@
           </form>
         </article>
       </div>
+    </section>
+    <section id="ask-page" hidden>
+      <a href="#notes" class="back-notes">← <span data-text="heading"></span></a>
+      <h1 data-text="askNotes"></h1>
+      <form id="ask-form">
+        <label for="ask-question" data-text="askLabel"></label>
+        <textarea id="ask-question" name="question" required maxlength="500" rows="2" data-hint="askHint"></textarea>
+        <div class="actions">
+          <label><span data-text="answerLanguage"></span>
+            <select id="answer-language">
+              <option value="auto" data-text="autoLanguage"></option>
+              <option value="en">English</option><option value="zh">简体中文</option>
+            </select>
+          </label>
+          <button type="submit" class="primary" data-text="askSubmit"></button>
+        </div>
+      </form>
+      <p id="ask-status" role="status"></p>
+      <div id="ask-history" aria-live="polite"></div>
+      <dialog id="source-dialog"><h2></h2><p></p>
+        <form method="dialog"><button data-text="closeSource"></button></form>
+      </dialog>
     </section>
     <div id="workspace" hidden>
       <h1 data-text="heading"></h1>

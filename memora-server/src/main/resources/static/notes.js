@@ -1,5 +1,11 @@
 const strings = {
   en: {
+    askNotes: 'Ask my notes', askLabel: 'What would you like to find?', askHint: 'Which Japanese restaurants did I save?',
+    answerLanguage: 'Answer language', autoLanguage: 'Match my question', askSubmit: 'Ask', closeSource: 'Close',
+    thinking: 'Searching your notes…', indexing: 'Preparing more notes for search…', insufficient: 'I couldn’t find enough evidence in your notes.',
+    aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
+    aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
+    openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
     myProfile: 'My profile', displayName: 'Display name', biography: 'Bio', editProfile: 'Edit profile',
     nameRequired: 'Enter a display name.', detailsSaved: 'Profile updated.', noteCount: 'Saved notes',
     security: 'Sign-in & security', localPassword: 'Memora password', connected: 'Linked', unlinked: 'Not linked',
@@ -43,6 +49,11 @@ const strings = {
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
+    askNotes: '问我的笔记', askLabel: '想在笔记里找什么？', askHint: '我之前收藏了哪些日本餐厅？',
+    answerLanguage: '回答语言', autoLanguage: '跟随提问语言', askSubmit: '提问', closeSource: '关闭',
+    thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
+    aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
+    sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
     myProfile: '个人主页', displayName: '昵称', biography: '个人简介', editProfile: '编辑资料',
     nameRequired: '请输入昵称。', detailsSaved: '个人资料已保存。', noteCount: '笔记总数',
     security: '登录与安全', localPassword: 'Memora 密码', connected: '已绑定', unlinked: '未绑定',
@@ -581,7 +592,10 @@ async function showRoute() {
   const id = ++profileRequest;
   const signedIn = !accountLink.hidden;
   const viewingProfile = signedIn && location.hash === '#profile';
-  workspace.hidden = !signedIn || viewingProfile;
+  const asking = signedIn && location.hash === '#ask';
+  document.querySelector('#ask-link').hidden = !signedIn;
+  document.querySelector('#ask-page').hidden = !asking;
+  workspace.hidden = !signedIn || viewingProfile || asking;
   accountPage.hidden = !viewingProfile;
   accountLink.setAttribute('aria-current', viewingProfile ? 'page' : 'false');
   passwordForm.reset();

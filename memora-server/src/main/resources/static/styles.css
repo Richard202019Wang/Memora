@@ -121,3 +121,18 @@ time { font-size: 13px; }
   header .bar { height: auto; padding: 12px 0; flex-wrap: wrap; }
   .account-actions button { padding: 8px 10px; }
 }
+
+#ask-link { color: #5145b6; font-size: 14px; font-weight: 600; text-decoration: none; }
+#ask-link:hover { text-decoration: underline; }
+#ask-page { max-width: 740px; margin: 32px auto 64px; }
+#ask-page h1 { margin: 14px 0 20px; }
+#ask-form label, #ask-status { color: #57566d; font-size: 14px; }
+#ask-form textarea { min-height: 75px; margin-top: 6px; }
+#answer-language { padding: 5px; border: 1px solid #dddbe8; border-radius: 7px; font: inherit; }
+#ask-history h2 { line-height: 1.45; }
+#ask-history blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid #b9b4f5; color: #57566d; white-space: pre-wrap; }
+#ask-history section + section { border-top: 1px solid #eeedf4; padding-top: 12px; margin-top: 16px; }
+#source-dialog { width: min(520px, 90vw); max-height: 75vh; border: 1px solid #dddbe8; border-radius: 16px; padding: 24px; }
+#source-dialog::backdrop { background: #25243766; }
+#source-dialog p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#source-dialog form { box-shadow: none; padding: 0; border: 0; text-align: right; }
