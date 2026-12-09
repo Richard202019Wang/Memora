@@ -8,9 +8,29 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
+    @Test
+    void checksAnOmittedBirthdayAndKeepsEachDateWithItsSource() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var assistant = new NotebookAssistant(index, chat, "qwen2.5:3b");
+        var mine = new NoteIndex.Hit(1, "我的生日", "2月19日");
+        var other = new NoteIndex.Hit(2, "小焦躁生日", "生日是12.31");
+        String question = "When is the birthday";
+        when(index.indexBatch("alice")).thenReturn(true);
+        when(index.retrieve("alice", question)).thenReturn(List.of(mine, other));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(
+                new ChatResponse(List.of(new Generation(new AssistantMessage("[1] February 19")))),
+                new ChatResponse(List.of(new Generation(new AssistantMessage("[1] December 31")))));
+        var result = assistant.ask("alice", question, "en");
+        assertThat(result.findings()).extracting(f -> f.source().title(), f -> f.text())
+                .containsExactly(tuple("我的生日", "February 19"), tuple("小焦躁生日", "December 31"));
+    }
+
     @Test
     void preservesUnicodeAndIndexesTheEndOfLongNotes() {
         String content = "🍣".repeat(810) + "餐厅".repeat(495) + "末尾";

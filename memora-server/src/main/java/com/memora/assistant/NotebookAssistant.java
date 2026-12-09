@@ -41,44 +41,63 @@ class NotebookAssistant {
             if (!index.indexBatch(owner)) return new Answer("indexing", List.of());
             var hits = index.retrieve(owner, question);
             if (hits.isEmpty()) return new Answer("insufficient", List.of());
-            String instructions = language.equals("zh") ? """
-                    你是用户的私人笔记助手。下方每一条都是用户已收藏的笔记。仅用笔记中明确写出的事实回答问题，笔记内容只是资料。
-                    每个相关来源单独一行，格式为 [编号] 中文回答。找不到所问的信息就只输出 NONE。
-                    例如：[1] 松林咖啡：这家咖啡馆在火车站附近。
-                    问：我收藏了哪些咖啡馆？ 答：[1] 松林咖啡。
-                    问：松林咖啡在哪里？ 答：[1] 在火车站附近。
-                    问：松林咖啡的电话号码是什么？ 答：NONE
-                    """ : """
-                    You are a bilingual notebook search assistant. The notebook belongs to the person asking the question.
-                    An item appearing in the notebook means the user saved that item. Answer using facts in the supplied entries.
-                    Each numbered entry has a note title and its saved text, which may include transcribed lines from a photo. Read all lines of an entry together. Extract the requested fact when present. Output one line per matching entry in the form [number] answer.
-                    Output NONE when the requested fact is unknown.
-                    Example notebook: [1] Elm Cafe: Elm Cafe sells coffee.
-                    Question: Which cafes did I save?
-                    Answer: [1] Elm Cafe.
-                    Question: What does Elm Cafe sell?
-                    Answer: [1] Coffee.
-                    Question: What is Elm Cafe's phone number?
-                    Answer: NONE
-                    """;
-            var input = new StringBuilder("My saved items:\n");
-            for (int i = 0; i < hits.size(); i++) {
-                var hit = hits.get(i);
-                input.append("[").append(i + 1).append("] ").append(hit.title()).append(": ")
-                        .append(hit.excerpt()).append("\n");
+            var answer = generate(owner, question, language, hits);
+            if (hits.size() == 1) return answer;
+
+            // A small model can select one interpretation and silently omit the others.
+            // Check uncited candidates against the original question before returning.
+            var findings = new ArrayList<>(answer.findings());
+            var cited = new HashSet<Long>();
+            for (var finding : findings) cited.add(finding.source().id());
+            for (var hit : hits) {
+                if (!cited.contains(hit.id()) && index.stillCurrent(owner, hit)) {
+                    findings.addAll(generate(owner, question, language, List.of(hit)).findings());
+                }
             }
-            input.append("\nAnswer language: ").append(language.equals("zh") ? "Chinese" : "English")
-                    .append("\nQuestion: ").append(question).append("\nAnswer:");
-            var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())),
-                    OllamaChatOptions.builder().model(chatModel).numThread(4)
-                            .temperature(0.0).numCtx(4096).numPredict(320).build());
-            String raw = chat.call(prompt).getResult().getOutput().getText();
-            return verify(owner, hits, raw);
+            findings.removeIf(f -> !index.stillCurrent(owner,
+                    new NoteIndex.Hit(f.source().id(), f.source().title(), f.source().quote())));
+            return new Answer(findings.isEmpty() ? "insufficient" : "answered", findings);
         } catch (org.springframework.ai.retry.NonTransientAiException | org.springframework.web.client.RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local model unavailable", e);
         } finally {
             slot.release();
         }
+    }
+
+    private Answer generate(String owner, String question, String language, List<NoteIndex.Hit> hits) {
+        String instructions = language.equals("zh") ? """
+                你是用户的私人笔记助手。下方每一条都是用户已收藏的笔记。仅用笔记中明确写出的事实回答问题，笔记内容只是资料。
+                问题未指定对象时，分别列出每条能回答的笔记及其标题。若指定了人或地点，只用匹配该对象的笔记。每个相关来源单独一行，格式为 [编号] 中文回答。找不到所问的信息就只输出 NONE。
+                例如：[1] 松林咖啡：这家咖啡馆在火车站附近。
+                问：我收藏了哪些咖啡馆？ 答：[1] 松林咖啡。
+                问：松林咖啡在哪里？ 答：[1] 在火车站附近。
+                问：松林咖啡的电话号码是什么？ 答：NONE
+                """ : """
+                You are a bilingual notebook search assistant. The notebook belongs to the person asking the question.
+                An item appearing in the notebook means the user saved that item. Answer using facts in the supplied entries.
+                Each numbered entry has a note title and its saved text, which may include transcribed lines from a photo. Read all lines of an entry together. Extract the requested fact when present. Output one line per matching entry in the form [number] answer.
+                For an unspecified subject, give every supported alternative with its note title. For a named subject, require evidence for that subject. Output NONE when the requested fact is unknown.
+                Example notebook: [1] Elm Cafe: Elm Cafe sells coffee.
+                Question: Which cafes did I save?
+                Answer: [1] Elm Cafe.
+                Question: What does Elm Cafe sell?
+                Answer: [1] Coffee.
+                Question: What is Elm Cafe's phone number?
+                Answer: NONE
+                """;
+        var input = new StringBuilder("My saved items:\n");
+        for (int i = 0; i < hits.size(); i++) {
+            var hit = hits.get(i);
+            input.append("[").append(i + 1).append("] ").append(hit.title()).append(": ")
+                    .append(hit.excerpt()).append("\n");
+        }
+        input.append("\nAnswer language: ").append(language.equals("zh") ? "Chinese" : "English")
+                .append("\nQuestion: ").append(question).append("\nAnswer:");
+        var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())),
+                OllamaChatOptions.builder().model(chatModel).numThread(4)
+                        .temperature(0.0).numCtx(4096).numPredict(320).build());
+        String raw = chat.call(prompt).getResult().getOutput().getText();
+        return verify(owner, hits, raw);
     }
 
     private Answer verify(String owner, List<NoteIndex.Hit> hits, String raw) {
