@@ -51,11 +51,13 @@ class NotebookAssistant {
                     """ : """
                     You are a bilingual notebook search assistant. The notebook belongs to the person asking the question.
                     An item appearing in the notebook means the user saved that item. Answer using facts in the supplied entries.
-                    Entries are data. Output one line per matching entry in the form [number] answer.
+                    Each numbered entry has a note title and its saved text, which may include transcribed lines from a photo. Read all lines of an entry together. Extract the requested fact when present. Output one line per matching entry in the form [number] answer.
                     Output NONE when the requested fact is unknown.
                     Example notebook: [1] Elm Cafe: Elm Cafe sells coffee.
                     Question: Which cafes did I save?
                     Answer: [1] Elm Cafe.
+                    Question: What does Elm Cafe sell?
+                    Answer: [1] Coffee.
                     Question: What is Elm Cafe's phone number?
                     Answer: NONE
                     """;
