@@ -1,6 +1,10 @@
 const strings = {
   en: {
     navNotes: 'Collection', shortNew: 'New', noNotes: 'Your collection is empty',
+    askHeading: 'What are you looking for?', askIntro: 'Find something you saved, then open the original note or photo.',
+    foodIdea: 'Find a restaurant', foodQuestion: 'Which restaurants did I save?',
+    bookIdea: 'Revisit my reading list', bookQuestion: 'Which books did I want to read?',
+    tripIdea: 'Recall a trip', tripQuestion: 'Which places did I save for my trip?',
     askNotes: 'Ask my notes', askLabel: 'What would you like to find?', askHint: 'Which Japanese restaurants did I save?',
     answerLanguage: 'Answer language', autoLanguage: 'Match my question', askSubmit: 'Ask', closeSource: 'Close',
     thinking: 'Searching your notes…', indexing: 'Preparing more notes for search…', insufficient: 'I couldn’t find enough evidence in your notes.',
@@ -56,6 +60,10 @@ const strings = {
   },
   zh: {
     navNotes: '收藏', shortNew: '新建', noNotes: '收藏还是空的',
+    askHeading: '想找回什么？', askIntro: '问问你收藏过的事，顺着回答翻回那条笔记或原图。',
+    foodIdea: '找一家餐厅', foodQuestion: '我之前收藏了哪些餐厅？',
+    bookIdea: '翻翻我的书单', bookQuestion: '我记下了哪些想读的书？',
+    tripIdea: '回顾旅行计划', tripQuestion: '我为旅行收藏了哪些想去的地方？',
     askNotes: '问笔记', askLabel: '想在笔记里找什么？', askHint: '我之前收藏了哪些日本餐厅？',
     answerLanguage: '回答语言', autoLanguage: '跟随提问语言', askSubmit: '提问', closeSource: '关闭',
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',

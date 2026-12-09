@@ -7,8 +7,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const button = form.querySelector('button');
   const turns = [];
   let state = '';
+  const questionField = form.elements.question;
+  const ideas = document.querySelector('#question-ideas');
+  for (const idea of ideas.querySelectorAll('button')) {
+    idea.onclick = () => {
+      questionField.value = text(idea.dataset.example);
+      questionField.focus();
+    };
+  }
 
   function render() {
+    ideas.hidden = button.disabled || turns.length > 0;
+    form.setAttribute('aria-busy', String(button.disabled));
     status.textContent = state ? text(state) : '';
     history.replaceChildren(...turns.map(turn => {
       const card = element('article', '');
@@ -18,10 +28,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       for (const finding of turn.answer.findings) {
         const group = element('section', '');
-        const source = element('button', text('openSource') + ' · ' + finding.source.title);
+        const source = element('button', '');
+        source.className = 'answer-source';
+        const heading = element('strong', finding.source.title);
+        const action = element('span', text('openSource') + ' ↗');
+        action.className = 'source-action';
+        source.append(heading, action, element('small', finding.source.quote));
         source.type = 'button';
         source.onclick = () => openNote(finding.source.id);
-        group.append(element('p', finding.text), element('blockquote', finding.source.quote), source);
+        group.append(element('p', finding.text), source);
         card.append(group);
       }
       return card;
@@ -81,7 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } while (result.status === 'indexing');
       turns.unshift({question, answer: result});
       if (turns.length > 10) turns.pop();
-      form.elements.question.value = '';
+      if (questionField.value.trim() === question) questionField.value = '';
       state = '';
     } catch (error) {
       state = error.name === 'TimeoutError' ? 'askTimeout' : 'aiUnavailable';

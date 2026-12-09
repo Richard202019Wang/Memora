@@ -155,21 +155,30 @@
       </div>
     </section>
     <section id="ask-page" hidden>
-      <a href="#notes" class="back-notes">← <span data-text="heading"></span></a>
-      <h1 data-text="askNotes"></h1>
+      <div class="ask-intro">
+        <div class="memory-mark" aria-hidden="true"><i class="mini-list"></i><i class="mini-photo"></i><i class="mini-tab"></i></div>
+        <h1 data-text="askHeading"></h1>
+        <p data-text="askIntro"></p>
+      </div>
       <form id="ask-form">
-        <label for="ask-question" data-text="askLabel"></label>
+        <label for="ask-question" class="sr-only" data-text="askLabel"></label>
         <textarea id="ask-question" name="question" required maxlength="500" rows="2" data-hint="askHint"></textarea>
         <div class="actions">
-          <label><span data-text="answerLanguage"></span>
+          <label class="reply-choice"><span class="sr-only" data-text="answerLanguage"></span>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
             <select id="answer-language">
               <option value="auto" data-text="autoLanguage"></option>
               <option value="en">English</option><option value="zh">简体中文</option>
             </select>
           </label>
-          <button type="submit" class="primary" data-text="askSubmit"></button>
+          <button type="submit" class="primary"><span data-text="askSubmit"></span><span aria-hidden="true">↑</span></button>
         </div>
       </form>
+      <div id="question-ideas">
+        <button type="button" data-example="foodQuestion" data-text="foodIdea"></button>
+        <button type="button" data-example="bookQuestion" data-text="bookIdea"></button>
+        <button type="button" data-example="tripQuestion" data-text="tripIdea"></button>
+      </div>
       <p id="ask-status" role="status"></p>
       <div id="ask-history" aria-live="polite"></div>
       <dialog id="source-dialog"><h2></h2><p></p><div id="source-image"></div>
