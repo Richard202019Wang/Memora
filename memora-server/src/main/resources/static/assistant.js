@@ -6,6 +6,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const status = document.querySelector('#ask-status');
   const button = form.querySelector('button');
   const turns = [];
+  const clearAnswers = document.querySelector('#clear-answers');
+  clearAnswers.onclick = () => {
+    turns.length = 0;
+    state = '';
+    render();
+    questionField.focus();
+  };
   let state = '';
   const questionField = form.elements.question;
   const ideas = document.querySelector('#question-ideas');
@@ -17,6 +24,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function render() {
+    clearAnswers.hidden = turns.length === 0;
+    clearAnswers.disabled = button.disabled;
     ideas.hidden = button.disabled || turns.length > 0;
     form.setAttribute('aria-busy', String(button.disabled));
     status.textContent = state ? text(state) : '';

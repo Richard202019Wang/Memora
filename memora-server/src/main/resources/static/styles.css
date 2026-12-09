@@ -146,6 +146,7 @@ fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
 #question-ideas button { font-size: 13px; font-weight: 500; padding: 6px 12px; background: #fcfbf8; border-color: #e6e3dc; border-radius: 18px; color: #565550; }
 #question-ideas button:hover { color: var(--ink); background: #f4f1eb; }
 #ask-status:not(:empty), #account-message:not(:empty) { margin-top: 16px; color: var(--muted); }
+#clear-answers { display: block; margin: 16px 0 0 auto; color: var(--muted); font-size: 13px; }
 #ask-history article { padding: 24px 0 4px; margin-top: 22px; border: 0; border-top: 1px solid var(--line); box-shadow: none; background: transparent; border-radius: 0; }
 #ask-history h2 { font: 650 23px/1.35 var(--sans); letter-spacing: -.025em; margin-bottom: 10px; }
 #ask-history section { margin: 12px 0; }
