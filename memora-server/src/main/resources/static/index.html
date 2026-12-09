@@ -175,7 +175,7 @@
       </form>
       <p id="ask-status" role="status"></p>
       <div id="ask-history" aria-live="polite"></div>
-      <dialog id="source-dialog"><h2></h2><p></p>
+      <dialog id="source-dialog"><h2></h2><p></p><div id="source-image"></div>
         <form method="dialog"><button data-text="closeSource"></button></form>
       </dialog>
     </section>
@@ -187,7 +187,12 @@
           <h2 data-text="compose"></h2>
           <form id="editor">
             <input name="title" maxlength="120" required data-hint="title">
-            <textarea name="content" maxlength="10000" required data-hint="body"></textarea>
+            <textarea name="content" maxlength="10000" data-hint="body"></textarea>
+            <label class="photo-picker"><span data-text="attachImage"></span>
+              <input id="photo-file" type="file" accept="image/png,image/jpeg">
+            </label>
+            <small data-text="pasteHint"></small>
+            <div id="photo-draft"></div>
             <div class="actions">
               <span id="status" role="status"></span>
               <button id="cancel" type="button" hidden data-text="cancel"></button>

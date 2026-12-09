@@ -6,6 +6,11 @@ const strings = {
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
     aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
     openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
+    attachImage: 'Attach a photo or screenshot', pasteHint: 'Choose a PNG or JPEG, or paste a screenshot in this editor. One image per note, up to 10 MB.',
+    original: 'Open original image', detected: 'Recognized text', noText: 'No readable text found in this image.',
+    discardPhoto: 'Discard selected image', recognizing: 'Reading the image locally…',
+    imageType: 'Choose a PNG or JPEG image.', imageSize: 'Image exceeds the limit. Crop it and try again.',
+    ocrBusy: 'Another image is being read. Try saving again shortly.', ocrFailed: 'Image recognition failed. Your draft is still here.',
     myProfile: 'My profile', displayName: 'Display name', biography: 'Bio', editProfile: 'Edit profile',
     nameRequired: 'Enter a display name.', detailsSaved: 'Profile updated.', noteCount: 'Saved notes',
     security: 'Sign-in & security', localPassword: 'Memora password', connected: 'Linked', unlinked: 'Not linked',
@@ -45,7 +50,7 @@ const strings = {
     failure: 'Could not complete the action. Refresh and try again.',
     title: 'Title', body: 'What would you like to remember?', save: 'Save note',
     refresh: 'Refresh', loading: 'Loading…', empty: 'Your first note will appear here.',
-    saved: 'Note saved', required: 'Enter a title and some text.',
+    saved: 'Note saved', required: 'Enter a title and add some text or an image.',
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
@@ -54,6 +59,11 @@ const strings = {
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
     sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
+    attachImage: '添加照片或截图', pasteHint: '选择 PNG 或 JPEG，或直接在编辑区粘贴截图。每条笔记可保存一张，最大 10 MB。',
+    original: '打开原图', detected: '识别文字', noText: '这张图片中没有识别到文字。',
+    discardPhoto: '撤销所选图片', recognizing: '正在本地识别图片…',
+    imageType: '请选择 PNG 或 JPEG 图片。', imageSize: '图片超过限制，请裁剪后重试。',
+    ocrBusy: '正在识别另一张图片，请稍后再保存。', ocrFailed: '图片识别失败，草稿已保留。',
     myProfile: '个人主页', displayName: '昵称', biography: '个人简介', editProfile: '编辑资料',
     nameRequired: '请输入昵称。', detailsSaved: '个人资料已保存。', noteCount: '笔记总数',
     security: '登录与安全', localPassword: 'Memora 密码', connected: '已绑定', unlinked: '未绑定',
@@ -92,7 +102,7 @@ const strings = {
     failure: '操作失败，请刷新重试。',
     title: '标题', body: '有什么想记下来的？', save: '保存笔记',
     refresh: '刷新', loading: '正在加载…', empty: '保存第一条笔记后，它会出现在这里。',
-    saved: '笔记已保存', required: '请填写标题和正文。',
+    saved: '笔记已保存', required: '请填写标题，并添加正文或图片。',
     loadError: '笔记加载失败，请刷新重试。', saveError: '保存失败，草稿已保留。'
   }
 };
@@ -206,6 +216,80 @@ function element(tag, content) {
   return node;
 }
 
+const picker = document.querySelector('#photo-file');
+let draftImage = null;
+let draftUrl = '';
+let existingPhoto = null;
+
+function changeImage(file) {
+  if (draftUrl) URL.revokeObjectURL(draftUrl);
+  draftImage = file;
+  draftUrl = file ? URL.createObjectURL(file) : '';
+  picker.value = '';
+  renderDraftImage();
+}
+
+function selectImage(file) {
+  if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+    picker.value = '';
+    statusLabel.textContent = text(file.size > 10 * 1024 * 1024 ? 'imageSize' : 'imageType');
+    return;
+  }
+  changeImage(file);
+  statusLabel.textContent = '';
+}
+
+picker.onchange = () => { if (picker.files[0]) selectImage(picker.files[0]); };
+editor.addEventListener('paste', event => {
+  if (picker.disabled) return;
+  const item = Array.from(event.clipboardData?.items || []).find(it => it.kind === 'file' && it.type.startsWith('image/'));
+  if (!item) return;
+  const file = item.getAsFile();
+  if (file) {
+    event.preventDefault();
+    selectImage(file);
+  }
+});
+
+function imageView(note) {
+  const figure = document.createElement('figure');
+  if (!note?.hasImage) return figure;
+  const link = element('a', '');
+  link.href = endpoint + '/' + note.id + '/image';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.alt = note.title;
+  img.src = link.href;
+  link.append(img, element('span', text('original')));
+  figure.append(link);
+  if (note.recognizedText) {
+    const detail = document.createElement('details');
+    detail.append(element('summary', text('detected')), element('p', note.recognizedText));
+    figure.append(detail);
+  } else {
+    figure.append(element('small', text('noText')));
+  }
+  return figure;
+}
+
+function renderDraftImage() {
+  const box = document.querySelector('#photo-draft');
+  box.replaceChildren();
+  if (draftImage) {
+    const img = document.createElement('img');
+    img.src = draftUrl;
+    img.alt = draftImage.name;
+    const undo = element('button', text('discardPhoto'));
+    undo.type = 'button';
+    undo.onclick = () => changeImage(null);
+    box.append(img, undo);
+  } else if (existingPhoto) {
+    box.append(imageView(existingPhoto));
+  }
+}
+
 function renderNotes() {
   if (listMessage) {
     notes.replaceChildren(element('p', text(listMessage)));
@@ -219,11 +303,22 @@ function renderNotes() {
     const time = element('time', format.format(new Date(note.createdAt)));
     time.dateTime = note.createdAt;
     card.append(element('h3', note.title), element('p', note.content), time);
+    if (note.hasImage) {
+      const photo = document.createElement('details');
+      photo.append(element('summary', text('original')));
+      photo.ontoggle = () => {
+        if (photo.open && photo.childElementCount === 1) photo.append(imageView(note));
+      };
+      card.append(photo);
+    }
     const buttons = element('div', '');
     buttons.className = 'note-actions';
     const edit = element('button', text('edit'));
     edit.onclick = () => {
+      if (picker.disabled) return;
       editingId = note.id;
+      existingPhoto = note.hasImage ? note : null;
+      changeImage(null);
       editor.elements.title.value = note.title;
       editor.elements.content.value = note.content;
       renderLanguage();
@@ -250,6 +345,8 @@ function renderNotes() {
 
 function resetEditor() {
   editingId = null;
+  existingPhoto = null;
+  changeImage(null);
   editor.reset();
   renderLanguage();
 }
@@ -274,6 +371,7 @@ function renderLanguage() {
   });
   statusLabel.textContent = '';
   renderAccount();
+  renderDraftImage();
   renderNotes();
 }
 
@@ -300,17 +398,23 @@ async function loadNotes() {
 editor.addEventListener('submit', async event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(editor));
-  if (!data.title.trim() || !data.content.trim()) {
+  if (!data.title.trim() || !(data.content.trim() || draftImage || existingPhoto)) {
     statusLabel.textContent = text('required');
     return;
   }
-  statusLabel.textContent = '';
+  statusLabel.textContent = draftImage ? text('recognizing') : '';
+  const payload = draftImage ? new FormData(editor) : data;
+  if (draftImage) payload.set('image', draftImage);
   for (const field of editor.elements) field.disabled = true;
   try {
     const response = editingId === null
-      ? await write(endpoint, 'POST', data)
-      : await write(endpoint + '/' + editingId, 'PUT', data);
-    if (!response.ok) throw new Error();
+      ? await write(endpoint, 'POST', payload)
+      : await write(endpoint + '/' + editingId, 'PUT', payload);
+    if (!response.ok) {
+      const errors = {413: 'imageSize', 415: 'imageType', 422: 'ocrFailed', 429: 'ocrBusy', 503: 'ocrFailed'};
+      statusLabel.textContent = text(errors[response.status] || 'saveError');
+      return;
+    }
     resetEditor();
     statusLabel.textContent = text('saved');
     await loadNotes();
@@ -331,15 +435,16 @@ refresh.addEventListener('click', loadNotes);
 cancel.addEventListener('click', resetEditor);
 
 async function write(url, method, data) {
+  const multipart = data instanceof FormData;
   const form = data instanceof URLSearchParams;
   const response = await fetch(url, {
     method,
     headers: {
       'X-CSRF-TOKEN': csrfToken,
-      'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json'
+      ...(multipart ? {} : {'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json'})
     },
-    body: form ? data : JSON.stringify(data),
-    signal: AbortSignal.timeout(10000)
+    body: multipart || form ? data : JSON.stringify(data),
+    signal: AbortSignal.timeout(multipart ? 90000 : 10000)
   });
   if (response.status === 403 || (response.status === 401 && url !== '/api/v1/login')) {
     location.reload();

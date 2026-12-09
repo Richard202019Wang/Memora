@@ -19,6 +19,8 @@ if [ "${1:-}" = "--mailpit" ]; then
 else
     docker compose up -d --wait
 fi
+export TESSDATA_PREFIX="$PWD/.tessdata"
+./scripts/setup-ocr.sh
 ./start-ai.sh
 cd memora-server
 mvn -B -ntp verify

@@ -1,0 +1,3 @@
+ALTER TABLE memories ADD COLUMN image_type VARCHAR(20);
+ALTER TABLE memories ADD COLUMN image_bytes BYTEA;
+ALTER TABLE memories ADD COLUMN ocr_text TEXT NOT NULL DEFAULT '';

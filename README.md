@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 3 · Local AI and retrieval.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each cited answer opens the original note. Google and email sign-in, profiles, and note editing are available.
+**Phase 3 · Local AI and retrieval.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -26,13 +26,19 @@ A later extension could extract places from saved items and show them on a priva
 
 ## Quick start
 
-Use JDK 21, Maven 3.9.x, Docker Compose v2, Python 3, curl, and OpenSSL. Start Docker Desktop, then run this command from the repository root on macOS or Linux.
+Use JDK 21, Maven 3.9.x, Docker Compose v2, Python 3, curl, OpenSSL, shasum, and Tesseract OCR (on macOS, run `brew install tesseract`). Start Docker Desktop, then run this command from the repository root on macOS or Linux.
 
 ```sh
 ./start.sh
 ```
 
 The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 with pgvector on loopback port 55432 and prepares Ollama on loopback port 11434. The first run downloads the models (about 2.6 GB) and any missing container images. Later runs reuse them. Maven builds and tests the application before starting Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
+
+### Photos and screenshots
+
+In **My notes**, enter a title, then choose **Attach a photo or screenshot** or paste a screenshot into the editor. The body is optional when a photo is attached. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
+
+Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. Saving stores the original bytes and extracted text in PostgreSQL. Expand the image in your notebook to check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
 
 Choose a [mail delivery mode](#email-verification) before registering. Existing accounts can still sign in with their original credentials.
 
@@ -127,10 +133,11 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
-| PUT | `/api/v1/memories/{id}` | Replace the title and content. |
+| PUT | `/api/v1/memories/{id}` | Update the title and content. Multipart requests with an image replace the attachment. |
+| GET | `/api/v1/memories/{id}/image` | Read the owner’s original image bytes. |
 | DELETE | `/api/v1/memories/{id}` | Delete one note. Returns 204. |
 
-Titles and content must contain text and have limits of 120 and 10,000 characters respectively. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
+Titles require text and accept up to 120 characters. The note body accepts up to 10,000 characters and may be empty for image notes. Use multipart fields `title`, `content`, and `image` to upload. Ordinary JSON edits preserve the image. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
 
 Run `mvn test` from `memora-server` for the [API tests](memora-server/src/test/java/com/memora/memory/MemoryApiTests.java). They run the Flyway migration on an isolated in-memory H2 database in PostgreSQL compatibility mode.
 

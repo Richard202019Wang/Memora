@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
     private static final RowMapper<Memory> ROW = (row, index) -> new Memory(
             row.getLong("id"), row.getString("title"), row.getString("content"),
-            row.getTimestamp("created_at").toInstant());
+            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"));
+
+    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text";
 
     private final JdbcClient db;
 
@@ -23,28 +25,64 @@ public class MemoryService {
 
     @Transactional
     public Memory create(String owner, CreateMemoryRequest request) {
+        return create(owner, request, null);
+    }
+
+    @Transactional
+    public Memory create(String owner, CreateMemoryRequest request, LocalOcr.Image image) {
+        requireBodyOrImage(request, image != null);
         var key = new GeneratedKeyHolder();
         db.sql("INSERT INTO memories (owner_name, title, content) VALUES (?, ?, ?)")
                 .params(owner, request.title().strip(), request.content().strip())
                 .update(key, "id");
-        return find(owner, key.getKey().longValue()).orElseThrow();
+        long id = key.getKey().longValue();
+        if (image != null) saveImage(owner, id, image);
+        return find(owner, id).orElseThrow();
     }
 
     public List<Memory> recent(String owner) {
-        return db.sql("SELECT * FROM memories WHERE owner_name = ? ORDER BY id DESC LIMIT 20")
+        return db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? ORDER BY id DESC LIMIT 20")
                 .param(owner).query(ROW).list();
     }
 
     public Optional<Memory> find(String owner, long id) {
-        return db.sql("SELECT * FROM memories WHERE owner_name = ? AND id = ?")
+        return db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? AND id = ?")
                 .params(owner, id).query(ROW).optional();
     }
 
     @Transactional
     public Optional<Memory> update(String owner, long id, CreateMemoryRequest input) {
+        return update(owner, id, input, null);
+    }
+
+    @Transactional
+    public Optional<Memory> update(String owner, long id, CreateMemoryRequest input, LocalOcr.Image image) {
+        var current = db.sql("SELECT image_type IS NOT NULL FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
+                .params(owner, id).query(Boolean.class).optional();
+        if (current.isEmpty()) return Optional.empty();
+        requireBodyOrImage(input, image != null || current.get());
+        if (image != null) saveImage(owner, id, image);
         int count = db.sql("UPDATE memories SET title = ?, content = ? WHERE owner_name = ? AND id = ?")
                 .params(input.title().strip(), input.content().strip(), owner, id).update();
         return count == 0 ? Optional.empty() : find(owner, id);
+    }
+
+    private void requireBodyOrImage(CreateMemoryRequest input, boolean hasImage) {
+        if (!hasImage && input.content().isBlank()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void saveImage(String owner, long id, LocalOcr.Image image) {
+        db.sql("UPDATE memories SET image_type=?, image_bytes=?, ocr_text=? WHERE owner_name=? AND id=?")
+                .params(image.type(), image.bytes(), image.text(), owner, id).update();
+    }
+
+    public record Original(String type, byte[] bytes) {}
+
+    public Optional<Original> original(String owner, long id) {
+        return db.sql("SELECT image_type,image_bytes FROM memories WHERE id=? AND owner_name=? AND image_type IS NOT NULL")
+                .params(id, owner).query((rs, i) -> new Original(rs.getString(1), rs.getBytes(2))).optional();
     }
 
     public boolean delete(String owner, long id) {

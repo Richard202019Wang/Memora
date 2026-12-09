@@ -1,6 +1,11 @@
 package com.memora.memory;
 
 import java.net.URI;
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import com.memora.account.Accounts;
 import org.springframework.security.core.Authentication;
 import java.util.List;
@@ -22,13 +27,15 @@ public class MemoryController {
     private final MemoryService service;
 
     private final Accounts accounts;
+    private final LocalOcr ocr;
 
-    public MemoryController(MemoryService service, Accounts accounts) {
+    public MemoryController(MemoryService service, Accounts accounts, LocalOcr ocr) {
+        this.ocr = ocr;
         this.accounts = accounts;
         this.service = service;
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Memory> create(Authentication user, @Valid @RequestBody CreateMemoryRequest request) {
         Memory memory = service.create(accounts.requireUsername(user), request);
         return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
@@ -44,10 +51,33 @@ public class MemoryController {
         return ResponseEntity.of(service.find(accounts.requireUsername(user), id));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Memory> update(Authentication user, @PathVariable long id,
                                          @Valid @RequestBody CreateMemoryRequest input) {
         return ResponseEntity.of(service.update(accounts.requireUsername(user), id, input));
+    }
+
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Memory> createWithImage(Authentication user, @Valid @ModelAttribute CreateMemoryRequest input,
+                                                   @RequestParam MultipartFile image) {
+        var memory = service.create(accounts.requireUsername(user), input, ocr.read(image));
+        return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
+    }
+
+    @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Memory> updateWithImage(Authentication user, @PathVariable long id,
+            @Valid @ModelAttribute CreateMemoryRequest input, @RequestParam MultipartFile image) {
+        String owner = accounts.requireUsername(user);
+        if (service.find(owner, id).isEmpty()) return ResponseEntity.notFound().build();
+        return ResponseEntity.of(service.update(owner, id, input, ocr.read(image)));
+    }
+
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> image(Authentication user, @PathVariable long id) {
+        return service.original(accounts.requireUsername(user), id)
+                .map(original -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .contentType(MediaType.parseMediaType(original.type())).body(original.bytes()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @DeleteMapping("/{id}")

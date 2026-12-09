@@ -28,7 +28,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
   }
 
+  let openRequest = 0;
   async function openNote(id) {
+    const request = ++openRequest;
+    const image = dialog.querySelector("#source-image");
+    image.replaceChildren();
     dialog.querySelector('h2').textContent = '';
     dialog.querySelector('p').textContent = text('loading');
     dialog.showModal();
@@ -37,10 +41,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (response.status === 401) return location.reload();
       if (!response.ok) throw new Error();
       const note = await response.json();
+      if (request !== openRequest) return;
+      if (note.hasImage) image.append(imageView(note));
       dialog.querySelector('h2').textContent = note.title;
       dialog.querySelector('p').textContent = note.content;
     } catch {
-      dialog.querySelector('p').textContent = text('sourceMissing');
+      if (request === openRequest) dialog.querySelector('p').textContent = text('sourceMissing');
     }
   }
 

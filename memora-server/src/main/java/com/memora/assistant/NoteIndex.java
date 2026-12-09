@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class NoteIndex {
-    record Note(long id, String title, String content) {}
+    record Note(long id, String title, String content, String ocrText) {}
     record Hit(long id, String title, String excerpt) {}
 
     private final JdbcClient db;
@@ -37,17 +37,19 @@ class NoteIndex {
             """;
 
     boolean indexBatch(String owner) {
-        var notes = db.sql("SELECT id, title, content " + PENDING + " ORDER BY id LIMIT 3")
+        var notes = db.sql("SELECT id, title, content, ocr_text " + PENDING + " ORDER BY id LIMIT 3")
                 .param("owner", owner).param("model", model)
-                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))).list();
         for (var note : notes) {
-            var parts = split(note.content());
+            var parts = new ArrayList<>(split(note.content()));
+            parts.addAll(split(note.ocrText()));
+            if (parts.isEmpty()) parts.add(note.title());
             var vectors = embeddings.embed(parts.stream().map(p -> note.title() + "\n" + p).toList());
             if (vectors.size() != parts.size()) throw new IllegalStateException("Incomplete embedding batch");
             // Generate outside the lock. Publish only if this exact note still exists.
             transactions.executeWithoutResult(tx -> {
-                var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? FOR UPDATE")
-                        .params(note.id(), owner, note.title(), note.content()).query(Long.class).optional();
+                var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? AND ocr_text=? FOR UPDATE")
+                        .params(note.id(), owner, note.title(), note.content(), note.ocrText()).query(Long.class).optional();
                 if (unchanged.isEmpty()) return;
                 db.sql("DELETE FROM note_chunks WHERE memory_id=?").param(note.id()).update();
                 for (int i = 0; i < parts.size(); i++) {
@@ -128,7 +130,7 @@ class NoteIndex {
     boolean stillCurrent(String owner, Hit hit) {
         return db.sql("""
                 SELECT EXISTS(SELECT 1 FROM memories WHERE owner_name=? AND id=? AND title=?
-                       AND strpos(content, ?) > 0)
-                """).params(owner, hit.id(), hit.title(), hit.excerpt()).query(Boolean.class).single();
+                       AND (strpos(content, ?) > 0 OR strpos(ocr_text, ?) > 0 OR (content='' AND ocr_text='' AND title=?)))
+                """).params(owner, hit.id(), hit.title(), hit.excerpt(), hit.excerpt(), hit.excerpt()).query(Boolean.class).single();
     }
 }

@@ -57,6 +57,32 @@ class MemoryApiTests {
     }
 
     @Test
+    void imageOnlyNoteRetainsItsOriginalOnTextEdits() throws Exception {
+        var original = new byte[]{1, 2, 3};
+        var note = service.create("alice", new CreateMemoryRequest("Photo", ""),
+                new LocalOcr.Image("image/png", original, "Tea at 九点"));
+        String url = "/api/v1/memories/" + note.id();
+        mvc.perform(get(url + "/image")).andExpect(status().isOk())
+                .andExpect(content().contentType("image/png")).andExpect(content().bytes(original));
+        mvc.perform(get(url + "/image").with(user("bob"))).andExpect(status().isNotFound());
+        mvc.perform(put(url).with(csrf()).contentType(APPLICATION_JSON)
+                        .content("{\"title\":\"Tea\",\"content\":\"\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasImage").value(true))
+                .andExpect(jsonPath("$.recognizedText").value("Tea at 九点"));
+        mvc.perform(delete(url).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(url + "/image")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsInvalidImageWithoutCreatingNote() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/memories")
+                        .file(new org.springframework.mock.web.MockMultipartFile("image", "fake.png", "image/png", new byte[]{1, 2, 3}))
+                        .param("title", "Photo").param("content", "").with(csrf()))
+                .andExpect(status().isUnsupportedMediaType());
+        assertEquals(0, service.recent("alice").size());
+    }
+
+    @Test
     void rejectsBlankContent() throws Exception {
         mvc.perform(post("/api/v1/memories").with(csrf()).contentType(APPLICATION_JSON)
                         .content("""
