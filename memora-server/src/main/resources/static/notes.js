@@ -1,12 +1,13 @@
 const strings = {
   en: {
+    navNotes: 'Notebook', notebookHelp: 'Keep notes and images together, then find them in your own words.', noNotes: 'Your notebook is empty',
     askNotes: 'Ask my notes', askLabel: 'What would you like to find?', askHint: 'Which Japanese restaurants did I save?',
     answerLanguage: 'Answer language', autoLanguage: 'Match my question', askSubmit: 'Ask', closeSource: 'Close',
     thinking: 'Searching your notes…', indexing: 'Preparing more notes for search…', insufficient: 'I couldn’t find enough evidence in your notes.',
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
     aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
     openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
-    attachImage: 'Attach a photo or screenshot', pasteHint: 'Choose a PNG or JPEG, or paste a screenshot in this editor. One image per note, up to 10 MB.',
+    attachImage: 'Attach a photo or screenshot', pasteHint: 'Click, drop or paste one image · PNG or JPEG · Up to 10 MB',
     original: 'Open original image', detected: 'Recognized text', noText: 'No readable text found in this image.',
     discardPhoto: 'Discard selected image', recognizing: 'Reading the image locally…',
     imageType: 'Choose a PNG or JPEG image.', imageSize: 'Image exceeds the limit. Crop it and try again.',
@@ -22,7 +23,7 @@ const strings = {
     wrongCurrent: 'Check your current Memora password or verify by email.',
     passwordRules: 'Choose a stronger passphrase of 15–128 characters.',
     differentPassword: 'Choose a different password. If you used a code, request a new one.',
-    language: '简体中文', heading: 'My notes', compose: 'New note', recent: 'Recent notes',
+    language: '简体中文', heading: 'My notebook', compose: 'New note', recent: 'Recent notes',
     identifier: 'Username or email', forgot: 'Forgot password?', reset: 'Reset password', back: 'Back to sign in',
     newPassword: 'New password', resetSent: 'If this email belongs to an account, a reset code will arrive shortly.',
     resetRules: 'Use 15–128 characters. This sets a Memora password and signs you out on all devices. Your Google password stays unchanged.',
@@ -48,18 +49,19 @@ const strings = {
     offline: 'Could not connect. Refresh and try again.', edit: 'Edit', remove: 'Delete',
     confirm: 'Permanently delete this note?', change: 'Edit note', update: 'Save changes', cancel: 'Cancel',
     failure: 'Could not complete the action. Refresh and try again.',
-    title: 'Title', body: 'What would you like to remember?', save: 'Save note',
-    refresh: 'Refresh', loading: 'Loading…', empty: 'Your first note will appear here.',
+    title: 'Note title', body: 'What would you like to remember?', save: 'Save note',
+    refresh: 'Refresh', loading: 'Loading…', empty: 'Write a note or save a screenshot to start your collection.',
     saved: 'Note saved', required: 'Enter a title and add some text or an image.',
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
+    navNotes: '笔记本', notebookHelp: '把文字和图片收进笔记本，用自己的话找回它们。', noNotes: '笔记本还是空的',
     askNotes: '问我的笔记', askLabel: '想在笔记里找什么？', askHint: '我之前收藏了哪些日本餐厅？',
     answerLanguage: '回答语言', autoLanguage: '跟随提问语言', askSubmit: '提问', closeSource: '关闭',
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
     sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
-    attachImage: '添加照片或截图', pasteHint: '选择 PNG 或 JPEG，或直接在编辑区粘贴截图。每条笔记可保存一张，最大 10 MB。',
+    attachImage: '添加照片或截图', pasteHint: '点击、拖入或粘贴一张图片 · PNG 或 JPEG · 最大 10 MB',
     original: '打开原图', detected: '识别文字', noText: '这张图片中没有识别到文字。',
     discardPhoto: '撤销所选图片', recognizing: '正在本地识别图片…',
     imageType: '请选择 PNG 或 JPEG 图片。', imageSize: '图片超过限制，请裁剪后重试。',
@@ -74,7 +76,7 @@ const strings = {
     passwordSaved: '密码已保存，可使用用户名或邮箱登录。其他设备已退出登录。',
     wrongCurrent: '当前 Memora 密码不正确，请重试或改用邮箱验证码。',
     passwordRules: '请设置更安全的 15–128 位密码。', differentPassword: '请设置不同的新密码。如已使用验证码，请重新获取。',
-    language: 'English', heading: '我的笔记', compose: '新建笔记', recent: '最近的笔记',
+    language: 'English', heading: '我的笔记本', compose: '新建笔记', recent: '最近的笔记',
     identifier: '用户名或邮箱', forgot: '忘记密码？', reset: '重置密码', back: '返回登录',
     newPassword: '新密码', resetSent: '如果此邮箱已注册，你将收到密码重置验证码。',
     resetRules: '请使用 15–128 位密码。设置 Memora 密码后，所有设备都会退出登录。Google 密码不受影响。',
@@ -101,7 +103,7 @@ const strings = {
     confirm: '确定永久删除这条笔记吗？', change: '编辑笔记', update: '保存修改', cancel: '取消',
     failure: '操作失败，请刷新重试。',
     title: '标题', body: '有什么想记下来的？', save: '保存笔记',
-    refresh: '刷新', loading: '正在加载…', empty: '保存第一条笔记后，它会出现在这里。',
+    refresh: '刷新', loading: '正在加载…', empty: '写下第一条笔记，或保存一张值得留住的截图。',
     saved: '笔记已保存', required: '请填写标题，并添加正文或图片。',
     loadError: '笔记加载失败，请刷新重试。', saveError: '保存失败，草稿已保留。'
   }
@@ -239,6 +241,18 @@ function selectImage(file) {
   statusLabel.textContent = '';
 }
 
+const dropZone = document.querySelector('.photo-picker');
+dropZone.addEventListener('dragover', event => {
+  event.preventDefault();
+  dropZone.classList.toggle('drag-over', !picker.disabled);
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', event => {
+  event.preventDefault();
+  dropZone.classList.remove('drag-over');
+  if (!picker.disabled && event.dataTransfer.files.length) selectImage(event.dataTransfer.files[0]);
+});
+
 picker.onchange = () => { if (picker.files[0]) selectImage(picker.files[0]); };
 editor.addEventListener('paste', event => {
   if (picker.disabled) return;
@@ -291,6 +305,15 @@ function renderDraftImage() {
 }
 
 function renderNotes() {
+  notes.classList.toggle('empty-library', listMessage === 'empty');
+  if (listMessage === 'empty') {
+    const art = element('div', '');
+    art.className = 'index-cards';
+    art.setAttribute('aria-hidden', 'true');
+    art.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
+    notes.replaceChildren(art, element('h3', text('noNotes')), element('p', text('empty')));
+    return;
+  }
   if (listMessage) {
     notes.replaceChildren(element('p', text(listMessage)));
     return;
@@ -352,6 +375,7 @@ function resetEditor() {
 }
 
 function renderLanguage() {
+  document.querySelector('#cover-date').textContent = new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   renderAuthOptions();
   document.querySelector('#auth-title').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
   document.querySelector('#submit-auth').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
@@ -698,6 +722,9 @@ async function showRoute() {
   const signedIn = !accountLink.hidden;
   const viewingProfile = signedIn && location.hash === '#profile';
   const asking = signedIn && location.hash === '#ask';
+  document.querySelector('#notes-link').hidden = !signedIn;
+  document.querySelector('#notes-link').setAttribute('aria-current', !asking && !viewingProfile ? 'page' : 'false');
+  document.querySelector('#ask-link').setAttribute('aria-current', asking ? 'page' : 'false');
   document.querySelector('#ask-link').hidden = !signedIn;
   document.querySelector('#ask-page').hidden = !asking;
   workspace.hidden = !signedIn || viewingProfile || asking;

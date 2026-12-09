@@ -10,28 +10,25 @@
 </head>
 <body>
   <header>
-    <div class="wrap bar">
-      <div class="brand">
-        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-          <rect x="2" y="8" width="10" height="26" rx="5" fill="#b9b4f5"/>
-          <rect x="13" y="2" width="10" height="32" rx="5" fill="#8176e7"/>
-          <rect x="24" y="8" width="10" height="26" rx="5" fill="#564ac5"/>
-        </svg>Memora
-      </div>
+    <div class="wrap masthead">
+      <a class="brand" href="#notes" aria-label="Memora"><span class="brand-stamp" aria-hidden="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5Q7 4 12 7q5-3 9-1.5V19q-4-1.4-9 1-5-2.4-9-1z"/><path d="M12 7v13"/></svg></span>Memora</a>
+      <nav class="notebook-nav">
+        <a id="notes-link" hidden href="#notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5Q7 4 12 7q5-3 9-1.5V19q-4-1.4-9 1-5-2.4-9-1z"/><path d="M12 7v13"/></svg><span data-text="navNotes"></span></a>
+        <a id="ask-link" hidden href="#ask"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span data-text="askNotes"></span></a>
+      </nav>
       <div class="account-actions">
-        <a id="ask-link" hidden href="#ask" data-text="askNotes"></a>
-        <a id="account-link" hidden href="#profile">
-          <span class="monogram" aria-hidden="true"></span>
-          <span id="identity"></span>
-          <span data-text="myProfile"></span>
-        </a>
-        <button hidden id="logout" data-text="logout"></button>
         <button id="language" type="button" data-text="language"></button>
+        <a id="account-link" hidden href="#profile">
+          <span class="monogram" aria-hidden="true"></span><span id="identity"></span>
+          <span class="sr-only" data-text="myProfile"></span>
+        </a>
+        <button hidden id="logout"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v16h5"/><path d="M10 12h11m-4-4 4 4-4 4"/></svg><span class="sr-only" data-text="logout"></span></button>
       </div>
     </div>
   </header>
   <main class="wrap">
     <section id="access">
+      <div class="auth-cover" aria-hidden="true"></div>
       <h1 id="auth-title"></h1>
       <form id="credentials">
         <label id="login-name"><span data-text="identifier"></span>
@@ -180,18 +177,24 @@
       </dialog>
     </section>
     <div id="workspace" hidden>
-      <h1 data-text="heading"></h1>
+      <div class="notebook-cover">
+        <div class="cover-copy"><time id="cover-date"></time>
+          <h1 data-text="heading"></h1>
+          <p data-text="notebookHelp"></p>
+        </div>
+      </div>
 
       <div class="columns">
-        <section>
-          <h2 data-text="compose"></h2>
+        <section class="writing-panel">
+          <div class="panel-heading"><span class="section-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m4 16 11-11 4 4L8 20l-5 1z"/><path d="m13 7 4 4"/></svg></span><h2 data-text="compose"></h2></div>
           <form id="editor">
             <input name="title" maxlength="120" required data-hint="title">
             <textarea name="content" maxlength="10000" data-hint="body"></textarea>
-            <label class="photo-picker"><span data-text="attachImage"></span>
+            <label class="photo-picker">
+              <span class="upload-symbol"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3z"/><path d="m4 17 5-5 4 4 3-3 5 5"/><path d="M16 8h.01"/></svg></span>
+              <span class="upload-copy"><strong data-text="attachImage"></strong><small data-text="pasteHint"></small></span>
               <input id="photo-file" type="file" accept="image/png,image/jpeg">
             </label>
-            <small data-text="pasteHint"></small>
             <div id="photo-draft"></div>
             <div class="actions">
               <span id="status" role="status"></span>
@@ -200,8 +203,8 @@
             </div>
           </form>
         </section>
-        <section>
-          <div class="bar">
+        <section class="library-panel">
+          <div class="panel-heading"><span class="section-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h13v12H5z"/><path d="M8 19h13V7"/></svg></span>
             <h2 data-text="recent"></h2>
             <button id="refresh" type="button" data-text="refresh"></button>
           </div>
