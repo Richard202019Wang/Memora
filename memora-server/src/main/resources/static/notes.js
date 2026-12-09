@@ -332,13 +332,18 @@ function renderNotes() {
     const card = element('button', '');
     card.type = 'button';
     card.className = 'collection-card';
-    const cover = element('span', '');
-    cover.className = 'card-cover';
+    const title = element('strong', note.title);
+    const time = element('time', format.format(new Date(note.createdAt)));
+    time.dateTime = note.createdAt;
     const showExcerpt = () => {
-      cover.replaceChildren(element('span', note.content.trim().slice(0, 350) || note.title));
-      cover.classList.add('text-cover');
+      card.classList.add('text-note');
+      const excerpt = element('span', note.content.trim().slice(0, 350));
+      excerpt.className = 'text-excerpt';
+      card.replaceChildren(title, excerpt, time);
     };
     if (note.hasImage) {
+      const cover = element('span', '');
+      cover.className = 'card-cover';
       const img = new Image();
       img.alt = '';
       img.loading = 'lazy';
@@ -346,13 +351,10 @@ function renderNotes() {
       img.onerror = showExcerpt;
       img.src = endpoint + '/' + note.id + '/image';
       cover.append(img);
+      card.append(cover, title, time);
     } else {
       showExcerpt();
     }
-    cover.setAttribute('aria-hidden', 'true');
-    const time = element('time', format.format(new Date(note.createdAt)));
-    time.dateTime = note.createdAt;
-    card.append(cover, element('strong', note.title), time);
     card.onclick = () => openReader(note);
     return card;
   }));
@@ -365,6 +367,9 @@ let reading = null;
 
 function openReader(note) {
   reading = note;
+  const date = document.querySelector('#reader-date');
+  date.dateTime = note.createdAt;
+  date.textContent = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: 'long'}).format(new Date(note.createdAt));
   document.querySelector('#reader-title').textContent = note.title;
   document.querySelector('#reader-body').textContent = note.content;
   const media = document.querySelector('#reader-media');

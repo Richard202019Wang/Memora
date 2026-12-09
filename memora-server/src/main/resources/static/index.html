@@ -194,10 +194,15 @@
       <button id="refresh" type="button" data-text="refresh" hidden></button>
     </section>
     <dialog id="note-reader" aria-labelledby="reader-title">
-      <h2 id="reader-title"></h2><p id="reader-body"></p><div id="reader-media"></div>
-      <div class="actions"><button type="button" class="danger" id="delete-note" data-text="remove"></button>
-        <button type="button" id="edit-note" data-text="edit"></button>
-        <button type="button" id="close-reader" data-text="closeSource"></button></div>
+      <div class="reader-top">
+        <time id="reader-date"></time>
+        <button type="button" id="close-reader" autofocus><span aria-hidden="true">×</span><span class="sr-only" data-text="closeSource"></span></button>
+      </div>
+      <div class="reader-page"><h2 id="reader-title"></h2><p id="reader-body"></p><div id="reader-media"></div></div>
+      <div class="actions">
+        <button type="button" id="delete-note" data-text="remove"></button>
+        <button type="button" class="primary" id="edit-note" data-text="edit"></button>
+      </div>
     </dialog>
     <dialog id="composer" aria-labelledby="editor-heading">
       <h2 id="editor-heading" data-text="compose"></h2>

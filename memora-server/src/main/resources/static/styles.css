@@ -173,8 +173,6 @@ html:lang(zh-CN) h1, html:lang(zh-CN) h2, html:lang(zh-CN) h3 { letter-spacing: 
 .collection-card, .collection-card:hover:not(:disabled) { padding: 0; min-width: 0; display: block; text-align: start; background: transparent; border: 0; color: var(--ink); }
 .card-cover { display: grid; align-items: center; overflow: hidden; width: 100%; aspect-ratio: 1.22; background: #f2f1ed; border-radius: 12px; box-shadow: inset 0 0 0 1px #2020180c; }
 .card-cover img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
-.text-cover { padding: clamp(16px,3vw,44px); background: #fff2bb; }
-.text-cover > span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; color: #433c28; font: 500 clamp(16px,1.65vw,23px)/1.6 var(--sans); }
 .collection-card strong { display: block; margin: 9px 1px 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
 .collection-card:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .collection-card time { color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -188,10 +186,31 @@ html:lang(zh-CN) h1, html:lang(zh-CN) h2, html:lang(zh-CN) h3 { letter-spacing: 
 #composer::backdrop, #note-reader::backdrop { background: #19181364; }
 #composer h2, #note-reader h2 { font-weight: 650; }
 #composer #editor { padding: 16px 0 0; }
-#reader-body { margin: 16px 0; }
-#reader-media img { max-height: 48vh; }
-#note-reader .actions { margin-top: 18px; }
-#delete-note { margin-right: auto; }
+
+.collection-card.text-note {
+  position: relative; align-self: start; padding: clamp(16px,2vw,24px);
+  background: #fffdf8; border: 1px solid #e5dfd4; border-radius: 12px;
+  box-shadow: 0 2px 6px #47381406;
+}
+.collection-card.text-note:hover { background: #fffbf1; border-color: #cdc3af; }
+.text-note::after, #reader-date::before { content: ''; background: #d25946; clip-path: polygon(0 0,100% 0,100% 100%,50% 76%,0 100%); }
+.text-note::after { position: absolute; top: 0; right: 17px; width: 9px; height: 16px; }
+.text-note strong { margin: 0 12px 6px 0; }
+.text-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; font: 400 15px/1.65 var(--sans); color: #514d46; }
+.text-note time { display: block; margin-top: 15px; font-size: 12px; }
+#note-reader { padding: 0; width: min(500px,92vw); background: #fffdf9; border-radius: 17px; box-shadow: 0 18px 80px #24201828; }
+#note-reader::backdrop { background: #302a233b; }
+.reader-top, .reader-page, #note-reader .actions { padding-inline: clamp(18px,4vw,30px); }
+.reader-top { display: flex; align-items: center; justify-content: space-between; padding-top: 16px; }
+#reader-date { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #67625c; }
+#reader-date::before { width: 9px; height: 13px; }
+#close-reader { border: 0; background: #f2efe9; color: #554f46; border-radius: 50%; width: 34px; height: 34px; padding: 0; font: 24px/1 var(--sans); }
+.reader-page { padding-block: 16px 24px; }
+#reader-title { font-size: clamp(22px,3vw,29px); line-height: 1.3; }
+#reader-body:not(:empty) { margin: 12px 0 0; font-size: 16px; line-height: 1.75; }
+#note-reader .actions { padding-block: 12px; border-top: 1px solid #e9e4db; }
+#delete-note { margin-right: auto; background: transparent; border: 0; color: #6b635a; padding-inline: 0; font-weight: 500; }
+#delete-note:hover { color: #a32e26; text-decoration: underline; }
 @media (max-width: 780px) {
   .wrap { width: calc(100% - 36px); }
   #identity { display: none; }
@@ -215,8 +234,7 @@ html:lang(zh-CN) h1, html:lang(zh-CN) h2, html:lang(zh-CN) h3 { letter-spacing: 
   .collection-card strong { font-size: 15px; }
   .collection-card time { font-size: 12px; }
   .card-cover { aspect-ratio: 1; border-radius: 9px; }
-  .text-cover > span { -webkit-line-clamp: 4; font-size: 15px; }
-  #composer, #note-reader { padding: 18px; }
+  #composer { padding: 18px; }
   #editor { padding: 16px; }
   #answer-language { margin-left: 0; }
   .verify-row { flex-wrap: wrap; }
