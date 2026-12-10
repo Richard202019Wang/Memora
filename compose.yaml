@@ -2,7 +2,8 @@ name: memora
 services:
   ollama:
     profiles: ["ai"]
-    image: ollama/ollama:0.40.21
+    build: ./docker/ollama
+    image: memora/ollama:0.40.21-photo1
     environment:
       OLLAMA_NO_CLOUD: "1"
       OLLAMA_NUM_PARALLEL: "1"

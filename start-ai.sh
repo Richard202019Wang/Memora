@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-if ! curl -fsS --max-time 3 http://127.0.0.1:11434/api/version >/dev/null 2>&1; then
-    docker compose --profile ai up -d ollama
+if [ -n "$(docker compose ps -q ollama 2>/dev/null)" ] || ! curl -fsS --max-time 3 http://127.0.0.1:11434/api/version >/dev/null 2>&1; then
+    docker compose --profile ai up -d --build ollama
     attempts=0
     until curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; do
         attempts=$((attempts + 1))

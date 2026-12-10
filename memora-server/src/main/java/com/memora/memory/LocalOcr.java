@@ -39,7 +39,7 @@ public class LocalOcr {
             return recognize(input, dir);
         } finally {
             Files.deleteIfExists(input);
-            Files.deleteIfExists(dir.resolve("out.txt"));
+            Files.deleteIfExists(dir.resolve("out.tsv"));
             Files.deleteIfExists(dir);
         }
     }
@@ -74,7 +74,7 @@ public class LocalOcr {
 
     private String recognize(Path input, Path dir) throws IOException {
         var builder = new ProcessBuilder("tesseract", input.toString(), dir.resolve("out").toString(),
-                "-l", "chi_sim+eng", "--psm", "11");
+                "-l", "chi_sim+eng", "--psm", "11", "-c", "tessedit_create_tsv=1");
         builder.environment().put("OMP_THREAD_LIMIT", "2");
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
@@ -84,10 +84,9 @@ public class LocalOcr {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Recognition timed out");
             }
             if (process.exitValue() != 0) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
-            var output = dir.resolve("out.txt");
-            if (Files.size(output) > 150_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
-            String result = Files.readString(output).replace("\u0000", "").strip()
-                    .replaceAll("(?<=\\p{IsHan})[ \\t]+(?=\\p{IsHan})", "");
+            var output = dir.resolve("out.tsv");
+            if (Files.size(output) > 4_000_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+            String result = OcrTranscript.fromTsv(Files.readString(output).replace("\u0000", ""));
             if (result.length() > 24_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
             return result;
         } catch (InterruptedException e) {

@@ -11,7 +11,7 @@ const strings = {
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
     aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
     openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
-    photoPending: 'Your photos are saved. Try this search again after local analysis finishes.', uploading: 'Saving your photo…', pendingPhoto: 'Saved · Processing photo locally', failedPhoto: 'Photo saved. Analysis is unavailable.', retryPhoto: 'Retry analysis', captionLabel: 'AI photo description',
+    photoPending: 'Your photos are saved. Try this search again after local analysis finishes.', uploading: 'Saving your photo…', pendingPhoto: 'Identifying photo', cardFailed: 'Analysis paused', failedPhoto: 'Photo saved. Analysis is unavailable.', retryPhoto: 'Retry analysis', captionLabel: 'AI photo description',
     attachImage: 'Attach a photo or screenshot', pasteHint: 'Drop or paste a PNG or JPEG (up to 10 MB). Leave the title blank for an automatic title after saving.',
     original: 'Open original image', detected: 'Recognized text', noText: 'No readable text found in this image.',
     discardPhoto: 'Discard selected image',
@@ -70,7 +70,7 @@ const strings = {
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
     sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
-    photoPending: '原图已保存，正在本地识图。等识图完成后再搜一次。', uploading: '正在保存原图…', pendingPhoto: '已保存 · 正在本地识图', failedPhoto: '原图已保存，识图暂未完成。', retryPhoto: '重新识图', captionLabel: 'AI 图片描述',
+    photoPending: '原图已保存，正在本地识图。等识图完成后再搜一次。', uploading: '正在保存原图…', pendingPhoto: '正在识图', cardFailed: '识图暂停', failedPhoto: '原图已保存，识图暂未完成。', retryPhoto: '重新识图', captionLabel: 'AI 图片描述',
     attachImage: '添加照片或截图', pasteHint: '拖入或粘贴 PNG 或 JPEG（最大 10 MB）。标题留空，保存后会在本地识图并命名。',
     original: '打开原图', detected: '识别文字', noText: '这张图片中没有识别到文字。',
     discardPhoto: '撤销所选图片',
@@ -286,9 +286,11 @@ function imageView(note) {
   img.loading = 'lazy';
   img.alt = note.title;
   img.src = link.href;
-  link.append(img, element('span', text('original')));
+  figure.className = 'photo-view';
+  const open = element('span', text('original') + ' ↗');
+  link.append(img, open);
   figure.append(link);
-  if (note.analysisStatus === 'pending') figure.append(element('small', text('pendingPhoto')));
+  if (note.analysisStatus === 'pending') figure.append(photoStatus(note));
   if (note.analysisStatus === 'failed') {
     figure.append(element('small', text('failedPhoto')));
     const retry = element('button', text('retryPhoto'));
@@ -315,8 +317,6 @@ function imageView(note) {
     const detail = document.createElement('details');
     detail.append(element('summary', text('detected')), element('p', note.recognizedText));
     figure.append(detail);
-  } else if (!note.photoDescription && note.analysisStatus === 'ready') {
-    figure.append(element('small', text('noText')));
   }
   return figure;
 }
@@ -335,6 +335,12 @@ function renderDraftImage() {
   } else if (existingPhoto) {
     box.append(imageView(existingPhoto));
   }
+}
+
+function photoStatus(note) {
+  const status = element('small', text(note.analysisStatus === 'pending' ? 'pendingPhoto' : 'cardFailed'));
+  status.className = 'photo-status ' + note.analysisStatus;
+  return status;
 }
 
 function renderNotes() {
@@ -361,6 +367,7 @@ function renderNotes() {
     const time = element('time', format.format(new Date(note.createdAt)));
     time.dateTime = note.createdAt;
     const showExcerpt = () => {
+      card.classList.remove('photo-card');
       card.classList.add('text-note');
       const excerpt = element('span', note.content.trim().slice(0, 350));
       excerpt.className = 'text-excerpt';
@@ -376,10 +383,17 @@ function renderNotes() {
       img.onerror = showExcerpt;
       img.src = endpoint + '/' + note.id + '/image';
       cover.append(img);
-      card.append(cover, title, time);
-      if (note.analysisStatus === 'pending' || note.analysisStatus === 'failed') {
-        card.append(element('small', text(note.analysisStatus === 'pending' ? 'pendingPhoto' : 'failedPhoto')));
-      }
+      card.classList.add('photo-card');
+      const caption = element('span', '');
+      caption.className = 'photo-caption';
+      const meta = element('span', '');
+      meta.className = 'photo-meta';
+      meta.append(time);
+      const pendingTitle = note.analysisStatus !== 'ready' && ['Photo', '照片'].includes(note.title);
+      if (!pendingTitle) caption.append(title);
+      if (note.analysisStatus === 'pending' || note.analysisStatus === 'failed') meta.append(photoStatus(note));
+      caption.append(meta);
+      card.append(cover, caption);
     } else {
       showExcerpt();
     }
@@ -535,7 +549,7 @@ editor.addEventListener('submit', async event => {
       return;
     }
     composer.close();
-    collectionStatus.textContent = text('saved');
+    collectionStatus.textContent = payload instanceof FormData ? '' : text('saved');
     await loadNotes();
   } catch {
     statusLabel.textContent = text('saveError');

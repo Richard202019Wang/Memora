@@ -53,7 +53,7 @@ class PhotoAnalysisWorker {
                     : vision.describe(job.bytes(), job.language());
             db.sql("""
                     UPDATE memories SET title=CASE WHEN title=? AND analysis_language<>'' THEN ? ELSE title END,
-                    photo_description=?, analysis_status='ready', analysis_due=NULL
+                    photo_description=CASE WHEN analysis_language='' THEN photo_description ELSE ? END, analysis_status='ready', analysis_due=NULL
                     WHERE id=? AND analysis_token=?
                     """).params(placeholder, caption.title(), caption.description(), job.id(), job.token()).update();
         } catch (Exception e) {

@@ -234,9 +234,32 @@ html:lang(zh-CN) h1, html:lang(zh-CN) h2, html:lang(zh-CN) h3 { letter-spacing: 
   .collection-heading { margin-bottom: 18px; }
   .collection-card strong { font-size: 15px; }
   .collection-card time { font-size: 12px; }
-  .card-cover { aspect-ratio: 1; border-radius: 9px; }
+
   #composer { padding: 18px; }
   #editor { padding: 16px; }
   #answer-language { margin-left: 0; }
   .verify-row { flex-wrap: wrap; }
+}
+
+/* A narrow paper border keeps bright prints distinct on the collection page. */
+.collection-card.photo-card, .collection-card.photo-card:hover:not(:disabled) {
+  align-self: start; padding: 5px; border: 1px solid #e2ded5; border-radius: 14px;
+  background: #fffefa; box-shadow: 0 2px 5px #47381f0a;
+}
+.photo-card .card-cover { aspect-ratio: 3 / 2; border-radius: 9px; }
+.photo-caption { display: grid; gap: 7px; padding: 12px 10px 10px; }
+.photo-caption strong { margin: 0; line-height: 1.35; font-weight: 600; }
+.photo-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+.photo-status { display: inline-flex; align-items: center; gap: 6px; color: #73604c; font: 500 12px/1.45 var(--sans); }
+.photo-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #ab8143; }
+.photo-status.failed::before { background: #b75f4b; }
+.photo-view { display: grid; justify-items: start; gap: 12px; }
+.photo-view > a { display: grid; justify-items: start; gap: 9px; max-width: 100%; font-weight: 500; text-decoration: none; }
+.photo-view > a:hover span { text-decoration: underline; }
+.photo-view > a img { margin: 0; }
+.photo-view details { width: 100%; border-top: 1px solid var(--line); padding-top: 9px; }
+.photo-view details p { margin: 8px 0; line-height: 1.6; }
+@media (max-width: 580px) {
+  .photo-caption { padding: 9px 5px 6px; gap: 5px; }
+  .photo-card:only-child { grid-column: 1 / -1; }
 }

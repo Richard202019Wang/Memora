@@ -28,8 +28,9 @@ class PhotoCaptioner {
     private final ObjectMapper json;
     private final URI endpoint;
     private static final Map<String, Object> CAPTION_SCHEMA = Map.of("type", "object",
-            "properties", Map.of("title", Map.of("type", "string"), "description", Map.of("type", "string")),
-            "additionalProperties", false, "required", List.of("title", "description"));
+            "properties", Map.of("title", Map.of("type", "string"), "description", Map.of("type", "string"),
+                    "otherLanguageSubject", Map.of("type", "string")),
+            "additionalProperties", false, "required", List.of("title", "description", "otherLanguageSubject"));
 
     PhotoCaptioner(ObjectMapper json, @Value("${spring.ai.ollama.base-url:http://127.0.0.1:11434}") String base) {
         this.json = json;
@@ -42,16 +43,21 @@ class PhotoCaptioner {
     Caption describe(byte[] image, String language) {
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         try {
-            String prompt = "zh".equals(language)
-                    ? "用简体中文填写 JSON。title 是简短标题。description 用一句话描述照片中的主体和可见特征。描述结尾用括号附上主体的英文名称以便搜索。"
-                    : "Return JSON in English. Give the visible subject a short title and describe its appearance in one short sentence. End the description with the Simplified Chinese name of the main subject in parentheses for bilingual search.";
+            String instruction = "zh".equals(language)
+                    ? "用简体中文写简短标题和一句画面描述。otherLanguageSubject 填主体的英文普通名词。仅写看得见的事物，不猜测地名或身份。"
+                    : "Write a short English title and one factual English sentence. Use a Simplified Chinese noun for otherLanguageSubject. Describe visible subjects only. Omit place and person names.";
+            // The pinned Qwen vision model can otherwise spend its output budget on deliberation.
+            String prompt = "<|im_start|>user\n[img-0]\n" + instruction
+                    + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
             var result = json.readTree(generate(Map.of("model", "qwen3-vl:2b", "stream", false,
-                    "format", CAPTION_SCHEMA, "think", false, "prompt", prompt,
-                    "images", List.of(preview(image)), "options", Map.of("temperature", 0, "num_thread", 8, "num_predict", 768))));
+                    "format", CAPTION_SCHEMA, "raw", true, "prompt", prompt,
+                    "images", List.of(preview(image)), "options", Map.of("temperature", 0, "num_thread", 8, "num_predict", 224))));
             String title = result.path("title").asString("").strip();
             String description = result.path("description").asString("").strip();
             if (title.isBlank() || description.isBlank()) throw new IOException("Incomplete photo caption");
             if (title.length() > 120) title = title.substring(0, Character.isHighSurrogate(title.charAt(119)) ? 119 : 120).strip();
+            String subject = result.path("otherLanguageSubject").asString("").strip();
+            if (!subject.isEmpty()) description += " (" + subject + ")";
             return new Caption(title, ("zh".equals(language) ? "照片：" : "Photo: ") + description);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
