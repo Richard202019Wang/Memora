@@ -104,11 +104,12 @@ class NoteIndex {
         String pattern = subject.matches("[a-z0-9 -]+") ? "(^|[^a-z0-9])" + subject + "([^a-z0-9]|$)" : subject;
         return db.sql("""
                 SELECT id,title,
-                    CASE WHEN regexp_like(lower(photo_description), :pattern) THEN photo_description
-                         WHEN regexp_like(lower(title), :pattern) THEN title
+                    CASE WHEN regexp_like(lower(photo_description), :pattern) OR regexp_like(lower(alternate_description), :pattern) THEN photo_description
+                         WHEN regexp_like(lower(title), :pattern) OR regexp_like(lower(alternate_title), :pattern) THEN title
                          WHEN regexp_like(lower(content), :pattern) THEN content ELSE ocr_text END AS excerpt
                 FROM memories WHERE owner_name=:owner AND image_type IS NOT NULL AND (
                     regexp_like(lower(title), :pattern) OR regexp_like(lower(photo_description), :pattern)
+                    OR regexp_like(lower(alternate_title), :pattern) OR regexp_like(lower(alternate_description), :pattern)
                     OR regexp_like(lower(content), :pattern) OR regexp_like(lower(ocr_text), :pattern))
                 ORDER BY id DESC LIMIT 20
                 """).param("owner", owner).param("pattern", pattern)

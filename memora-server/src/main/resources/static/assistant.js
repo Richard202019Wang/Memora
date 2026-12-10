@@ -39,13 +39,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const group = element('section', '');
         const source = element('button', '');
         source.className = 'answer-source';
-        const heading = element('strong', finding.source.title);
+        const caption = turn.answer.captions?.[finding.source.id];
+        const title = caption && finding.source.title === caption.title ? photoTitle(caption) : finding.source.title;
+        let quote = finding.source.quote;
+        if (caption && quote === caption.photoDescription) quote = photoDescription(caption);
+        else if (quote === finding.source.title) quote = title;
+        const heading = element('strong', title);
         const action = element('span', text('openSource') + ' ↗');
         action.className = 'source-action';
-        source.append(heading, action, element('small', finding.source.quote));
+        source.append(heading, action, element('small', quote));
         source.type = 'button';
         source.onclick = () => openNote(finding.source.id);
-        group.append(element('p', finding.text), source);
+        const answerText = caption && finding.text === caption.title ? photoTitle(caption, turn.language) : finding.text;
+        group.append(element('p', answerText), source);
         card.append(group);
       }
       return card;
@@ -67,7 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const note = await response.json();
       if (request !== openRequest) return;
       if (note.hasImage) image.append(imageView(note));
-      dialog.querySelector('h2').textContent = note.title;
+      dialog.querySelector('h2').textContent = photoTitle(note);
       dialog.querySelector('p').textContent = note.content;
     } catch {
       if (request === openRequest) dialog.querySelector('p').textContent = text('sourceMissing');
@@ -103,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (location.hash !== '#ask') { state = ''; return; }
         }
       } while (result.status === 'indexing');
-      turns.unshift({question, answer: result});
+      turns.unshift({question, language: lang, answer: result});
       if (turns.length > 10) turns.pop();
       if (questionField.value.trim() === question) questionField.value = '';
       state = '';

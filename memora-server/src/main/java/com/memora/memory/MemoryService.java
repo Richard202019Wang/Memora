@@ -13,9 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
     private static final RowMapper<Memory> ROW = (row, index) -> new Memory(
             row.getLong("id"), row.getString("title"), row.getString("content"),
-            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"), row.getString("analysis_status"));
+            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"), row.getString("analysis_status"),
+            row.getString("alternate_language"), row.getString("alternate_title"), row.getString("alternate_description"));
 
-    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status";
+    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description";
 
     private final JdbcClient db;
 
@@ -62,8 +63,8 @@ public class MemoryService {
         if (current.isEmpty()) return Optional.empty();
         requireBodyOrImage(input, image != null || current.get());
         if (image != null) saveImage(owner, id, image);
-        int count = db.sql("UPDATE memories SET title = ?, content = ? WHERE owner_name = ? AND id = ?")
-                .params(input.title().strip(), input.content().strip(), owner, id).update();
+        int count = db.sql("UPDATE memories SET alternate_title=CASE WHEN title=? THEN alternate_title ELSE '' END, title = ?, content = ? WHERE owner_name = ? AND id = ?")
+                .params(input.title().strip(), input.title().strip(), input.content().strip(), owner, id).update();
         return count == 0 ? Optional.empty() : find(owner, id);
     }
 
@@ -77,6 +78,7 @@ public class MemoryService {
         boolean queued = image.language() != null;
         db.sql("""
                 UPDATE memories SET image_type=?, image_bytes=?, ocr_text=?, photo_description='',
+                alternate_language='', alternate_title='', alternate_description='', translate_caption=FALSE,
                 analysis_status=?, analysis_token=?, analysis_language=?, analysis_due=CURRENT_TIMESTAMP,
                 analysis_attempts=0 WHERE owner_name=? AND id=?
                 """).params(image.type(), image.bytes(), image.text(), queued ? "pending" : "ready",

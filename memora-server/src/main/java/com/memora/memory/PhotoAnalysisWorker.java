@@ -25,17 +25,17 @@ class PhotoAnalysisWorker {
         this.vision = vision;
     }
 
-    record Job(long id, byte[] bytes, String language, int attempts, String token) {}
+    record Job(long id, byte[] bytes, String language, int attempts, String token, boolean translate, String title, String description) {}
 
     @Scheduled(fixedDelay = 2000)
     void processNext() {
         Job job = transactions.execute(tx -> {
             var next = db.sql("""
-                    SELECT id,image_bytes,analysis_language,analysis_attempts FROM memories
+                    SELECT id,CASE WHEN translate_caption THEN NULL ELSE image_bytes END,analysis_language,analysis_attempts,translate_caption,title,photo_description FROM memories
                     WHERE analysis_status='pending' AND analysis_due <= CURRENT_TIMESTAMP
                     ORDER BY analysis_due,id LIMIT 1 FOR UPDATE SKIP LOCKED
                     """).query((r, n) -> new Job(r.getLong(1), r.getBytes(2), r.getString(3),
-                            r.getInt(4), UUID.randomUUID().toString())).optional();
+                            r.getInt(4), UUID.randomUUID().toString(), r.getBoolean(5), r.getString(6), r.getString(7))).optional();
             if (next.isEmpty()) return null;
             Job claimed = next.get();
             // The lease outlasts the bounded inference request and survives a process restart.
@@ -45,17 +45,32 @@ class PhotoAnalysisWorker {
         });
         if (job == null) return;
         try {
+            if (job.translate()) {
+                String target = job.description().startsWith("照片：") ? "en" : "zh";
+                var translated = vision.translate(job.title(), job.description(), target);
+                db.sql("""
+                        UPDATE memories SET alternate_language=?,alternate_title=CASE WHEN title=? AND alternate_title=title THEN ? ELSE '' END,
+                        alternate_description=?,translate_caption=FALSE,analysis_status='ready',analysis_due=NULL
+                        WHERE id=? AND analysis_token=?
+                        """).params(target, job.title(), translated.alternateTitle(), translated.alternateDescription(),
+                        job.id(), job.token()).update();
+                return;
+            }
             String recognized = ocr.recognize(job.bytes());
             db.sql("UPDATE memories SET ocr_text=? WHERE id=? AND analysis_token=?")
                     .params(recognized, job.id(), job.token()).update();
             String placeholder = job.language().equals("zh") ? "照片" : "Photo";
-            var caption = job.language().isEmpty() ? new PhotoCaptioner.Caption("", "")
+            var caption = job.language().isEmpty() ? new PhotoCaptioner.Caption("", "", "", "")
                     : vision.describe(job.bytes(), job.language());
             db.sql("""
-                    UPDATE memories SET title=CASE WHEN title=? AND analysis_language<>'' THEN ? ELSE title END,
+                    UPDATE memories SET alternate_language=CASE WHEN analysis_language='zh' THEN 'en'
+                    WHEN analysis_language='en' THEN 'zh' ELSE alternate_language END,
+                    alternate_title=CASE WHEN title=? AND analysis_language<>'' THEN ? ELSE alternate_title END,
+                    alternate_description=CASE WHEN analysis_language<>'' THEN ? ELSE alternate_description END,
+                    title=CASE WHEN title=? AND analysis_language<>'' THEN ? ELSE title END,
                     photo_description=CASE WHEN analysis_language='' THEN photo_description ELSE ? END, analysis_status='ready', analysis_due=NULL
                     WHERE id=? AND analysis_token=?
-                    """).params(placeholder, caption.title(), caption.description(), job.id(), job.token()).update();
+                    """).params(placeholder, caption.alternateTitle(), caption.alternateDescription(), placeholder, caption.title(), caption.description(), job.id(), job.token()).update();
         } catch (Exception e) {
             log.warn("Photo analysis attempt {} failed for note {} ({})", job.attempts()+1, job.id(), e.getClass().getSimpleName());
             db.sql("""

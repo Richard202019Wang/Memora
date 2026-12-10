@@ -275,6 +275,14 @@ editor.addEventListener('paste', event => {
   }
 });
 
+function photoTitle(note, locale = language) {
+  return locale === note.alternateLanguage && note.alternateTitle ? note.alternateTitle : note.title;
+}
+
+function photoDescription(note, locale = language) {
+  return locale === note.alternateLanguage && note.alternateDescription ? note.alternateDescription : note.photoDescription;
+}
+
 function imageView(note) {
   const figure = document.createElement('figure');
   if (!note?.hasImage) return figure;
@@ -284,7 +292,7 @@ function imageView(note) {
   link.rel = 'noopener';
   const img = document.createElement('img');
   img.loading = 'lazy';
-  img.alt = note.title;
+  img.alt = photoTitle(note);
   img.src = link.href;
   figure.className = 'photo-view';
   const open = element('span', text('original') + ' ↗');
@@ -310,7 +318,7 @@ function imageView(note) {
   }
   if (note.photoDescription) {
     const detail = document.createElement('details');
-    detail.append(element('summary', text('captionLabel')), element('p', note.photoDescription));
+    detail.append(element('summary', text('captionLabel')), element('p', photoDescription(note)));
     figure.append(detail);
   }
   if (note.recognizedText) {
@@ -363,7 +371,7 @@ function renderNotes() {
     const card = element('button', '');
     card.type = 'button';
     card.className = 'collection-card';
-    const title = element('strong', note.title);
+    const title = element('strong', photoTitle(note));
     const time = element('time', format.format(new Date(note.createdAt)));
     time.dateTime = note.createdAt;
     const showExcerpt = () => {
@@ -412,7 +420,7 @@ function openReader(note) {
   const date = document.querySelector('#reader-date');
   date.dateTime = note.createdAt;
   date.textContent = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: 'long'}).format(new Date(note.createdAt));
-  document.querySelector('#reader-title').textContent = note.title;
+  document.querySelector('#reader-title').textContent = photoTitle(note);
   document.querySelector('#reader-body').textContent = note.content;
   const media = document.querySelector('#reader-media');
   media.replaceChildren();
@@ -425,7 +433,7 @@ function openEditor(note = null) {
   editingId = note?.id ?? null;
   existingPhoto = note?.hasImage ? note : null;
   changeImage(null);
-  editor.elements.title.value = note?.title || '';
+  editor.elements.title.value = note ? photoTitle(note) : '';
   editor.elements.content.value = note?.content || '';
   statusLabel.textContent = '';
   renderEditorLabels();
@@ -495,6 +503,7 @@ function renderLanguage() {
   renderAccount();
   renderDraftImage();
   renderNotes();
+  if (reader.open && reading) openReader(reading);
 }
 
 let photoPoll;
@@ -533,6 +542,7 @@ editor.addEventListener('submit', async event => {
     return;
   }
   statusLabel.textContent = draftImage ? text('uploading') : '';
+  if (!draftImage && existingPhoto && data.title === photoTitle(existingPhoto)) data.title = existingPhoto.title;
   const payload = draftImage ? new FormData(editor) : data;
   if (draftImage) {
     payload.set('image', draftImage);

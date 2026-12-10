@@ -52,7 +52,7 @@ class MemoryApiTests {
         var ocr = mock(LocalOcr.class);
         when(ocr.read(file, "zh")).thenReturn(image);
         var vision = mock(PhotoCaptioner.class);
-        when(vision.describe(image.bytes(), "zh")).thenReturn(new PhotoCaptioner.Caption("窗边的猫", "Photo: A cat at a window."));
+        when(vision.describe(image.bytes(), "zh")).thenReturn(new PhotoCaptioner.Caption("窗边的猫", "Photo: A cat at a window.", "Window cat", "A cat at the window."));
         var controller = new MemoryController(service, accounts, ocr);
         var saved = controller.createWithImage(user, new MemoryController.PhotoFields(null, null), file, "zh").getBody();
         assertEquals("pending", saved.analysisStatus());
@@ -62,6 +62,11 @@ class MemoryApiTests {
         saved = service.find("alice", saved.id()).orElseThrow();
         assertEquals("ready", saved.analysisStatus());
         assertEquals("窗边的猫", saved.title());
+        assertEquals("Window cat", saved.alternateTitle());
+        assertEquals("en", saved.alternateLanguage());
+        var renamed = service.update("alice", saved.id(), new CreateMemoryRequest("My own title", "")).orElseThrow();
+        assertEquals("", renamed.alternateTitle());
+        assertEquals("A cat at the window.", renamed.alternateDescription());
         assertEquals("", saved.content());
         assertEquals("", saved.recognizedText());
         assertEquals("Photo: A cat at a window.", saved.photoDescription());
@@ -80,7 +85,7 @@ class MemoryApiTests {
         var vision = mock(PhotoCaptioner.class);
         when(vision.describe(any(), eq("en"))).thenAnswer(call -> {
             service.update("alice", note.id(), fields, replacement);
-            return new PhotoCaptioner.Caption("Old cat", "Old photo");
+            return new PhotoCaptioner.Caption("Old cat", "Old photo", "旧猫照", "猫");
         });
         new PhotoAnalysisWorker(db, transactions, ocr, vision).processNext();
         var saved = service.find("alice", note.id()).orElseThrow();
