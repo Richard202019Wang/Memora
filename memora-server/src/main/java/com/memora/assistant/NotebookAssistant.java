@@ -25,6 +25,7 @@ class NotebookAssistant {
     private final NoteIndex index;
     private final ChatModel chat;
     private static final Pattern CITED_LINE = Pattern.compile("^\\s*(?:[-*]\\s*)?\\[(\\d{1,2})]\\s*(.+)$");
+    private static final Pattern BIRTHDAY_KEYWORD = Pattern.compile("(?i)(?:生日|birthdays?)\\s*[?？]?");
     private final String chatModel;
     private final Semaphore slot = new Semaphore(1);
 
@@ -36,6 +37,13 @@ class NotebookAssistant {
     }
 
     Answer ask(String owner, String question, String language) {
+        if (BIRTHDAY_KEYWORD.matcher(question.strip()).matches()) {
+            var matches = index.birthdayNotes(owner);
+            if (!matches.isEmpty()) {
+                return new Answer("answered", matches.stream().map(hit -> new Finding(hit.title(),
+                        new Citation(hit.id(), hit.title(), hit.excerpt()))).toList());
+            }
+        }
         var subject = PhotoLookup.subject(question);
         if (subject.isPresent()) {
             var matches = index.matchingPhotos(owner, subject.get());

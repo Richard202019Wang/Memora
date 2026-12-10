@@ -30,6 +30,22 @@ class NotebookAssistantTests {
     }
 
     @Test
+    void birthdayKeywordReturnsBothSourcesWithoutIndexingOrGeneration() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var assistant = new NotebookAssistant(index, chat, "local");
+        when(index.birthdayNotes("alice")).thenReturn(List.of(new NoteIndex.Hit(1, "我的生日", "2月19日"),
+                new NoteIndex.Hit(2, "Alex’s birthday", "December 31")));
+        for (String query : List.of("生日", "生日？", "Birthday")) {
+            assertThat(assistant.ask("alice", query, "zh").findings()).extracting(f -> f.source().id())
+                    .containsExactly(1L, 2L);
+        }
+        verify(index, times(3)).birthdayNotes("alice");
+        verifyNoMoreInteractions(index);
+        verifyNoInteractions(chat);
+    }
+
+    @Test
     void checksAnOmittedBirthdayAndKeepsEachDateWithItsSource() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);

@@ -99,6 +99,34 @@ class NoteIndex {
         return List.copyOf(terms);
     }
 
+    List<Hit> birthdayNotes(String owner) {
+        // Keep the original note text as evidence, including dates under birthday titles.
+        return db.sql("""
+                SELECT id,title,CASE
+                    WHEN regexp_like(content,:pattern,'i') THEN content
+                    WHEN regexp_like(ocr_text,:pattern,'i') THEN ocr_text
+                    WHEN regexp_like(photo_description,:pattern,'i') THEN photo_description
+                    WHEN regexp_like(alternate_description,:pattern,'i') THEN alternate_description
+                    ELSE coalesce(nullif(content,''),nullif(ocr_text,''),nullif(photo_description,''),title)
+                END AS excerpt FROM memories
+                WHERE owner_name=:owner AND (regexp_like(title,:pattern,'i') OR regexp_like(content,:pattern,'i')
+                    OR regexp_like(ocr_text,:pattern,'i') OR regexp_like(photo_description,:pattern,'i')
+                    OR regexp_like(alternate_title,:pattern,'i') OR regexp_like(alternate_description,:pattern,'i'))
+                ORDER BY id DESC LIMIT 20
+                """).param("owner",owner).param("pattern", BIRTHDAY_TERM.pattern())
+                .query((rs,n) -> {
+                    String excerpt = rs.getString(3);
+                    var match = BIRTHDAY_TERM.matcher(excerpt);
+                    int start = match.find() ? Math.max(0, match.start() - 60) : 0;
+                    if (start > 0 && Character.isLowSurrogate(excerpt.charAt(start))) start--;
+                    int end = Math.min(excerpt.length(), start + 240);
+                    if (end < excerpt.length() && Character.isLowSurrogate(excerpt.charAt(end))) end--;
+                    return new Hit(rs.getLong(1), rs.getString(2), excerpt.substring(start, end));
+                }).list();
+    }
+
+    private static final Pattern BIRTHDAY_TERM = Pattern.compile("生日|birthdays?", Pattern.CASE_INSENSITIVE);
+
     List<Hit> matchingPhotos(String owner, String subject) {
         // The lookup grammar accepts only letters, numbers, spaces and hyphens.
         String pattern = subject.matches("[a-z0-9 -]+") ? "(^|[^a-z0-9])" + subject + "([^a-z0-9]|$)" : subject;
