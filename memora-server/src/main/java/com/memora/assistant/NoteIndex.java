@@ -36,7 +36,24 @@ class NoteIndex {
             (SELECT 1 FROM note_chunks c WHERE c.memory_id = m.id AND c.model = :model AND c.ordinal = 0)
             """;
 
-    boolean indexBatch(String owner) {
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay=45000, fixedDelay=30000)
+    void prepareLargerNotebooks() {
+        if (!backgroundIndex) return;
+        // Prioritize older unindexed notes; compact notebooks can answer without any vectors.
+        var owner = db.sql("""
+                SELECT m.owner_name FROM memories m
+                WHERE NOT EXISTS (SELECT 1 FROM note_chunks c WHERE c.memory_id=m.id AND c.model=? AND c.ordinal=0)
+                AND (EXISTS (SELECT 1 FROM memories n WHERE n.owner_name=m.owner_name OFFSET 5)
+                     OR length(m.content)+length(m.ocr_text)+length(m.photo_description)>1600)
+                ORDER BY m.id LIMIT 1
+                """).param(model).query(String.class).optional();
+        owner.ifPresent(this::indexBatch);
+    }
+
+    @Value("${memora.search.background-index:true}")
+    private boolean backgroundIndex;
+
+    synchronized boolean indexBatch(String owner) {
         var notes = db.sql("SELECT id, title, content, ocr_text, photo_description " + PENDING + " ORDER BY id LIMIT 3")
                 .param("owner", owner).param("model", model)
                 .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5))).list();
@@ -99,8 +116,8 @@ class NoteIndex {
         return List.copyOf(terms);
     }
 
-    List<Hit> birthdayNotes(String owner) {
-        // Keep the original note text as evidence, including dates under birthday titles.
+    List<Hit> literalNotes(String owner, String pattern) {
+        Pattern term = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         return db.sql("""
                 SELECT id,title,CASE
                     WHEN regexp_like(content,:pattern,'i') THEN content
@@ -113,10 +130,10 @@ class NoteIndex {
                     OR regexp_like(ocr_text,:pattern,'i') OR regexp_like(photo_description,:pattern,'i')
                     OR regexp_like(alternate_title,:pattern,'i') OR regexp_like(alternate_description,:pattern,'i'))
                 ORDER BY id DESC LIMIT 20
-                """).param("owner",owner).param("pattern", BIRTHDAY_TERM.pattern())
+                """).param("owner",owner).param("pattern", pattern)
                 .query((rs,n) -> {
                     String excerpt = rs.getString(3);
-                    var match = BIRTHDAY_TERM.matcher(excerpt);
+                    var match = term.matcher(excerpt);
                     int start = match.find() ? Math.max(0, match.start() - 60) : 0;
                     if (start > 0 && Character.isLowSurrogate(excerpt.charAt(start))) start--;
                     int end = Math.min(excerpt.length(), start + 240);
@@ -125,7 +142,27 @@ class NoteIndex {
                 }).list();
     }
 
-    private static final Pattern BIRTHDAY_TERM = Pattern.compile("生日|birthdays?", Pattern.CASE_INSENSITIVE);
+    // Small notebooks fit directly in the prompt. Avoid loading the embedding model
+    // or building vectors for unrelated notes before answering the first question.
+    List<Hit> compactContext(String owner, boolean photosOnly) {
+        var notes = db.sql("""
+                SELECT id,title,left(content,1601),left(ocr_text,1601),left(photo_description,1601)
+                FROM memories WHERE owner_name=? AND (NOT ? OR image_type IS NOT NULL) ORDER BY id DESC LIMIT 6
+                """).params(owner, photosOnly)
+                .query((r,n) -> new Note(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5))).list();
+        if (notes.size() > 5) return List.of();
+        var hits = new ArrayList<Hit>();
+        int length = 0;
+        for (var note : notes) {
+            var fields = List.of(note.content(),note.ocrText(),note.description()).stream().filter(t -> !t.isBlank()).toList();
+            for (String field : fields.isEmpty() ? List.of(note.title()) : fields) {
+                length += field.length() + note.title().length();
+                if (length > 1600 || hits.size() >= 8) return List.of();
+                hits.add(new Hit(note.id(), note.title(), field));
+            }
+        }
+        return hits;
+    }
 
     List<Hit> matchingPhotos(String owner, String subject) {
         // The lookup grammar accepts only letters, numbers, spaces and hyphens.

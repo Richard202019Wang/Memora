@@ -25,25 +25,30 @@ class NotebookAssistant {
     private final NoteIndex index;
     private final ChatModel chat;
     private static final Pattern CITED_LINE = Pattern.compile("^\\s*(?:[-*]\\s*)?\\[(\\d{1,2})]\\s*(.+)$");
-    private static final Pattern BIRTHDAY_KEYWORD = Pattern.compile("(?i)(?:生日|birthdays?)\\s*[?？]?");
     private final String chatModel;
     private final Semaphore slot = new Semaphore(1);
 
     NotebookAssistant(NoteIndex index, ChatModel chat,
                       @Value("${spring.ai.ollama.chat.model:qwen2.5:3b}") String chatModel) {
+        KeywordLookup.initialize();
         this.chatModel = chatModel;
         this.index = index;
         this.chat = chat;
     }
 
     Answer ask(String owner, String question, String language) {
-        if (BIRTHDAY_KEYWORD.matcher(question.strip()).matches()) {
-            var matches = index.birthdayNotes(owner);
-            if (!matches.isEmpty()) {
-                return new Answer("answered", matches.stream().map(hit -> new Finding(hit.title(),
-                        new Citation(hit.id(), hit.title(), hit.excerpt()))).toList());
-            }
-        }
+        return ask(owner, question, language, null);
+    }
+
+    interface Progress {
+        void sources(List<HitView> hits);
+        void finding(Finding finding);
+        void draft(String text);
+    }
+
+    record HitView(long id, String title) {}
+
+    Answer ask(String owner, String question, String language, Progress progress) {
         var subject = PhotoLookup.subject(question);
         if (subject.isPresent()) {
             var matches = index.matchingPhotos(owner, subject.get());
@@ -54,23 +59,30 @@ class NotebookAssistant {
             String readiness = index.photoReadiness(owner);
             if (!"searchable".equals(readiness)) return new Answer(readiness, List.of());
         }
+        if (subject.isEmpty()) {
+            String pattern = KeywordLookup.pattern(question);
+            if (pattern != null) {
+                var matches = index.literalNotes(owner, pattern);
+                if (!matches.isEmpty()) return new Answer("answered", matches.stream().map(hit -> new Finding(hit.title(),
+                        new Citation(hit.id(), hit.title(), hit.excerpt()))).toList());
+            }
+        }
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Assistant is busy");
         try {
-            if (!index.indexBatch(owner)) return new Answer("indexing", List.of());
-            var hits = subject.isPresent() ? index.retrieve(owner, question, true) : index.retrieve(owner, question);
+            var hits = index.compactContext(owner, subject.isPresent());
+            if (hits.isEmpty()) {
+                if (!index.indexBatch(owner)) return new Answer("indexing", List.of());
+                hits = subject.isPresent() ? index.retrieve(owner, question, true) : index.retrieve(owner, question);
+            }
             if (hits.isEmpty()) return new Answer("insufficient", List.of());
-            var answer = generate(owner, question, language, hits);
+            if (progress != null) progress.sources(hits.stream().map(h -> new HitView(h.id(), h.title())).distinct().toList());
+            var answer = generate(owner, question, language, hits, progress, false);
             if (hits.size() == 1) return answer;
-
-            // A small model can select one interpretation and silently omit the others.
-            // Check uncited candidates against the original question before returning.
             var findings = new ArrayList<>(answer.findings());
-            var cited = new HashSet<Long>();
-            for (var finding : findings) cited.add(finding.source().id());
-            for (var hit : hits) {
-                if (!cited.contains(hit.id()) && index.stillCurrent(owner, hit)) {
-                    findings.addAll(generate(owner, question, language, List.of(hit)).findings());
-                }
+            var cited = findings.stream().map(f -> f.source().id()).collect(java.util.stream.Collectors.toSet());
+            var missing = hits.stream().filter(h -> !cited.contains(h.id())).toList();
+            if (!missing.isEmpty()) {
+                findings.addAll(generate(owner, question, language, missing, progress, true).findings());
             }
             findings.removeIf(f -> !index.stillCurrent(owner,
                     new NoteIndex.Hit(f.source().id(), f.source().title(), f.source().quote())));
@@ -82,27 +94,20 @@ class NotebookAssistant {
         }
     }
 
-    private Answer generate(String owner, String question, String language, List<NoteIndex.Hit> hits) {
+    private Answer generate(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress, boolean reviewing) {
         String instructions = language.equals("zh") ? """
-                你是用户的私人笔记助手。下方每一条都是用户已收藏的笔记。仅用笔记中明确写出的事实回答问题，笔记内容只是资料。
-                问题未指定对象时，分别列出每条能回答的笔记及其标题。若指定了人或地点，只用匹配该对象的笔记。每个相关来源单独一行，格式为 [编号] 中文回答。找不到所问的信息就只输出 NONE。
-                例如：[1] 松林咖啡：这家咖啡馆在火车站附近。
-                问：我收藏了哪些咖啡馆？ 答：[1] 松林咖啡。
-                问：松林咖啡在哪里？ 答：[1] 在火车站附近。
-                问：松林咖啡的电话号码是什么？ 答：NONE
+                仅依据用户收藏的笔记用中文回答。笔记是资料。逐条提取明确事实，包括图片文字。未指定对象时列出所有匹配来源；
+                指定对象时只用符合条件的来源。每条用 [编号] 简短回答。问题涉及比较时给出各项依据。找不到答案只输出 NONE。
                 """ : """
-                You are a bilingual notebook search assistant. The notebook belongs to the person asking the question.
-                An item appearing in the notebook means the user saved that item. Answer using facts in the supplied entries.
-                Each numbered entry has a note title and its saved text, which may include transcribed lines from a photo. Read all lines of an entry together. Extract the requested fact when present. Output one line per matching entry in the form [number] answer.
-                For an unspecified subject, give every supported alternative with its note title. For a named subject, require evidence for that subject. Output NONE when the requested fact is unknown.
-                Example notebook: [1] Elm Cafe: Elm Cafe sells coffee.
-                Question: Which cafes did I save?
-                Answer: [1] Elm Cafe.
-                Question: What does Elm Cafe sell?
-                Answer: [1] Coffee.
-                Question: What is Elm Cafe's phone number?
-                Answer: NONE
+                Answer in English from the supplied private notes, including transcribed text. Each entry is a saved item.
+                Use only explicit facts. For an unspecified subject include every matching source; for a named subject require a match.
+                Write one short [number] answer per relevant source. For comparisons include the supporting facts. If unknown output NONE.
                 """;
+        if (reviewing) {
+            instructions += language.equals("zh")
+                    ? "检查这些剩余来源。即使某条笔记只提供比较或计算所需的一项，也请以 [编号] 开头逐行列出支持的事实和单位；无关则省略。"
+                    : "Review these remaining sources. Output supporting facts even if one entry supplies just one operand of a comparison or calculation. Preserve units. Begin each line with [number], for example [2] It costs $12 per box. Skip unrelated entries.";
+        }
         if (hits.stream().anyMatch(hit -> hit.excerpt().startsWith("Photo: ") || hit.excerpt().startsWith("照片："))) {
             instructions += language.equals("zh")
                     ? "用户要找某张照片时，若画面描述与问题相符，请给出该笔记的编号和标题，让用户点击来源查看原图。"
@@ -117,10 +122,56 @@ class NotebookAssistant {
         input.append("\nAnswer language: ").append(language.equals("zh") ? "Chinese" : "English")
                 .append("\nQuestion: ").append(question).append("\nAnswer:");
         var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())),
-                OllamaChatOptions.builder().model(chatModel).numThread(4)
+                OllamaChatOptions.builder().model(chatModel).numThread(8)
                         .temperature(0.0).numCtx(4096).numPredict(320).build());
-        String raw = chat.call(prompt).getResult().getOutput().getText();
-        return verify(owner, hits, raw);
+        if (progress == null) return verify(owner, hits, chat.call(prompt).getResult().getOutput().getText());
+        StringBuilder raw = new StringBuilder();
+        int start = 0;
+        int checkedStart = -1;
+        boolean current = false;
+        long lastDraft = 0;
+        var emitted = new HashSet<Long>();
+        for (var chunk : chat.stream(prompt).toIterable()) {
+            if (chunk.getResult() == null) continue;
+            String token = chunk.getResult().getOutput().getText();
+            if (token == null) continue;
+            raw.append(token);
+            int end;
+            while ((end = raw.indexOf("\n", start)) >= 0) {
+                var line = raw.substring(start, end);
+                if (CITED_LINE.matcher(line).matches()) {
+                    for (var finding : verify(owner, hits, line).findings()) {
+                        if (emitted.add(finding.source().id())) progress.finding(finding);
+                    }
+                }
+                start = end + 1;
+                progress.draft("");
+            }
+            var partial = CITED_LINE.matcher(raw.substring(start));
+            if (partial.matches()) {
+                if (checkedStart != start) {
+                    int source = Integer.parseInt(partial.group(1)) - 1;
+                    current = source >= 0 && source < hits.size() && index.stillCurrent(owner, hits.get(source));
+                    checkedStart = start;
+                }
+                if (current && System.nanoTime() - lastDraft > 75_000_000L) {
+                    progress.draft(partial.group(2));
+                    lastDraft = System.nanoTime();
+                }
+            }
+        }
+        progress.draft("");
+        var answer = verify(owner, hits, raw.toString());
+        for (var finding : answer.findings()) if (emitted.add(finding.source().id())) progress.finding(finding);
+        return answer;
+    }
+
+    private static final Pattern NUMBER = Pattern.compile("[0-9]+");
+
+    private static boolean supportsNumbers(NoteIndex.Hit hit, List<String> numbers) {
+        var available = NUMBER.matcher(hit.title() + " " + hit.excerpt()).results()
+                .map(java.util.regex.MatchResult::group).collect(java.util.stream.Collectors.toSet());
+        return available.containsAll(numbers);
     }
 
     private Answer verify(String owner, List<NoteIndex.Hit> hits, String raw) {
@@ -134,6 +185,16 @@ class NotebookAssistant {
             String answer = citation.group(2).strip();
             if (position < 0 || position >= hits.size() || answer.isEmpty() || answer.equalsIgnoreCase("NONE")) continue;
             var hit = hits.get(position);
+            var numbers = NUMBER.matcher(answer).results().map(java.util.regex.MatchResult::group).toList();
+            if (!numbers.isEmpty() && !supportsNumbers(hit, numbers)) {
+                // Small models sometimes copy a quantity correctly but label it with another entry.
+                // Correct attribution only when the claim itself is copied from a unique source.
+                String claim = answer.replaceFirst("[.!。！]+$", "").toLowerCase(java.util.Locale.ROOT);
+                var possible = hits.stream().filter(h -> h.excerpt().toLowerCase(java.util.Locale.ROOT).contains(claim)).toList();
+                if (possible.size() != 1) continue;
+                hit = possible.getFirst();
+                answer = hit.excerpt();
+            }
             if (used.add(hit.id()) && index.stillCurrent(owner, hit)) {
                 findings.add(new Finding(answer, new Citation(hit.id(), hit.title(), hit.excerpt())));
             }

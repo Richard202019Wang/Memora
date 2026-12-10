@@ -30,17 +30,19 @@ class NotebookAssistantTests {
     }
 
     @Test
-    void birthdayKeywordReturnsBothSourcesWithoutIndexingOrGeneration() {
+    void arbitraryLookupsReturnSourcesWithoutIndexingOrGeneration() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
         var assistant = new NotebookAssistant(index, chat, "local");
-        when(index.birthdayNotes("alice")).thenReturn(List.of(new NoteIndex.Hit(1, "我的生日", "2月19日"),
+        when(index.literalNotes(eq("alice"), anyString())).thenReturn(List.of(new NoteIndex.Hit(1, "我的生日", "2月19日"),
                 new NoteIndex.Hit(2, "Alex’s birthday", "December 31")));
-        for (String query : List.of("生日", "生日？", "Birthday")) {
+        for (String query : List.of("生日", "搜索牙医", "find my train tickets", "Kubernetes", "C++")) {
             assertThat(assistant.ask("alice", query, "zh").findings()).extracting(f -> f.source().id())
                     .containsExactly(1L, 2L);
         }
-        verify(index, times(3)).birthdayNotes("alice");
+        assertThat(KeywordLookup.pattern("生日")).contains("birthday");
+        assertThat(KeywordLookup.pattern("compare my notes")).isNull();
+        verify(index, times(5)).literalNotes(eq("alice"), anyString());
         verifyNoMoreInteractions(index);
         verifyNoInteractions(chat);
     }
@@ -62,6 +64,22 @@ class NotebookAssistantTests {
         var result = assistant.ask("alice", question, "en");
         assertThat(result.findings()).extracting(f -> f.source().title(), f -> f.text())
                 .containsExactly(tuple("我的生日", "February 19"), tuple("小焦躁生日", "December 31"));
+    }
+
+    @Test
+    void neverAttachesAPriceToAnUnrelatedBirthdayNote() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var birthday = new NoteIndex.Hit(1, "Birthday", "December 31");
+        var coffee = new NoteIndex.Hit(2, "Coffee", "Coffee costs 14 dollars per bag.");
+        when(index.compactContext("alice", false)).thenReturn(List.of(birthday, coffee));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(
+                new AssistantMessage("[1] Coffee costs 14 dollars.")))),
+                new ChatResponse(List.of(new Generation(new AssistantMessage("NONE")))));
+        var result = new NotebookAssistant(index,chat,"local").ask("alice","How much is coffee?","en");
+        assertThat(result.findings()).extracting(f -> f.source().id(), f -> f.text())
+                .containsExactly(tuple(2L,coffee.excerpt()));
     }
 
     @Test

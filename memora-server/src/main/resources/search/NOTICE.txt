@@ -1,0 +1,6 @@
+terms.tsv.gz is adapted from CC-CEDICT, maintained by CC-CEDICT contributors
+and published by MDBG. It contains simplified headwords and selected short
+English glosses. The adapted dictionary is licensed under CC BY-SA 4.0.
+https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+https://creativecommons.org/licenses/by-sa/4.0/
+Based on CEDICT, copyright 1997–1998 Paul Andrew Denisowski.
