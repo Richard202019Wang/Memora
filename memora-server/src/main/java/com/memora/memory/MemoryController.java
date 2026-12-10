@@ -28,8 +28,10 @@ public class MemoryController {
 
     private final Accounts accounts;
     private final LocalOcr ocr;
+    private final PhotoCaptioner captioner;
 
-    public MemoryController(MemoryService service, Accounts accounts, LocalOcr ocr) {
+    public MemoryController(MemoryService service, Accounts accounts, LocalOcr ocr, PhotoCaptioner captioner) {
+        this.captioner = captioner;
         this.ocr = ocr;
         this.accounts = accounts;
         this.service = service;
@@ -58,18 +60,36 @@ public class MemoryController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Memory> createWithImage(Authentication user, @Valid @ModelAttribute CreateMemoryRequest input,
-                                                   @RequestParam MultipartFile image) {
-        var memory = service.create(accounts.requireUsername(user), input, ocr.read(image));
+    public ResponseEntity<Memory> createWithImage(Authentication user, @Valid @ModelAttribute PhotoFields fields,
+                                                   @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language) {
+        String owner = accounts.requireUsername(user);
+        var photo = prepare(fields, image, language);
+        var memory = service.create(owner, photo.input(), photo.image());
         return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
     }
 
     @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Memory> updateWithImage(Authentication user, @PathVariable long id,
-            @Valid @ModelAttribute CreateMemoryRequest input, @RequestParam MultipartFile image) {
+            @Valid @ModelAttribute PhotoFields fields, @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language) {
         String owner = accounts.requireUsername(user);
         if (service.find(owner, id).isEmpty()) return ResponseEntity.notFound().build();
-        return ResponseEntity.of(service.update(owner, id, input, ocr.read(image)));
+        var photo = prepare(fields, image, language);
+        return ResponseEntity.of(service.update(owner, id, photo.input(), photo.image()));
+    }
+
+    public record PhotoFields(@jakarta.validation.constraints.Size(max=120) String title,
+                             @jakarta.validation.constraints.Size(max=10000) String content) {}
+    private record Prepared(CreateMemoryRequest input, LocalOcr.Image image) {}
+
+    private Prepared prepare(PhotoFields fields, MultipartFile file, String language) {
+        var image = ocr.read(file);
+        String title = fields.title();
+        if (title == null || title.isBlank()) {
+            var caption = captioner.describe(image.bytes(), language);
+            title = caption.title();
+            image = new LocalOcr.Image(image.type(), image.bytes(), image.text(), caption.description());
+        }
+        return new Prepared(new CreateMemoryRequest(title, fields.content() == null ? "" : fields.content()), image);
     }
 
     @GetMapping("/{id}/image")

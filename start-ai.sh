@@ -17,7 +17,7 @@ import urllib.request
 base = "http://127.0.0.1:11434/api/"
 with urllib.request.urlopen(base + "tags", timeout=10) as response:
     installed = {record["name"] for record in json.load(response)["models"]}
-for model in ("qwen2.5:3b", "qwen3-embedding:0.6b"):
+for model in ("qwen2.5:3b", "qwen3-embedding:0.6b", "qwen3-vl:2b"):
     if model in installed:
         continue
     print("Downloading " + model, flush=True)

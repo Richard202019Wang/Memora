@@ -15,7 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class LocalOcr {
-    public record Image(String type, byte[] bytes, String text) {}
+    public record Image(String type, byte[] bytes, String text, String description) {
+        public Image(String type, byte[] bytes, String text) { this(type, bytes, text, ""); }
+    }
 
     private final Semaphore slot = new Semaphore(1);
 

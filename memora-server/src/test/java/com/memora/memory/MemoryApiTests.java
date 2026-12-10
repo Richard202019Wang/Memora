@@ -14,6 +14,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.*;
+import com.memora.account.Accounts;
+import org.springframework.security.core.Authentication;
+import org.springframework.mock.web.MockMultipartFile;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,6 +39,26 @@ class MemoryApiTests {
     @BeforeEach
     void createAccounts(@Autowired JdbcClient db) {
         db.sql("INSERT INTO accounts (username, password_hash) VALUES ('alice', 'unused'), ('bob', 'unused')").update();
+    }
+
+    @Test
+    void omittedPhotoFieldsUseTheVisualCaptionAndKeepTheOriginal() {
+        var accounts = mock(Accounts.class);
+        var user = mock(Authentication.class);
+        when(accounts.requireUsername(user)).thenReturn("alice");
+        var file = new MockMultipartFile("image", "image.png", "image/png", new byte[]{42});
+        var image = new LocalOcr.Image("image/png", new byte[]{42}, "");
+        var ocr = mock(LocalOcr.class);
+        when(ocr.read(file)).thenReturn(image);
+        var vision = mock(PhotoCaptioner.class);
+        when(vision.describe(image.bytes(), "zh")).thenReturn(new PhotoCaptioner.Caption("窗边的猫", "Photo: A cat at a window."));
+        var controller = new MemoryController(service, accounts, ocr, vision);
+        var saved = controller.createWithImage(user, new MemoryController.PhotoFields(null, null), file, "zh").getBody();
+        assertEquals("窗边的猫", saved.title());
+        assertEquals("", saved.content());
+        assertEquals("", saved.recognizedText());
+        assertEquals("Photo: A cat at a window.", saved.photoDescription());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(image.bytes(), service.original("alice", saved.id()).orElseThrow().bytes());
     }
 
     @Test

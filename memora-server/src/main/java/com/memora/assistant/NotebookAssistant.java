@@ -85,6 +85,11 @@ class NotebookAssistant {
                 Question: What is Elm Cafe's phone number?
                 Answer: NONE
                 """;
+        if (hits.stream().anyMatch(hit -> hit.excerpt().startsWith("Photo: ") || hit.excerpt().startsWith("照片："))) {
+            instructions += language.equals("zh")
+                    ? "用户要找某张照片时，若画面描述与问题相符，请给出该笔记的编号和标题，让用户点击来源查看原图。"
+                    : "When asked to find a photo, cite the note whose visual description matches so the user can open the original.";
+        }
         var input = new StringBuilder("My saved items:\n");
         for (int i = 0; i < hits.size(); i++) {
             var hit = hits.get(i);

@@ -72,7 +72,7 @@ class Client:
                 for item in reply["findings"]:
                     source = item["source"]
                     note = self.request("memories/" + str(source["id"]))
-                    assert any(source["quote"] in note[key] for key in ("title", "content", "recognizedText"))
+                    assert any(source["quote"] in note[key] for key in ("title", "content", "recognizedText", "photoDescription"))
                     print("  ", item["text"], "|", source["title"], flush=True)
                 return reply
         raise AssertionError("Indexing did not finish")

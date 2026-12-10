@@ -32,11 +32,11 @@ Use JDK 21, Maven 3.9.x, Docker Compose v2, Python 3, curl, OpenSSL, shasum, and
 ./start.sh
 ```
 
-The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 with pgvector on loopback port 55432 and prepares Ollama on loopback port 11434. The first run downloads the models (about 2.6 GB) and any missing container images. Later runs reuse them. Maven builds and tests the application before starting Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
+The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 with pgvector on loopback port 55432 and prepares Ollama on loopback port 11434. The first run downloads the models (about 4.5 GB in total) and any missing container images. Later runs reuse them. Maven builds and tests the application before starting Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
 
 ### Photos and screenshots
 
-In **My collection**, choose **New note** (the center action on mobile), enter a title, then choose **Attach a photo or screenshot** or paste a screenshot into the editor. The body is optional when a photo is attached. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
+In **My collection**, choose **New note** (the center action on mobile), choose **Attach a photo or screenshot** or paste a screenshot into the editor. Leave both title and body empty to use local Qwen3-VL 2B to describe and name the photo in the interface language. The generated description is searchable and appears alongside the original. A supplied title skips automatic captioning. The vision model adds approximately 1.9 GB to the first download. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
 
 Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. Saving stores the original bytes and extracted text in PostgreSQL. The collection uses your attached image as the cover. Text-only notes show the title, opening lines, and date in a compact card. Open a card to read the full note, inspect its image or check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
 
@@ -137,7 +137,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET | `/api/v1/memories/{id}/image` | Read the owner’s original image bytes. |
 | DELETE | `/api/v1/memories/{id}` | Delete one note. Returns 204. |
 
-Titles require text and accept up to 120 characters. The note body accepts up to 10,000 characters and may be empty for image notes. Use multipart fields `title`, `content`, and `image` to upload. Ordinary JSON edits preserve the image. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
+Text notes require a title. Multipart image uploads accept an omitted title and body. Titles accept up to 120 characters. The note body accepts up to 10,000 characters and may be empty for image notes. Use the multipart field `image` and optional `title`, `content`, and `language` (`en` or `zh`) to upload. Ordinary JSON edits preserve the image. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
 
 Run `mvn test` from `memora-server` for the [API tests](memora-server/src/test/java/com/memora/memory/MemoryApiTests.java). They run the Flyway migration on an isolated in-memory H2 database in PostgreSQL compatibility mode.
 

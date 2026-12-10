@@ -13,9 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
     private static final RowMapper<Memory> ROW = (row, index) -> new Memory(
             row.getLong("id"), row.getString("title"), row.getString("content"),
-            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"));
+            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"));
 
-    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text";
+    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description";
 
     private final JdbcClient db;
 
@@ -74,8 +74,8 @@ public class MemoryService {
     }
 
     private void saveImage(String owner, long id, LocalOcr.Image image) {
-        db.sql("UPDATE memories SET image_type=?, image_bytes=?, ocr_text=? WHERE owner_name=? AND id=?")
-                .params(image.type(), image.bytes(), image.text(), owner, id).update();
+        db.sql("UPDATE memories SET image_type=?, image_bytes=?, ocr_text=?, photo_description=? WHERE owner_name=? AND id=?")
+                .params(image.type(), image.bytes(), image.text(), image.description(), owner, id).update();
     }
 
     public record Original(String type, byte[] bytes) {}

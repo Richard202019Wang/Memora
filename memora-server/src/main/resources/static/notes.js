@@ -11,7 +11,8 @@ const strings = {
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
     aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
     openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
-    attachImage: 'Attach a photo or screenshot', pasteHint: 'Click, drop or paste one image · PNG or JPEG · Up to 10 MB',
+    photoAnalysis: 'Describing and naming your photo locally…', photoFailed: 'Could not describe the photo. Try again or enter a title to save it.', captionLabel: 'AI photo description',
+    attachImage: 'Attach a photo or screenshot', pasteHint: 'Drop or paste a PNG or JPEG (up to 10 MB). Leave the title blank to describe and name the photo locally.',
     original: 'Open original image', detected: 'Recognized text', noText: 'No readable text found in this image.',
     discardPhoto: 'Discard selected image', recognizing: 'Reading the image locally…',
     imageType: 'Choose a PNG or JPEG image.', imageSize: 'Image exceeds the limit. Crop it and try again.',
@@ -69,7 +70,8 @@ const strings = {
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
     sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
-    attachImage: '添加照片或截图', pasteHint: '点击、拖入或粘贴一张图片 · PNG 或 JPEG · 最大 10 MB',
+    photoAnalysis: '正在本地看图并生成标题…', photoFailed: '本地识图失败。请重试，或填写标题保存原图。', captionLabel: 'AI 图片描述',
+    attachImage: '添加照片或截图', pasteHint: '拖入或粘贴 PNG 或 JPEG（最大 10 MB）。标题留空即可在本地识图并自动命名。',
     original: '打开原图', detected: '识别文字', noText: '这张图片中没有识别到文字。',
     discardPhoto: '撤销所选图片', recognizing: '正在本地识别图片…',
     imageType: '请选择 PNG 或 JPEG 图片。', imageSize: '图片超过限制，请裁剪后重试。',
@@ -286,11 +288,16 @@ function imageView(note) {
   img.src = link.href;
   link.append(img, element('span', text('original')));
   figure.append(link);
+  if (note.photoDescription) {
+    const detail = document.createElement('details');
+    detail.append(element('summary', text('captionLabel')), element('p', note.photoDescription));
+    figure.append(detail);
+  }
   if (note.recognizedText) {
     const detail = document.createElement('details');
     detail.append(element('summary', text('detected')), element('p', note.recognizedText));
     figure.append(detail);
-  } else {
+  } else if (!note.photoDescription) {
     figure.append(element('small', text('noText')));
   }
   return figure;
@@ -478,20 +485,24 @@ async function loadNotes() {
 editor.addEventListener('submit', async event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(editor));
-  if (!data.title.trim() || !(data.content.trim() || draftImage || existingPhoto)) {
+  if (!draftImage && (!data.title.trim() || !(data.content.trim() || existingPhoto))) {
     statusLabel.textContent = text('required');
     return;
   }
-  statusLabel.textContent = draftImage ? text('recognizing') : '';
+  const autoTitle = draftImage && !data.title.trim();
+  statusLabel.textContent = draftImage ? text(autoTitle ? 'photoAnalysis' : 'recognizing') : '';
   const payload = draftImage ? new FormData(editor) : data;
-  if (draftImage) payload.set('image', draftImage);
+  if (draftImage) {
+    payload.set('image', draftImage);
+    payload.set('language', language);
+  }
   for (const field of editor.elements) field.disabled = true;
   try {
     const response = editingId === null
       ? await write(endpoint, 'POST', payload)
       : await write(endpoint + '/' + editingId, 'PUT', payload);
     if (!response.ok) {
-      const errors = {413: 'imageSize', 415: 'imageType', 422: 'ocrFailed', 429: 'ocrBusy', 503: 'ocrFailed'};
+      const errors = {413: 'imageSize', 415: 'imageType', 422: 'ocrFailed', 429: 'ocrBusy', 503: autoTitle ? 'photoFailed' : 'ocrFailed'};
       statusLabel.textContent = text(errors[response.status] || 'saveError');
       return;
     }
@@ -529,7 +540,7 @@ async function write(url, method, data) {
       ...(multipart ? {} : {'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json'})
     },
     body: multipart || form ? data : JSON.stringify(data),
-    signal: AbortSignal.timeout(multipart ? 90000 : 10000)
+    signal: AbortSignal.timeout(multipart ? 630000 : 10000)
   });
   if (response.status === 403 || (response.status === 401 && url !== '/api/v1/login')) {
     location.reload();
