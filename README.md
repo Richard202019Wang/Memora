@@ -36,9 +36,9 @@ The script generates a random database password in the ignored `.env` file on fi
 
 ### Photos and screenshots
 
-In **My collection**, choose **New note** (the center action on mobile), choose **Attach a photo or screenshot** or paste a screenshot into the editor. Leave both title and body empty to use local Qwen3-VL 2B to describe and name the photo in the interface language. The generated description is searchable and appears alongside the original. A supplied title skips automatic captioning. The vision model adds approximately 1.9 GB to the first download. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
+In **My collection**, choose **New note** (the center action on mobile), choose **Attach a photo or screenshot** or paste a screenshot into the editor. Leave both title and body empty to use local Qwen3-VL 2B to describe and name the photo in the interface language. The generated description is searchable and appears alongside the original. The upload returns once the original is saved. A durable background queue runs OCR and, for untitled photos, visual analysis. The collection shows progress and refreshes when the title is ready. After three failed attempts, open the saved photo and choose **Retry analysis**. A supplied title skips automatic captioning. The vision model adds approximately 1.9 GB to the first download. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
 
-Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. Saving stores the original bytes and extracted text in PostgreSQL. The collection uses your attached image as the cover. Text-only notes show the title, opening lines, and date in a compact card. Open a card to read the full note, inspect its image or check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
+Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. PostgreSQL stores the original bytes and later receives the extracted text. The collection uses your attached image as the cover. Text-only notes show the title, opening lines, and date in a compact card. Open a card to read the full note, inspect its image or check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
 
 Choose a [mail delivery mode](#email-verification) before registering. Existing accounts can still sign in with their original credentials.
 
@@ -99,7 +99,7 @@ Sign in, save a note, then open **Ask my notes** in the header. For example, sav
 | 3.1 · Local models | Ollama runs Qwen2.5 3B for answers and Qwen3 Embedding 0.6B for multilingual retrieval. Run `python3 scripts/benchmark-ai.py` to measure chat throughput and embedding latency. |
 | 3.2 · Spring AI | Spring Boot calls the local Ollama chat and embedding models through Spring AI 2.0.3. |
 | 3.3 · Indexing | PostgreSQL stores 1024-dimensional vectors with each text excerpt. The first question indexes existing notes in batches of three. Long notes use overlapping 900-code-point excerpts. |
-| 3.4 · Hybrid retrieval | The authenticated owner's notes are ranked by cosine similarity, English full-text matches, Chinese character pairs and exact phrases. Up to five notes supply context. Edits invalidate indexed text in the same transaction. Deleting a note cascades to its vectors. |
+| 3.4 · Hybrid retrieval | Explicit photo lookups first match the subject against saved titles, descriptions, bodies and OCR for the signed-in account. Up to 20 recent matching photos can open directly without model inference. Unmatched or more complex questions use hybrid retrieval. The authenticated owner's notes are ranked by cosine similarity, English full-text matches, Chinese character pairs and exact phrases. Up to five notes supply context. Edits invalidate indexed text in the same transaction. Deleting a note cascades to its vectors. |
 | 3.5 · Answers and sources | Each answer item includes the note ID, current title and a verified verbatim quote. A missing or invalid citation is discarded. Empty results show an insufficient-evidence message. |
 | 3.6 · Verification | Run unit tests with `mvn verify`. The real-model integration check uses a separate disposable PostgreSQL database and the Mailpit profile. It checks English/Chinese answers, ownership, source freshness and missing evidence. |
 
@@ -129,10 +129,11 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/password-reset` | Submit `email`, `code`, and a new `password`. Returns 204 on success. |
 | POST | `/api/v1/login` | Submit form-encoded `username` (username or email) and `password` to start a session. |
 | POST | `/api/v1/logout` | Invalidate the current session. |
-| POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Returns `indexing`, `answered`, or `insufficient`. Retry after an indexing batch. |
+| POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Returns `indexing`, `answered`, `insufficient`, or `photoPending` when all photos are awaiting analysis and none yet matches the lookup. Retry after an indexing batch. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
+| POST | `/api/v1/memories/{id}/retry-analysis` | Retry background analysis of a saved photo after its automatic attempts have failed. |
 | PUT | `/api/v1/memories/{id}` | Update the title and content. Multipart requests with an image replace the attachment. |
 | GET | `/api/v1/memories/{id}/image` | Read the owner’s original image bytes. |
 | DELETE | `/api/v1/memories/{id}` | Delete one note. Returns 204. |

@@ -42,23 +42,72 @@ class MemoryApiTests {
     }
 
     @Test
-    void omittedPhotoFieldsUseTheVisualCaptionAndKeepTheOriginal() {
+    void omittedPhotoFieldsQueueAnalysisAndKeepTheOriginal(@Autowired JdbcClient db,
+            @Autowired org.springframework.transaction.support.TransactionTemplate transactions) throws Exception {
         var accounts = mock(Accounts.class);
         var user = mock(Authentication.class);
         when(accounts.requireUsername(user)).thenReturn("alice");
         var file = new MockMultipartFile("image", "image.png", "image/png", new byte[]{42});
-        var image = new LocalOcr.Image("image/png", new byte[]{42}, "");
+        var image = new LocalOcr.Image("image/png", new byte[]{42}, "", "zh");
         var ocr = mock(LocalOcr.class);
-        when(ocr.read(file)).thenReturn(image);
+        when(ocr.read(file, "zh")).thenReturn(image);
         var vision = mock(PhotoCaptioner.class);
         when(vision.describe(image.bytes(), "zh")).thenReturn(new PhotoCaptioner.Caption("窗边的猫", "Photo: A cat at a window."));
-        var controller = new MemoryController(service, accounts, ocr, vision);
+        var controller = new MemoryController(service, accounts, ocr);
         var saved = controller.createWithImage(user, new MemoryController.PhotoFields(null, null), file, "zh").getBody();
+        assertEquals("pending", saved.analysisStatus());
+        verifyNoInteractions(vision);
+        when(ocr.recognize(image.bytes())).thenReturn("");
+        new PhotoAnalysisWorker(db, transactions, ocr, vision).processNext();
+        saved = service.find("alice", saved.id()).orElseThrow();
+        assertEquals("ready", saved.analysisStatus());
         assertEquals("窗边的猫", saved.title());
         assertEquals("", saved.content());
         assertEquals("", saved.recognizedText());
         assertEquals("Photo: A cat at a window.", saved.photoDescription());
         org.junit.jupiter.api.Assertions.assertArrayEquals(image.bytes(), service.original("alice", saved.id()).orElseThrow().bytes());
+    }
+
+    @Test
+    void replacingAnImageDuringAnalysisDiscardsTheOldCaption(@Autowired JdbcClient db,
+            @Autowired org.springframework.transaction.support.TransactionTemplate transactions) throws Exception {
+        var old = new LocalOcr.Image("image/png", new byte[]{1}, "", "en");
+        var replacement = new LocalOcr.Image("image/png", new byte[]{2}, "", "en");
+        var fields = new CreateMemoryRequest("Photo", "");
+        var note = service.create("alice", fields, old);
+        var ocr = mock(LocalOcr.class);
+        when(ocr.recognize(any())).thenReturn("");
+        var vision = mock(PhotoCaptioner.class);
+        when(vision.describe(any(), eq("en"))).thenAnswer(call -> {
+            service.update("alice", note.id(), fields, replacement);
+            return new PhotoCaptioner.Caption("Old cat", "Old photo");
+        });
+        new PhotoAnalysisWorker(db, transactions, ocr, vision).processNext();
+        var saved = service.find("alice", note.id()).orElseThrow();
+        assertEquals("pending", saved.analysisStatus());
+        assertEquals("", saved.photoDescription());
+        assertEquals("Photo", saved.title());
+    }
+
+    @Test
+    void failedAnalysisCanBeRetriedOnlyByTheOwner(@Autowired JdbcClient db,
+            @Autowired org.springframework.transaction.support.TransactionTemplate transactions) throws Exception {
+        var photo = new LocalOcr.Image("image/png", new byte[]{3}, "", "en");
+        var saved = service.create("alice", new CreateMemoryRequest("Photo", ""), photo);
+        var ocr = mock(LocalOcr.class);
+        when(ocr.recognize(any())).thenReturn("");
+        var vision = mock(PhotoCaptioner.class);
+        when(vision.describe(any(), eq("en"))).thenThrow(new IllegalStateException("Offline"));
+        var worker = new PhotoAnalysisWorker(db, transactions, ocr, vision);
+        for (int i = 0; i < 3; i++) {
+            db.sql("UPDATE memories SET analysis_due=CURRENT_TIMESTAMP WHERE id=?").param(saved.id()).update();
+            worker.processNext();
+        }
+        assertEquals("failed", service.find("alice", saved.id()).orElseThrow().analysisStatus());
+        String path = "/api/v1/memories/" + saved.id() + "/retry-analysis";
+        mvc.perform(post(path).with(user("bob")).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(post(path).with(csrf())).andExpect(status().isAccepted());
+        assertEquals("pending", service.find("alice", saved.id()).orElseThrow().analysisStatus());
     }
 
     @Test

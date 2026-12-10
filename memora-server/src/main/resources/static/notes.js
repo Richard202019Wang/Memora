@@ -11,12 +11,12 @@ const strings = {
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
     aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
     openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
-    photoAnalysis: 'Describing and naming your photo locally…', photoFailed: 'Could not describe the photo. Try again or enter a title to save it.', captionLabel: 'AI photo description',
-    attachImage: 'Attach a photo or screenshot', pasteHint: 'Drop or paste a PNG or JPEG (up to 10 MB). Leave the title blank to describe and name the photo locally.',
+    photoPending: 'Your photos are saved. Try this search again after local analysis finishes.', uploading: 'Saving your photo…', pendingPhoto: 'Saved · Processing photo locally', failedPhoto: 'Photo saved. Analysis is unavailable.', retryPhoto: 'Retry analysis', captionLabel: 'AI photo description',
+    attachImage: 'Attach a photo or screenshot', pasteHint: 'Drop or paste a PNG or JPEG (up to 10 MB). Leave the title blank for an automatic title after saving.',
     original: 'Open original image', detected: 'Recognized text', noText: 'No readable text found in this image.',
-    discardPhoto: 'Discard selected image', recognizing: 'Reading the image locally…',
+    discardPhoto: 'Discard selected image',
     imageType: 'Choose a PNG or JPEG image.', imageSize: 'Image exceeds the limit. Crop it and try again.',
-    ocrBusy: 'Another image is being read. Try saving again shortly.', ocrFailed: 'Image recognition failed. Your draft is still here.',
+    invalidPhoto: 'Could not read this image. Choose a valid PNG or JPEG.',
     myProfile: 'My profile', displayName: 'Display name', biography: 'Bio', editProfile: 'Edit profile',
     nameRequired: 'Enter a display name.', detailsSaved: 'Profile updated.', noteCount: 'Saved notes',
     security: 'Sign-in & security', localPassword: 'Memora password', connected: 'Linked', unlinked: 'Not linked',
@@ -70,12 +70,12 @@ const strings = {
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
     sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
-    photoAnalysis: '正在本地看图并生成标题…', photoFailed: '本地识图失败。请重试，或填写标题保存原图。', captionLabel: 'AI 图片描述',
-    attachImage: '添加照片或截图', pasteHint: '拖入或粘贴 PNG 或 JPEG（最大 10 MB）。标题留空即可在本地识图并自动命名。',
+    photoPending: '原图已保存，正在本地识图。等识图完成后再搜一次。', uploading: '正在保存原图…', pendingPhoto: '已保存 · 正在本地识图', failedPhoto: '原图已保存，识图暂未完成。', retryPhoto: '重新识图', captionLabel: 'AI 图片描述',
+    attachImage: '添加照片或截图', pasteHint: '拖入或粘贴 PNG 或 JPEG（最大 10 MB）。标题留空，保存后会在本地识图并命名。',
     original: '打开原图', detected: '识别文字', noText: '这张图片中没有识别到文字。',
-    discardPhoto: '撤销所选图片', recognizing: '正在本地识别图片…',
+    discardPhoto: '撤销所选图片',
     imageType: '请选择 PNG 或 JPEG 图片。', imageSize: '图片超过限制，请裁剪后重试。',
-    ocrBusy: '正在识别另一张图片，请稍后再保存。', ocrFailed: '图片识别失败，草稿已保留。',
+    invalidPhoto: '无法读取这张图片，请选择有效的 PNG 或 JPEG。',
     myProfile: '个人主页', displayName: '昵称', biography: '个人简介', editProfile: '编辑资料',
     nameRequired: '请输入昵称。', detailsSaved: '个人资料已保存。', noteCount: '笔记总数',
     security: '登录与安全', localPassword: 'Memora 密码', connected: '已绑定', unlinked: '未绑定',
@@ -288,6 +288,24 @@ function imageView(note) {
   img.src = link.href;
   link.append(img, element('span', text('original')));
   figure.append(link);
+  if (note.analysisStatus === 'pending') figure.append(element('small', text('pendingPhoto')));
+  if (note.analysisStatus === 'failed') {
+    figure.append(element('small', text('failedPhoto')));
+    const retry = element('button', text('retryPhoto'));
+    retry.type = 'button';
+    retry.onclick = async () => {
+      retry.disabled = true;
+      try {
+        const reply = await write(endpoint + '/' + note.id + '/retry-analysis', 'POST', {});
+        if (reply.ok) {
+          const updated = await fetch(endpoint + '/' + note.id, {cache:'no-store'});
+          if (updated.ok && reader.open && reading?.id === note.id) openReader(await updated.json());
+          await loadNotes();
+        }
+      } finally { retry.disabled = false; }
+    };
+    figure.append(retry);
+  }
   if (note.photoDescription) {
     const detail = document.createElement('details');
     detail.append(element('summary', text('captionLabel')), element('p', note.photoDescription));
@@ -297,7 +315,7 @@ function imageView(note) {
     const detail = document.createElement('details');
     detail.append(element('summary', text('detected')), element('p', note.recognizedText));
     figure.append(detail);
-  } else if (!note.photoDescription) {
+  } else if (!note.photoDescription && note.analysisStatus === 'ready') {
     figure.append(element('small', text('noText')));
   }
   return figure;
@@ -359,6 +377,9 @@ function renderNotes() {
       img.src = endpoint + '/' + note.id + '/image';
       cover.append(img);
       card.append(cover, title, time);
+      if (note.analysisStatus === 'pending' || note.analysisStatus === 'failed') {
+        card.append(element('small', text(note.analysisStatus === 'pending' ? 'pendingPhoto' : 'failedPhoto')));
+      }
     } else {
       showExcerpt();
     }
@@ -382,7 +403,7 @@ function openReader(note) {
   const media = document.querySelector('#reader-media');
   media.replaceChildren();
   if (note.hasImage) media.append(imageView(note));
-  reader.showModal();
+  if (!reader.open) reader.showModal();
 }
 
 function openEditor(note = null) {
@@ -462,7 +483,9 @@ function renderLanguage() {
   renderNotes();
 }
 
+let photoPoll;
 async function loadNotes() {
+  clearTimeout(photoPoll);
   const id = ++requestId;
   refresh.disabled = true;
   try {
@@ -471,6 +494,12 @@ async function loadNotes() {
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (id !== requestId) return;
+    if (result.some(note => note.analysisStatus === 'pending')) photoPoll = setTimeout(loadNotes, 5000);
+    if (reader.open && reading?.analysisStatus === 'pending') {
+      const updated = result.find(note => note.id === reading.id);
+      if (updated && updated.analysisStatus !== 'pending') openReader(updated);
+    }
+    if (!listMessage && JSON.stringify(records) === JSON.stringify(result)) return;
     records = result;
     listMessage = records.length ? '' : 'empty';
   } catch {
@@ -489,8 +518,7 @@ editor.addEventListener('submit', async event => {
     statusLabel.textContent = text('required');
     return;
   }
-  const autoTitle = draftImage && !data.title.trim();
-  statusLabel.textContent = draftImage ? text(autoTitle ? 'photoAnalysis' : 'recognizing') : '';
+  statusLabel.textContent = draftImage ? text('uploading') : '';
   const payload = draftImage ? new FormData(editor) : data;
   if (draftImage) {
     payload.set('image', draftImage);
@@ -502,7 +530,7 @@ editor.addEventListener('submit', async event => {
       ? await write(endpoint, 'POST', payload)
       : await write(endpoint + '/' + editingId, 'PUT', payload);
     if (!response.ok) {
-      const errors = {413: 'imageSize', 415: 'imageType', 422: 'ocrFailed', 429: 'ocrBusy', 503: autoTitle ? 'photoFailed' : 'ocrFailed'};
+      const errors = {413: 'imageSize', 415: 'imageType', 422: 'invalidPhoto'};
       statusLabel.textContent = text(errors[response.status] || 'saveError');
       return;
     }
@@ -540,7 +568,7 @@ async function write(url, method, data) {
       ...(multipart ? {} : {'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json'})
     },
     body: multipart || form ? data : JSON.stringify(data),
-    signal: AbortSignal.timeout(multipart ? 630000 : 10000)
+    signal: AbortSignal.timeout(multipart ? 60000 : 10000)
   });
   if (response.status === 403 || (response.status === 401 && url !== '/api/v1/login')) {
     location.reload();

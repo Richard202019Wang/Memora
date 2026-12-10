@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
-import java.util.concurrent.Semaphore;
+import java.io.ByteArrayInputStream;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
@@ -15,39 +15,37 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class LocalOcr {
-    public record Image(String type, byte[] bytes, String text, String description) {
-        public Image(String type, byte[] bytes, String text) { this(type, bytes, text, ""); }
+    public record Image(String type, byte[] bytes, String text, String language) {
+        public Image(String type, byte[] bytes, String text) { this(type, bytes, text, null); }
     }
 
-    private final Semaphore slot = new Semaphore(1);
-
-    public Image read(MultipartFile file) {
+    public Image read(MultipartFile file, String language) {
         if (file.isEmpty() || file.getSize() > 10 * 1024 * 1024) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         }
-        if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         try {
-            Path dir = Files.createTempDirectory("memora-ocr-");
-            try {
-                Path input = dir.resolve("image");
-                file.transferTo(input);
-                String type = imageType(input);
-                String recognized = recognize(input, dir);
-                return new Image(type, Files.readAllBytes(input), recognized);
-            } finally {
-                Files.deleteIfExists(dir.resolve("image"));
-                Files.deleteIfExists(dir.resolve("out.txt"));
-                Files.deleteIfExists(dir);
-            }
+            byte[] bytes = file.getBytes();
+            return new Image(imageType(bytes), bytes, "", language);
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local OCR unavailable", e);
-        } finally {
-            slot.release();
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid image", e);
         }
     }
 
-    private String imageType(Path input) throws IOException {
-        try (var stream = ImageIO.createImageInputStream(input.toFile())) {
+    String recognize(byte[] bytes) throws IOException {
+        Path dir = Files.createTempDirectory("memora-ocr-");
+        Path input = dir.resolve("image");
+        try {
+            Files.write(input, bytes);
+            return recognize(input, dir);
+        } finally {
+            Files.deleteIfExists(input);
+            Files.deleteIfExists(dir.resolve("out.txt"));
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    private String imageType(byte[] input) throws IOException {
+        try (var stream = ImageIO.createImageInputStream(new ByteArrayInputStream(input))) {
             var readers = ImageIO.getImageReaders(stream);
             if (readers.hasNext()) {
                 var reader = readers.next();
@@ -58,6 +56,10 @@ public class LocalOcr {
                         if ((long) reader.getWidth(0) * reader.getHeight(0) > 24_000_000) {
                             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
                         }
+                        // Decode a subsampled preview to reject broken payloads before saving.
+                        var settings = reader.getDefaultReadParam();
+                        settings.setSourceSubsampling(8, 8, 0, 0);
+                        reader.read(0, settings);
                         return "image/" + name;
                     }
                 } catch (IOException e) {

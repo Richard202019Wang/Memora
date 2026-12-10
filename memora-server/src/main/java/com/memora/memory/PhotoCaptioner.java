@@ -43,8 +43,8 @@ class PhotoCaptioner {
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         try {
             String prompt = "zh".equals(language)
-                    ? "用简体中文填写 JSON。title 是简短标题。description 用一句话描述照片中的主体和可见特征。每个字段少于三十个汉字。"
-                    : "Return JSON in English. Give the visible subject a short title and describe its appearance in one short sentence.";
+                    ? "用简体中文填写 JSON。title 是简短标题。description 用一句话描述照片中的主体和可见特征。描述结尾用括号附上主体的英文名称以便搜索。"
+                    : "Return JSON in English. Give the visible subject a short title and describe its appearance in one short sentence. End the description with the Simplified Chinese name of the main subject in parentheses for bilingual search.";
             var result = json.readTree(generate(Map.of("model", "qwen3-vl:2b", "stream", false,
                     "format", CAPTION_SCHEMA, "think", false, "prompt", prompt,
                     "images", List.of(preview(image)), "options", Map.of("temperature", 0, "num_thread", 8, "num_predict", 768))));

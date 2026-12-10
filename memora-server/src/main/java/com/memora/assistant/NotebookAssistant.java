@@ -36,10 +36,20 @@ class NotebookAssistant {
     }
 
     Answer ask(String owner, String question, String language) {
+        var subject = PhotoLookup.subject(question);
+        if (subject.isPresent()) {
+            var matches = index.matchingPhotos(owner, subject.get());
+            if (!matches.isEmpty()) {
+                return new Answer("answered", matches.stream().map(hit -> new Finding(hit.title(),
+                        new Citation(hit.id(), hit.title(), hit.excerpt()))).toList());
+            }
+            String readiness = index.photoReadiness(owner);
+            if (!"searchable".equals(readiness)) return new Answer(readiness, List.of());
+        }
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Assistant is busy");
         try {
             if (!index.indexBatch(owner)) return new Answer("indexing", List.of());
-            var hits = index.retrieve(owner, question);
+            var hits = subject.isPresent() ? index.retrieve(owner, question, true) : index.retrieve(owner, question);
             if (hits.isEmpty()) return new Answer("insufficient", List.of());
             var answer = generate(owner, question, language, hits);
             if (hits.size() == 1) return answer;

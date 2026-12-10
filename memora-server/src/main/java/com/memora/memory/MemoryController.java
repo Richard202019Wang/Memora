@@ -28,10 +28,9 @@ public class MemoryController {
 
     private final Accounts accounts;
     private final LocalOcr ocr;
-    private final PhotoCaptioner captioner;
 
-    public MemoryController(MemoryService service, Accounts accounts, LocalOcr ocr, PhotoCaptioner captioner) {
-        this.captioner = captioner;
+
+    public MemoryController(MemoryService service, Accounts accounts, LocalOcr ocr) {
         this.ocr = ocr;
         this.accounts = accounts;
         this.service = service;
@@ -82,14 +81,18 @@ public class MemoryController {
     private record Prepared(CreateMemoryRequest input, LocalOcr.Image image) {}
 
     private Prepared prepare(PhotoFields fields, MultipartFile file, String language) {
-        var image = ocr.read(file);
         String title = fields.title();
-        if (title == null || title.isBlank()) {
-            var caption = captioner.describe(image.bytes(), language);
-            title = caption.title();
-            image = new LocalOcr.Image(image.type(), image.bytes(), image.text(), caption.description());
-        }
+        boolean autoTitle = title == null || title.isBlank();
+        String locale = "zh".equals(language) ? "zh" : "en";
+        var image = ocr.read(file, autoTitle ? locale : "");
+        if (autoTitle) title = "zh".equals(locale) ? "照片" : "Photo";
         return new Prepared(new CreateMemoryRequest(title, fields.content() == null ? "" : fields.content()), image);
+    }
+
+    @PostMapping("/{id}/retry-analysis")
+    public ResponseEntity<Void> retryAnalysis(Authentication user, @PathVariable long id) {
+        return service.retryAnalysis(accounts.requireUsername(user), id)
+                ? ResponseEntity.accepted().build() : ResponseEntity.notFound().build();
     }
 
     @GetMapping("/{id}/image")

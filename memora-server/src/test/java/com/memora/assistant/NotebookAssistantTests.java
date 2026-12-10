@@ -13,6 +13,23 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void directPhotoLookupReturnsEachOriginalWithoutCallingModels() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var assistant = new NotebookAssistant(index, chat, "local");
+        var one = new NoteIndex.Hit(11, "窗边", "猫趴在窗边");
+        var two = new NoteIndex.Hit(14, "花园", "花园里有只猫");
+        when(index.matchingPhotos("alice", "猫")).thenReturn(List.of(one, two));
+        var result = assistant.ask("alice", "那张猫的照片在哪？", "zh");
+        assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(11L, 14L);
+        assertThat(PhotoLookup.subject("Where is my photo of the tabby cat?")).contains("tabby cat");
+        assertThat(PhotoLookup.subject("Where was my cat photo taken?")).isEmpty();
+        verify(index).matchingPhotos("alice", "猫");
+        verifyNoMoreInteractions(index);
+        verifyNoInteractions(chat);
+    }
+
+    @Test
     void checksAnOmittedBirthdayAndKeepsEachDateWithItsSource() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);

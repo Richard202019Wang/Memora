@@ -99,7 +99,35 @@ class NoteIndex {
         return List.copyOf(terms);
     }
 
+    List<Hit> matchingPhotos(String owner, String subject) {
+        // The lookup grammar accepts only letters, numbers, spaces and hyphens.
+        String pattern = subject.matches("[a-z0-9 -]+") ? "(^|[^a-z0-9])" + subject + "([^a-z0-9]|$)" : subject;
+        return db.sql("""
+                SELECT id,title,
+                    CASE WHEN regexp_like(lower(photo_description), :pattern) THEN photo_description
+                         WHEN regexp_like(lower(title), :pattern) THEN title
+                         WHEN regexp_like(lower(content), :pattern) THEN content ELSE ocr_text END AS excerpt
+                FROM memories WHERE owner_name=:owner AND image_type IS NOT NULL AND (
+                    regexp_like(lower(title), :pattern) OR regexp_like(lower(photo_description), :pattern)
+                    OR regexp_like(lower(content), :pattern) OR regexp_like(lower(ocr_text), :pattern))
+                ORDER BY id DESC LIMIT 20
+                """).param("owner", owner).param("pattern", pattern)
+                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+    }
+
+    String photoReadiness(String owner) {
+        return db.sql("""
+                SELECT CASE WHEN count(*) = 0 THEN 'insufficient'
+                    WHEN count(*) = sum(CASE WHEN analysis_status='pending' THEN 1 ELSE 0 END) THEN 'photoPending'
+                    ELSE 'searchable' END FROM memories WHERE owner_name=? AND image_type IS NOT NULL
+                """).param(owner).query(String.class).single();
+    }
+
     List<Hit> retrieve(String owner, String question) {
+        return retrieve(owner, question, false);
+    }
+
+    List<Hit> retrieve(String owner, String question, boolean photosOnly) {
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
         String query = vector(embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + question));
@@ -115,7 +143,7 @@ class NoteIndex {
                        WHERE g <> '' AND strpos(m.title || ' ' || c.excerpt, g) > 0) AS overlap,
                       strpos(lower(m.title || ' ' || c.excerpt), lower(:question)) > 0 AS exact
                     FROM memories m JOIN note_chunks c ON c.memory_id=m.id
-                    WHERE m.owner_name=:owner AND c.model=:model
+                    WHERE m.owner_name=:owner AND c.model=:model AND (NOT :photosOnly OR m.image_type IS NOT NULL)
                 ), ranked AS (
                     SELECT *, semantic + least(lexical, 0.22) + least(overlap * 0.04, 0.2) + CASE WHEN exact THEN 0.25 ELSE 0 END AS score
                     FROM scores WHERE semantic >= 0.45 OR lexical > 0 OR overlap > 0 OR exact
@@ -123,7 +151,7 @@ class NoteIndex {
                     SELECT DISTINCT ON (id) * FROM ranked ORDER BY id, score DESC, ordinal
                 )
                 SELECT id,title,excerpt FROM best ORDER BY score DESC,id LIMIT 5
-                """).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                """).param("photosOnly", photosOnly).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
     }

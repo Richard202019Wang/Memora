@@ -13,9 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
     private static final RowMapper<Memory> ROW = (row, index) -> new Memory(
             row.getLong("id"), row.getString("title"), row.getString("content"),
-            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"));
+            row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"), row.getString("analysis_status"));
 
-    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description";
+    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status";
 
     private final JdbcClient db;
 
@@ -74,8 +74,20 @@ public class MemoryService {
     }
 
     private void saveImage(String owner, long id, LocalOcr.Image image) {
-        db.sql("UPDATE memories SET image_type=?, image_bytes=?, ocr_text=?, photo_description=? WHERE owner_name=? AND id=?")
-                .params(image.type(), image.bytes(), image.text(), image.description(), owner, id).update();
+        boolean queued = image.language() != null;
+        db.sql("""
+                UPDATE memories SET image_type=?, image_bytes=?, ocr_text=?, photo_description='',
+                analysis_status=?, analysis_token=?, analysis_language=?, analysis_due=CURRENT_TIMESTAMP,
+                analysis_attempts=0 WHERE owner_name=? AND id=?
+                """).params(image.type(), image.bytes(), image.text(), queued ? "pending" : "ready",
+                java.util.UUID.randomUUID().toString(), queued ? image.language() : "", owner, id).update();
+    }
+
+    boolean retryAnalysis(String owner, long id) {
+        return db.sql("""
+                UPDATE memories SET analysis_status='pending', analysis_attempts=0, analysis_due=CURRENT_TIMESTAMP
+                WHERE owner_name=? AND id=? AND analysis_status='failed'
+                """).params(owner, id).update() == 1;
     }
 
     public record Original(String type, byte[] bytes) {}

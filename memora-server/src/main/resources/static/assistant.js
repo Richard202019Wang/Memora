@@ -32,8 +32,8 @@ document.addEventListener('DOMContentLoaded', () => {
     history.replaceChildren(...turns.map(turn => {
       const card = element('article', '');
       card.append(element('h2', turn.question));
-      if (turn.answer.status === 'insufficient') {
-        card.append(element('p', text('insufficient')));
+      if (['insufficient', 'photoPending'].includes(turn.answer.status)) {
+        card.append(element('p', text(turn.answer.status)));
       }
       for (const finding of turn.answer.findings) {
         const group = element('section', '');
