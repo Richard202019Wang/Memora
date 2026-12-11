@@ -21,7 +21,8 @@ else
 fi
 export TESSDATA_PREFIX="$PWD/.tessdata"
 ./scripts/setup-ocr.sh
-./start-ai.sh
+# Notebook access can start while local models are loading or downloading.
+(./start-ai.sh || echo "Local AI startup failed. Run ./start-ai.sh to retry." >&2) &
 cd memora-server
 mvn -B -ntp verify
 exec java -jar target/memora-server-0.2.1-SNAPSHOT.jar

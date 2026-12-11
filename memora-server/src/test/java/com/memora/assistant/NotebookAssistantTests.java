@@ -13,6 +13,27 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void oneSelectionReturnsTheWholeLocationFromEachCurrentSource() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var selector = mock(ShortNoteReader.class);
+        var passport = new NoteIndex.Hit(1, "证件", "护照在书桌右边的第二个抽屉。", .8);
+        var permit = new NoteIndex.Hit(2, "证件夹", "居留证在门边蓝色柜子的上层。", .7);
+        var hits = List.of(passport, permit);
+        var question = "那两个证件都放在哪儿来着？";
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve("alice", question)).thenReturn(hits);
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(selector.select(hits, question)).thenReturn(hits);
+
+        var answer = new NotebookAssistant(index, chat, selector, "local").ask("alice", question, "zh");
+        assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().id())
+                .containsExactly(tuple(passport.excerpt(), 1L), tuple(permit.excerpt(), 2L));
+        verify(selector).select(hits, question);
+        verifyNoInteractions(chat);
+    }
+
+    @Test
     void shortQuotesKeepTheFactWhenTheReaderCopiesOnlyItsSubjectOrNumber() {
         var date = new NotebookAssistant.Citation(1, "Dad's birthday", "Dad's birthday is October 8.");
         assertThat(new NotebookAssistant.Finding("Dad", date).text()).isEqualTo(date.quote());

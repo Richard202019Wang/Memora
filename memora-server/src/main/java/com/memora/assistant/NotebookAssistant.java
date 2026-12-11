@@ -184,20 +184,59 @@ class NotebookAssistant {
 
     private Answer readBatch(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress, boolean shortLookup) {
         if (hits.isEmpty()) return new Answer("insufficient", List.of());
-        if (shortLookup && hits.stream().allMatch(hit -> !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()))) {
-            var copied = new ArrayList<Finding>();
+        boolean nameRequest = NameRecall.parse(question).isPresent();
+        if (shortLookup && nameRequest && hits.stream().allMatch(hit -> !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()))) {
+            var names = new ArrayList<Finding>();
             for (var hit : hits) {
-                String answer = shortReader.extract(hit, question, language);
-                if (answer == null || !index.stillCurrent(owner, hit)) break;
-                copied.add(new Finding(answer, new Citation(hit.id(), hit.title(), hit.excerpt())));
+                var name = shortReader.extractName(hit, question, language);
+                if (name == null || !index.stillCurrent(owner, hit)) break;
+                names.add(new Finding(name, new Citation(hit.id(), hit.title(), hit.excerpt())));
             }
-            // Use the joint reader for the whole batch when any source is uncertain.
-            // Related notes about different facts can look convincing in isolation.
-            if (copied.size() == hits.size()) {
-                if (progress != null) copied.forEach(progress::finding);
-                return new Answer("answered", copied);
+            if (names.size() == hits.size()) {
+                if (progress != null) names.forEach(progress::finding);
+                return new Answer("answered", names);
             }
         }
+        boolean shortFacts = shortLookup && !nameRequest
+                && hits.stream().allMatch(hit -> !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt())
+                        && bodyLines(hit).size() == 1);
+        if (shortFacts && hits.size() == 2 && hits.stream().anyMatch(hit -> !matchesLanguage(hit, language))) {
+            // A joint read handles both languages without a preliminary extraction per note.
+            var answer = readCandidates(owner, question, language, hits, null);
+            var findings = answer.findings().stream().map(f -> completeShortFact(owner, f, hits, language)).toList();
+            if (progress != null) findings.forEach(progress::finding);
+            return new Answer(answer.status(), findings);
+        }
+        if (shortFacts && hits.stream().allMatch(hit -> matchesLanguage(hit, language))) {
+            var selected = shortReader.select(hits, question);
+            if (selected != null && !selected.isEmpty()) {
+                var findings = new ArrayList<Finding>();
+                for (var hit : hits) {
+                    if (selected.contains(hit)) {
+                        if (index.stillCurrent(owner, hit))
+                            findings.add(new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt())));
+                    } else if (hit.worthReview()) {
+                        findings.addAll(reviewNumberedFact(owner, question, hit).findings());
+                    }
+                }
+                if (progress != null) findings.forEach(progress::finding);
+                return new Answer(findings.isEmpty() ? "insufficient" : "answered", findings);
+            }
+        }
+        return readCandidates(owner, question, language, hits, progress);
+    }
+
+    private Finding completeShortFact(String owner, Finding finding, List<NoteIndex.Hit> hits, String language) {
+        for (var hit : hits) {
+            if (hit.id() == finding.source().id() && matchesLanguage(hit, language)
+                    && !finding.opened() && hit.excerpt().contains(finding.text()) && index.stillCurrent(owner, hit)) {
+                return new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt()));
+            }
+        }
+        return finding;
+    }
+
+    private Answer readCandidates(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress) {
         if (hits.size() == 1 && Double.isFinite(hits.getFirst().similarity())) {
             return answerFromPassage(owner, question, language, hits.getFirst(), PassageUse.PRIMARY);
         }
@@ -217,6 +256,10 @@ class NotebookAssistant {
         }
         findings.removeIf(f -> !current(owner, f));
         return new Answer(findings.isEmpty() ? "insufficient" : "answered", findings);
+    }
+
+    private static boolean matchesLanguage(NoteIndex.Hit hit, String language) {
+        return language.equals("zh") == hit.excerpt().codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN);
     }
 
     private static final String RECALL_GUIDANCE = """
