@@ -16,7 +16,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class NoteIndex {
     record Note(long id, String title, String content, String ocrText, String description) {}
-    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines) {
+    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean hinted) {
+        Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
+            this(id, title, excerpt, similarity, evidenceLines, hasImage, false);
+        }
+        boolean worthReview() { return hinted || similarity >= 0.45; }
+        Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines) {
+            this(id, title, excerpt, similarity, evidenceLines, false);
+        }
+        String mediaType() { return hasImage ? "Note with attached image" : "Text only"; }
         Hit(long id, String title, String excerpt, double similarity) { this(id, title, excerpt, similarity, List.of()); }
         Hit(long id, String title, String excerpt) { this(id, title, excerpt, Double.NaN); }
     }
@@ -158,71 +166,6 @@ class NoteIndex {
         return List.copyOf(terms);
     }
 
-    List<Hit> literalNotes(String owner, String pattern) {
-        Pattern term = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-        return db.sql("""
-                SELECT id,title,CASE
-                    WHEN regexp_like(content,:pattern,'i') THEN content
-                    WHEN regexp_like(ocr_text,:pattern,'i') THEN ocr_text
-                    WHEN regexp_like(photo_description,:pattern,'i') THEN photo_description
-                    WHEN regexp_like(alternate_description,:pattern,'i') THEN alternate_description
-                    ELSE coalesce(nullif(content,''),nullif(ocr_text,''),nullif(photo_description,''),title)
-                END AS excerpt FROM memories
-                WHERE owner_name=:owner AND (regexp_like(title,:pattern,'i') OR regexp_like(content,:pattern,'i')
-                    OR regexp_like(ocr_text,:pattern,'i') OR regexp_like(photo_description,:pattern,'i')
-                    OR regexp_like(alternate_title,:pattern,'i') OR regexp_like(alternate_description,:pattern,'i'))
-                ORDER BY id DESC LIMIT 20
-                """).param("owner",owner).param("pattern", pattern)
-                .query((rs,n) -> {
-                    String excerpt = rs.getString(3);
-                    var match = term.matcher(excerpt);
-                    int start = match.find() ? Math.max(0, match.start() - 60) : 0;
-                    if (start > 0 && Character.isLowSurrogate(excerpt.charAt(start))) start--;
-                    int end = Math.min(excerpt.length(), start + 240);
-                    if (end < excerpt.length() && Character.isLowSurrogate(excerpt.charAt(end))) end--;
-                    return new Hit(rs.getLong(1), rs.getString(2), excerpt.substring(start, end));
-                }).list();
-    }
-
-    // Small notebooks fit directly in the prompt. Avoid loading the embedding model
-    // or building vectors for unrelated notes before answering the first question.
-    List<Hit> compactContext(String owner, boolean photosOnly) {
-        var notes = db.sql("""
-                SELECT id,title,left(content,1601),left(ocr_text,1601),left(photo_description,1601)
-                FROM memories WHERE owner_name=? AND (NOT ? OR image_type IS NOT NULL) ORDER BY id DESC LIMIT 6
-                """).params(owner, photosOnly)
-                .query((r,n) -> new Note(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5))).list();
-        if (notes.size() > 5) return List.of();
-        var hits = new ArrayList<Hit>();
-        int length = 0;
-        for (var note : notes) {
-            var fields = List.of(note.content(),note.ocrText(),note.description()).stream().filter(t -> !t.isBlank()).toList();
-            for (String field : fields.isEmpty() ? List.of(note.title()) : fields) {
-                length += field.length() + note.title().length();
-                if (length > 1600 || hits.size() >= 8) return List.of();
-                hits.add(new Hit(note.id(), note.title(), field));
-            }
-        }
-        return hits;
-    }
-
-    List<Hit> matchingPhotos(String owner, String subject) {
-        // The lookup grammar accepts only letters, numbers, spaces and hyphens.
-        String pattern = subject.matches("[a-z0-9 -]+") ? "(^|[^a-z0-9])" + subject + "([^a-z0-9]|$)" : subject;
-        return db.sql("""
-                SELECT id,title,
-                    CASE WHEN regexp_like(lower(photo_description), :pattern) OR regexp_like(lower(alternate_description), :pattern) THEN photo_description
-                         WHEN regexp_like(lower(title), :pattern) OR regexp_like(lower(alternate_title), :pattern) THEN title
-                         WHEN regexp_like(lower(content), :pattern) THEN content ELSE ocr_text END AS excerpt
-                FROM memories WHERE owner_name=:owner AND image_type IS NOT NULL AND (
-                    regexp_like(lower(title), :pattern) OR regexp_like(lower(photo_description), :pattern)
-                    OR regexp_like(lower(alternate_title), :pattern) OR regexp_like(lower(alternate_description), :pattern)
-                    OR regexp_like(lower(content), :pattern) OR regexp_like(lower(ocr_text), :pattern))
-                ORDER BY id DESC LIMIT 20
-                """).param("owner", owner).param("pattern", pattern)
-                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
-    }
-
     String photoReadiness(String owner) {
         return db.sql("""
                 SELECT CASE WHEN count(*) = 0 THEN 'insufficient'
@@ -231,19 +174,30 @@ class NoteIndex {
                 """).param(owner).query(String.class).single();
     }
 
-    List<Hit> retrieve(String owner, String question) {
-        return retrieve(owner, question, false);
-    }
+    private record Query(String owner, String text) {}
+    // This service uses one embedding model for its lifetime. Only question vectors are reusable across note edits.
+    private final java.util.Map<Query, String> questionVectors = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(32, .75f, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<Query, String> eldest) {
+                    return size() > 128;
+                }
+            });
 
-    List<Hit> retrieve(String owner, String question, boolean photosOnly) {
+    List<Hit> retrieve(String owner, String question) {
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
-        String query = vector(embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + question));
+        String query = questionVectors.computeIfAbsent(new Query(owner, question), key ->
+                vector(embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + key.text())));
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
+        // Hints may add overlooked candidates. They never filter the whole-question search.
+        var pattern = PhotoLookup.subject(question).map(KeywordLookup::literal)
+                .or(() -> NameRecall.parse(question).map(NameRecall::categoryPattern))
+                .orElseGet(() -> KeywordLookup.pattern(question));
         return db.sql("""
                 WITH scores AS (
-                    SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines,
+                    SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines, m.image_type IS NOT NULL AS has_image,
+                      CASE WHEN :hint = '' THEN false ELSE regexp_like(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), :hint, 'i') END AS hinted,
                       1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
                       ts_rank_cd(to_tsvector('english', m.title || ' ' || c.excerpt),
                                  websearch_to_tsquery('english', :words)) AS lexical,
@@ -251,18 +205,27 @@ class NoteIndex {
                        WHERE g <> '' AND strpos(m.title || ' ' || c.excerpt, g) > 0) AS overlap,
                       strpos(lower(m.title || ' ' || c.excerpt), lower(:question)) > 0 AS exact
                     FROM memories m JOIN note_chunks c ON c.memory_id=m.id
-                    WHERE m.owner_name=:owner AND c.model=:model AND (NOT :photosOnly OR m.image_type IS NOT NULL)
+                    WHERE m.owner_name=:owner AND c.model=:model
                 ), ranked AS (
                     SELECT *, semantic + least(lexical, 0.22) + least(overlap * 0.04, 0.2) + CASE WHEN exact THEN 0.25 ELSE 0 END AS score
-                    FROM scores WHERE semantic >= 0.45 OR lexical > 0 OR overlap > 0 OR exact
+                    FROM scores
                 ), best AS (
-                    SELECT DISTINCT ON (id) * FROM ranked ORDER BY id, score DESC, ordinal
+                    SELECT DISTINCT ON (id) * FROM ranked
+                    WHERE semantic >= 0.45 OR lexical > 0 OR overlap > 0 OR exact
+                    ORDER BY id, score DESC, ordinal
+                ), primary_hits AS (
+                    SELECT * FROM best ORDER BY score DESC,id LIMIT 5
+                ), extra AS (
+                    SELECT DISTINCT ON (id) * FROM ranked WHERE hinted AND id NOT IN (SELECT id FROM primary_hits)
+                    ORDER BY id, score DESC, ordinal
+                ), candidates AS (
+                    SELECT * FROM primary_hits UNION ALL (SELECT * FROM extra ORDER BY score DESC,id LIMIT 2)
                 )
-                SELECT id,title,excerpt,semantic,answer_lines FROM best ORDER BY score DESC,id LIMIT 5
-                """).param("photosOnly", photosOnly).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted FROM candidates ORDER BY score DESC,id
+                """).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
-                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)))).list();
+                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list();
     }
 
     boolean stillCurrent(String owner, Hit hit) {

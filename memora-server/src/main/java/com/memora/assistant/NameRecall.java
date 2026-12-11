@@ -46,13 +46,6 @@ record NameRecall(String topic, String classifier, boolean listing) {
         return Optional.empty();
     }
 
-    boolean needsSemanticScope() {
-        // A literal match for a qualified category can omit differently worded matches
-        // in the other language. Keep all compact candidates for the relevance check.
-        return topic.contains(" ") || (topic.matches("[\\p{IsHan}]{3,}")
-                && !FAMILIES.containsKey(classifier + topic) && !KeywordLookup.known(topic));
-    }
-
     String categoryPattern() {
         var variants = FAMILIES.getOrDefault(classifier + topic, Set.of());
         String literal = KeywordLookup.pattern(topic);
@@ -80,26 +73,5 @@ record NameRecall(String topic, String classifier, boolean listing) {
             }
         } catch (IOException e) { throw new UncheckedIOException(e); }
         return families;
-    }
-
-    private static final String PROPER = "[A-Z][\\p{L}0-9'’-]*(?: [A-Z][\\p{L}0-9'’-]*){0,5}";
-    private static final Pattern NAMING = Pattern.compile(
-            "^(?:\\s*(?:的?(?:名字|名称)(?:是|叫)|叫作|叫做|名叫|叫|名为)|\\s+(?i:called|named))\\s*"
-            + "(?:[《「“\"]([^》」”\"，。！？]{1,60})[》」”\"]|(" + PROPER + ")(?=$|[\\s,.;，。！？])|"
-            + "([\\p{IsHan}]{2,12})(?=$|[，。！？,;]))");
-    private static final Pattern IS_A = Pattern.compile("(" + PROPER + ")\\s+(?i:is|was)\\s+(?i:an?|the)\\s+(?:[\\p{L}-]+\\s+){0,3}$");
-
-    static Optional<String> explicitName(NoteIndex.Hit hit, Pattern category) {
-        var matcher = category.matcher(hit.excerpt());
-        while (matcher.find()) {
-            var after = NAMING.matcher(hit.excerpt().substring(matcher.end()));
-            if (after.find()) {
-                for (int i = 1; i <= after.groupCount(); i++) if (after.group(i) != null) return Optional.of(after.group(i));
-            }
-            var before = IS_A.matcher(hit.excerpt().substring(0, matcher.start()));
-            if (before.find() && !before.group(1).matches("(?i:it|that|this|there|here|he|she|which|what)"))
-                return Optional.of(before.group(1));
-        }
-        return Optional.empty();
     }
 }

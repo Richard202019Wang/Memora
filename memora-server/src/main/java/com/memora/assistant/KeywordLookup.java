@@ -38,8 +38,6 @@ final class KeywordLookup {
         return "(?<![a-z0-9])" + safe + (term.matches(".*[a-rt-z]") ? "s?" : "") + "(?![a-z0-9])";
     }
 
-    static boolean known(String term) { return GLOSSES.containsKey(term); }
-
     static void initialize() { /* Load the offline dictionary during application startup. */ }
 
     private static Map<String, List<String>> load() {
