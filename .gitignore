@@ -12,3 +12,6 @@ target/
 client_secret*.json
 
 .tessdata/
+
+.memora-ollama/
+.memora-ollama-install.*/

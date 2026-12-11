@@ -48,7 +48,7 @@ class PhotoCaptioner {
             // The pinned Qwen vision model can otherwise spend its output budget on deliberation.
             String prompt = "<|im_start|>user\n[img-0]\n" + instruction
                     + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
-            var result = json.readTree(generate(Map.of("model", "qwen3-vl:2b", "stream", false,
+            var result = json.readTree(generate(Map.of("model", "qwen3-vl:2b", "stream", false, "keep_alive", "5m",
                     "format", CAPTION_SCHEMA, "raw", true, "prompt", prompt,
                     "images", List.of(preview(image)), "options", Map.of("temperature", 0, "num_thread", 8, "num_predict", 320))));
             String titleEn = result.path("titleEn").asString("").strip();

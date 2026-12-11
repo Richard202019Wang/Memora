@@ -1,0 +1,60 @@
+"""Measure end-to-end time for five unseen questions in a disposable Mailpit instance."""
+import argparse
+import json
+from pathlib import Path
+import runpy
+import time
+import urllib.request
+
+checks = runpy.run_path(str(Path(__file__).with_name("check-paraphrases.py")))
+
+
+def reset_runtime(port, preload):
+    if not 1 <= port <= 65535 or port == 11434:
+        raise ValueError("Use a dedicated loopback Ollama port for a cold run.")
+    base = f"http://127.0.0.1:{port}/api/"
+
+    def post(endpoint, body):
+        request = urllib.request.Request(base + endpoint, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=90) as response:
+            response.read()
+
+    def loaded():
+        with urllib.request.urlopen(base + "ps", timeout=5) as response:
+            return json.load(response)["models"]
+
+    for model in loaded():
+        post("generate", {"model": model["name"], "keep_alive": 0, "stream": False})
+    deadline = time.monotonic() + 30
+    while loaded():
+        if time.monotonic() >= deadline:
+            raise TimeoutError("The test runtime still has models loaded.")
+        time.sleep(0.25)
+    if preload:
+        post("embed", {"model": "qwen3-embedding:0.6b", "input": "."})
+        post("chat", {"model": "qwen2.5:3b", "messages": [], "stream": False, "options": {"num_ctx": 4096, "num_thread": 8}})
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument("--cold-port", type=int, help="Unload models on the QA app's dedicated Ollama port after indexing.")
+    runtime.add_argument("--preload-port", type=int, help="Clear model state, then preload the two models as during native startup.")
+    args = parser.parse_args()
+    owner = checks["support"]["Client"]()
+    owner.register()
+    cafe = owner.note("周末的片段", "上次去的咖啡馆叫山岚，周六再去。")
+    dinner = owner.note("Dinner", "Juniper is a small restaurant by the station.")
+    birthday = owner.note("生日", "我的生日是2月19日。")
+    checks["wait_until_prepared"](owner, [cafe, dinner, birthday])
+    if args.cold_port is not None:
+        reset_runtime(args.cold_port, preload=False)
+    elif args.preload_port is not None:
+        reset_runtime(args.preload_port, preload=True)
+
+    ask = checks["ask"]
+    ask(owner, "我之前记的那家店叫什么？", {cafe, dinner})
+    ask(owner, "What was that shop called again?", {cafe, dinner}, "en")
+    ask(owner, "周六还想回哪家咖啡馆来着？", {cafe}, fact="山岚")
+    ask(owner, "When do I celebrate my birthday?", {birthday}, "en")
+    ask(owner, "我们有记下咖啡的价格吗？", set())

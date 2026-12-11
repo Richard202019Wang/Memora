@@ -97,6 +97,21 @@ class NotebookAssistantTests {
     }
 
     @Test
+    void confirmingAnOmittedSourceStopsWhenBothReadersRejectIt() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var meal = new NoteIndex.Hit(1, "Friday", "We ate sushi at Miku.", .76);
+        var recipe = new NoteIndex.Hit(2, "Cooking", "Add vinegar to sushi rice.", .53);
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(meal, recipe));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"\"}"), response("{\"line\":0,\"answer\":\"\"}"));
+        var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did we go for sushi?", "en");
+        assertThat(answer.findings()).extracting(f -> f.source().id()).containsExactly(1L);
+        verify(chat, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
     void aTextOnlyCandidateCannotFulfilAnImageRequest() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
@@ -148,7 +163,7 @@ class NotebookAssistantTests {
         when(index.retrieve("alice", question)).thenReturn(List.of(mine, other));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(
-                response("{\"1\":\"February 19\",\"2\":\"December 31\"}"));
+                response("{\"1\":\"February 19\",\"2\":\"December 31\"}"), response("2月19日"), response("12.31"));
         var result = assistant.ask("alice", question, "en");
         assertThat(result.findings()).extracting(f -> f.source().title(), f -> f.text())
                 .containsExactly(tuple("我的生日", "February 19"), tuple("小焦躁生日", "December 31"));
@@ -184,6 +199,21 @@ class NotebookAssistantTests {
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"waterfront\"}"));
         var result = new NotebookAssistant(index, chat, "local").ask("alice", q, "en");
         assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(7L);
+    }
+
+    @Test
+    void aParaphrasedClaimNeedsEvidenceFromItsOwnNote() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var visit = new NoteIndex.Hit(7, "周五晚饭", "在湖边的 Miku 吃了寿司。", .72);
+        var recipe = new NoteIndex.Hit(8, "做饭", "寿司米要加醋。", .58);
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(visit, recipe));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"At the lake\"}"), response("UNKNOWN"));
+        var result = new NotebookAssistant(index, chat, "local").ask("alice", "Where did we eat?", "en");
+        assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(7L);
+        verify(chat, times(2)).call(any(Prompt.class));
     }
 
     @Test

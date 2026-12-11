@@ -15,6 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class NoteIndex {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NoteIndex.class);
+
     record Note(long id, String title, String content, String ocrText, String description) {}
     record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean hinted) {
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
@@ -33,13 +35,11 @@ class NoteIndex {
     private final TransactionTemplate transactions;
     private final EmbeddingModel embeddings;
     private final String model;
-    private final PreparedAnswers prepared;
     private final tools.jackson.databind.ObjectMapper json;
 
     NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings,
-              PreparedAnswers prepared, tools.jackson.databind.ObjectMapper json,
+              tools.jackson.databind.ObjectMapper json,
               @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model) {
-        this.prepared = prepared;
         this.json = json;
         this.db = db;
         this.transactions = transactions;
@@ -94,7 +94,6 @@ class NoteIndex {
         Thread.startVirtualThread(() -> {
             try {
                 indexBatch(owner);
-                prepared.wake();
                 lastFailure = null;
             } catch (RuntimeException e) {
                 lastFailure = new IndexFailure(owner, System.nanoTime() + java.time.Duration.ofSeconds(15).toNanos());
@@ -123,8 +122,10 @@ class NoteIndex {
                 if (unchanged.isEmpty()) return;
                 db.sql("DELETE FROM note_chunks WHERE memory_id=?").param(note.id()).update();
                 for (int i = 0; i < parts.size(); i++) {
-                    db.sql("INSERT INTO note_chunks (memory_id, ordinal, model, excerpt, embedding) VALUES (?,?,?,?,CAST(? AS vector))")
-                            .params(note.id(), i, model, parts.get(i), vector(vectors.get(i))).update();
+                    String excerpt = parts.get(i);
+                    String lines = json.writeValueAsString(PreparedAnswers.evidenceLines(note.title(), excerpt));
+                    db.sql("INSERT INTO note_chunks (memory_id, ordinal, model, excerpt, embedding, answer_lines) VALUES (?,?,?,?,CAST(? AS vector),?)")
+                            .params(note.id(), i, model, excerpt, vector(vectors.get(i)), lines).update();
                 }
             });
         }
@@ -186,15 +187,17 @@ class NoteIndex {
     List<Hit> retrieve(String owner, String question) {
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
+        long start = System.nanoTime();
         String query = questionVectors.computeIfAbsent(new Query(owner, question), key ->
                 vector(embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + key.text())));
+        long vectorReady = System.nanoTime();
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
         // Hints may add overlooked candidates. They never filter the whole-question search.
         var pattern = PhotoLookup.subject(question).map(KeywordLookup::literal)
                 .or(() -> NameRecall.parse(question).map(NameRecall::categoryPattern))
                 .orElseGet(() -> KeywordLookup.pattern(question));
-        return db.sql("""
+        var hits = db.sql("""
                 WITH scores AS (
                     SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines, m.image_type IS NOT NULL AS has_image,
                       CASE WHEN :hint = '' THEN false ELSE regexp_like(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), :hint, 'i') END AS hinted,
@@ -226,12 +229,15 @@ class NoteIndex {
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
                         rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list();
+        log.debug("Recall retrieval: embedding={}ms, ranking={}ms, candidates={}",
+                (vectorReady - start) / 1_000_000, (System.nanoTime() - vectorReady) / 1_000_000, hits.size());
+        return hits;
     }
 
     boolean stillCurrent(String owner, Hit hit) {
         return db.sql("""
                 SELECT EXISTS(SELECT 1 FROM memories WHERE owner_name=? AND id=? AND title=?
-                       AND (strpos(content, ?) > 0 OR strpos(ocr_text, ?) > 0 OR strpos(photo_description, ?) > 0 OR (content='' AND ocr_text='' AND photo_description='' AND title=?)))
+                       AND (strpos(content, ?) > 0 OR strpos(ocr_text, ?) > 0 OR strpos(photo_description, ?) > 0 OR title=?))
                 """).params(owner, hit.id(), hit.title(), hit.excerpt(), hit.excerpt(), hit.excerpt(), hit.excerpt()).query(Boolean.class).single();
     }
 }

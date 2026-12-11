@@ -36,6 +36,16 @@ def ask(owner, question, expected, language="zh", fact=None):
         assert any(fact in f["text"] for f in result["findings"]), (question, result)
     return passage
 
+
+def wait_until_prepared(owner, note_ids):
+    started = time.monotonic()
+    while any(owner.request(f"assistant/readiness/{note_id}")["status"] != "ready" for note_id in note_ids):
+        if time.monotonic() - started > 180:
+            raise AssertionError("Save-time preparation did not finish")
+        time.sleep(0.5)
+    print(f"Prepared in {time.monotonic() - started:.2f}s before the first question", flush=True)
+
+
 if __name__ == "__main__":
     owner = support["Client"]()
     owner.register()
@@ -44,26 +54,14 @@ if __name__ == "__main__":
     other.note("Dinner", "We went out for sushi at a different restaurant.")
     visit = owner.note("周五晚饭", "上周五我们在 Miku Toronto 吃了炙烧寿司，店就在多伦多湖边。")
     recipe = owner.note("做饭备忘", "做寿司饭时，每两杯米加三勺醋。")
-    owner.note("生日", "我的生日是2月19日。")
+    birthday = owner.note("生日", "我的生日是2月19日。")
     repair = owner.note("修车记录", "上回车胎漏气，去的是松柏车行。")
     passport = owner.note("办事", "护照放在书桌右边的第二个抽屉。")
 
     # Wait for preparation without sending a question. The first ask is uncached.
-    readiness = f"assistant/readiness/{visit}"
-    other.request(readiness, expected=404)
-    started = time.monotonic()
-    while owner.request(readiness)["status"] == "preparing":
-        if time.monotonic() - started > 180:
-            raise AssertionError("Save-time preparation did not finish")
-        time.sleep(0.5)
-    print(f"Prepared in {time.monotonic() - started:.2f}s before the first question", flush=True)
-    # Other recently saved notes may still be indexing.
-    for _ in range(30):
-        if ask(owner, "上次吃寿司是在哪儿来着", {visit}, fact="Miku") == visit:
-            break
-        time.sleep(2)
-    else:
-        raise AssertionError("No indexed passage received")
+    other.request(f"assistant/readiness/{visit}", expected=404)
+    wait_until_prepared(owner, [visit, recipe, birthday, repair, passport])
+    assert ask(owner, "上次吃寿司是在哪儿来着", {visit}, fact="Miku") == visit
     ask(owner, "之前那顿日料我们去了哪个地方？", {visit}, fact="Miku")
     ask(owner, "Where did we go for sushi last time?", {visit}, "en", fact="Miku")
     ask(owner, "之前轮胎没气找的是哪一家？", {repair})

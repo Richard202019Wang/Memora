@@ -1,0 +1,22 @@
+#!/bin/bash
+# The pinned Ollama runner requests at least 1024 visual tokens for Qwen-VL.
+# Album captions use a reduced overview. Full-resolution text goes through OCR.
+args=("$@")
+for ((i=0; i+1<${#args[@]}; i++)); do
+    if [[ ${args[i]} == --image-min-tokens && ${args[i+1]} == 1024 ]]; then
+        args[i+1]=64
+        args+=(--image-max-tokens 160)
+        break
+    fi
+done
+# Docker retains its normal CPU kernels. On macOS without Metal, map the
+# shared weights directly and avoid repacking them into a second RAM buffer.
+if [[ ${MEMORA_NATIVE_CPU:-0} == 1 ]]; then
+    threads=6
+    for arg in "${args[@]}"; do
+        if [[ $arg == --embedding ]]; then threads=4; fi
+    done
+    args+=(--device none --n-gpu-layers 0 --no-kv-offload --no-op-offload
+           --load-mode mmap --no-repack --no-warmup --threads "$threads" --threads-batch "$threads")
+fi
+exec "$(dirname "$0")/llama-server-original" "${args[@]}"
