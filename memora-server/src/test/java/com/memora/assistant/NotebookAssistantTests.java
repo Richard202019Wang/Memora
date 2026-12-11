@@ -178,6 +178,54 @@ class NotebookAssistantTests {
     }
 
     @Test
+    void anAdditionalSourceNeedsAnExactQuoteAndAnIndependentLineSelection() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var reader = mock(ShortNoteReader.class);
+        var first = new NoteIndex.Hit(1, "North", "The north library closes at eight.", .76);
+        var second = new NoteIndex.Hit(2, "South", "The south library closes at six.", .41);
+        var cafe = new NoteIndex.Hit(3, "Cafe", "The kitchen closes at four.", .40);
+        String question = "When do my libraries close?";
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve("alice", question)).thenReturn(List.of(first, second, cafe));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(reader.additionalEvidence(eq(second), eq(question), any())).thenReturn(second.excerpt());
+        when(reader.additionalEvidence(eq(cafe), eq(question), any())).thenReturn(cafe.excerpt());
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"eight\",\"2\":\"\",\"3\":\"\"}"),
+                response("{\"line\":1,\"answer\":\"6 pm\"}"), response("{\"line\":0,\"answer\":\"\"}"));
+        var result = new NotebookAssistant(index, chat, reader, "local").ask("alice", question, "en");
+        assertThat(result.findings()).extracting(f -> f.source().id(), f -> f.source().quote())
+                .containsExactly(tuple(1L, first.excerpt()), tuple(2L, second.excerpt()));
+    }
+
+    @Test
+    void aShortEvidenceReviewKeepsEveryApplicableInstructionAndRejectsARelatedEvent() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var reader = mock(ShortNoteReader.class);
+        var pickup = new NoteIndex.Hit(1, "Pickup", "Collect the tickets at gate C before noon.", .78);
+        var other = new NoteIndex.Hit(2, "Timetable", "Doors open at 6 pm.", .61);
+        String question = "Where and when do I pick up the tickets?";
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve("alice", question)).thenReturn(List.of(pickup, other));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(reader.select(List.of(pickup, other), question)).thenReturn(List.of(pickup));
+        when(reader.supports(other, question)).thenReturn(ShortNoteReader.Support.NO);
+        var assistant = new NotebookAssistant(index, chat, reader, "local");
+        assertThat(assistant.ask("alice", question, "en").findings()).extracting(f -> f.source().quote())
+                .containsExactly(pickup.excerpt());
+        verifyNoInteractions(chat);
+
+        var extra = new NoteIndex.Hit(3, "Saturday tickets", "Pick up Saturday tickets at the kiosk by 10 am.", .62);
+        when(index.retrieve("alice", question)).thenReturn(List.of(pickup, extra));
+        when(reader.select(List.of(pickup, extra), question)).thenReturn(List.of(pickup));
+        when(reader.supports(extra, question)).thenReturn(ShortNoteReader.Support.YES);
+        assertThat(assistant.ask("alice", question, "en").findings()).extracting(f -> f.text())
+                .containsExactly(pickup.excerpt(), extra.excerpt());
+        verifyNoInteractions(chat);
+    }
+
+    @Test
     void confirmingAnOmittedSourceStopsWhenBothReadersRejectIt() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);

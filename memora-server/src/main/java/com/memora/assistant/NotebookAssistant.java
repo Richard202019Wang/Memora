@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 @Service
 class NotebookAssistant {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NotebookAssistant.class);
-    private static final String CANDIDATE_READER = instructions("candidates");
+    static final String CANDIDATE_READER = instructions("candidates");
     private static final String FACT_REVIEWER = instructions("additional-fact");
     private static final String SPAN_READER = instructions("copied-span");
     private static final String TEXT_PASSAGE_READER = instructions("text-passage");
@@ -216,11 +216,24 @@ class NotebookAssistant {
                         if (index.stillCurrent(owner, hit))
                             findings.add(new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt())));
                     } else if (hit.worthReview()) {
-                        findings.addAll(reviewNumberedFact(owner, question, hit).findings());
+                        findings.addAll(reviewBriefFact(owner, question, language, hit).findings());
                     }
                 }
                 if (progress != null) findings.forEach(progress::finding);
                 return new Answer(findings.isEmpty() ? "insufficient" : "answered", findings);
+            }
+            if (selected != null) {
+                // Two readers disagreed about the existence of evidence. Check each proposed
+                // answer against the subject of its own sentence before showing it.
+                var answer = readCandidates(owner, question, language, hits, null);
+                var verified = new ArrayList<Finding>();
+                for (var finding : answer.findings()) {
+                    var hit = hits.stream().filter(h -> h.id() == finding.source().id()).findFirst().orElseThrow();
+                    if (finding.opened() || shortReader.supports(hit, question) != ShortNoteReader.Support.NO)
+                        verified.add(finding);
+                }
+                if (progress != null) verified.forEach(progress::finding);
+                return new Answer(verified.isEmpty() ? "insufficient" : "answered", verified);
             }
         }
         return readCandidates(owner, question, language, hits, progress);
@@ -246,11 +259,25 @@ class NotebookAssistant {
         var cited = answer.findings().stream().map(f -> f.source().id()).collect(java.util.stream.Collectors.toSet());
         // Small models can pick just one referent for a singular question. Read the remaining
         // plausible sources once without the dominant match. Never infer relevance from an alias.
-        var remaining = hits.stream().filter(hit -> !cited.contains(hit.id()) && !checked.contains(hit.id()) && hit.worthReview()).toList();
+        var example = answer.findings().stream().filter(f -> !f.opened()).findFirst();
+        boolean compareShortEntries = example.isPresent() && hits.stream().allMatch(hit ->
+                !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()) && bodyLines(hit).size() == 1);
+        var remaining = hits.stream().filter(hit -> !cited.contains(hit.id())
+                && (compareShortEntries || !checked.contains(hit.id()) && hit.worthReview())).toList();
         if (remaining.isEmpty()) return answer;
         var findings = new ArrayList<>(answer.findings());
         var reviewUse = answer.findings().stream().anyMatch(Finding::opened) ? PassageUse.REVIEW_ITEM : PassageUse.REVIEW_FACT;
         for (var hit : remaining) {
+            if (compareShortEntries) {
+                String quote = shortReader.additionalEvidence(hit, question, example.orElseThrow().source());
+                if (quote != null) {
+                    // The example can make any topically similar sentence look plausible.
+                    // Also require the reader to select this evidence without the example.
+                    findings.addAll(reviewNumberedFact(owner, question, hit, quote).findings());
+                    continue;
+                }
+                if (checked.contains(hit.id()) || !hit.worthReview()) continue;
+            }
             var use = answer.findings().isEmpty() && hit.hasImage() ? PassageUse.PRIMARY : reviewUse;
             findings.addAll(answerFromPassage(owner, question, language, hit, use).findings());
         }
@@ -298,6 +325,8 @@ class NotebookAssistant {
         if (use == PassageUse.REVIEW_FACT) {
             var copied = reviewCopiedSpan(owner, question, hit, bodyLines(hit));
             if (copied != null) return copied;
+            if (!hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()) && bodyLines(hit).size() == 1)
+                return reviewBriefFact(owner, question, language, hit);
             return reviewNumberedFact(owner, question, hit);
         }
         var instructions = hit.hasImage() ? """
@@ -309,7 +338,7 @@ class NotebookAssistant {
         var input = new StringBuilder(hit.mediaType() + "\n");
         for (int i = 0; i < lines.size(); i++) input.append(i + 1).append(". ").append(lines.get(i)).append("\n");
         input.append("Question: ").append(question).append("\nAnswer language: ").append(language.equals("zh") ? "Chinese" : "English");
-        return readNumberedAnswer(owner, hit, lines, instructions, input.toString(), false);
+        return readNumberedAnswer(owner, hit, lines, instructions, input.toString(), false, null);
     }
 
     private static List<String> bodyLines(NoteIndex.Hit hit) {
@@ -319,15 +348,27 @@ class NotebookAssistant {
         return body.isEmpty() ? List.of(hit.excerpt()) : body;
     }
 
+    private Answer reviewBriefFact(String owner, String question, String language, NoteIndex.Hit hit) {
+        var supported = shortReader.supports(hit, question);
+        if (supported == ShortNoteReader.Support.NO) return new Answer("insufficient", List.of());
+        if (supported == ShortNoteReader.Support.YES && matchesLanguage(hit, language) && index.stillCurrent(owner, hit))
+            return new Answer("answered", List.of(new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt()))));
+        return reviewNumberedFact(owner, question, hit);
+    }
+
     private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit) {
+        return reviewNumberedFact(owner, question, hit, null);
+    }
+
+    private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit, String corroboratingQuote) {
         var lines = bodyLines(hit);
         var input = new StringBuilder("Question: ").append(question).append("\nTitle: ").append(hit.title()).append("\nSource lines:");
         for (int i = 0; i < lines.size(); i++) input.append("\n").append(i + 1).append(". ").append(lines.get(i));
-        return readNumberedAnswer(owner, hit, lines, FACT_REVIEWER, input.toString(), true);
+        return readNumberedAnswer(owner, hit, lines, FACT_REVIEWER, input.toString(), true, corroboratingQuote);
     }
 
     private Answer readNumberedAnswer(String owner, NoteIndex.Hit hit, List<String> lines, String instructions,
-                                      String input, boolean requireQuote) {
+                                      String input, boolean requireQuote, String corroboratingQuote) {
         var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)),
                 OllamaChatOptions.builder().model(chatModel).format(PASSAGE_ANSWER).temperature(0.0)
                         .numThread(8).numCtx(4096).numPredict(192).build());
@@ -337,8 +378,10 @@ class NotebookAssistant {
                 var fields = JSON.readTree(raw);
                 int line = fields.path("line").asInt(0);
                 String answer = fields.path("answer").asString("").strip();
+                if (corroboratingQuote != null && line >= 1 && line <= lines.size()
+                        && lines.get(line - 1).contains(corroboratingQuote)) answer = corroboratingQuote;
                 if (line >= 1 && line <= lines.size() && requireQuote
-                        && !lines.get(line - 1).contains(answer) && !hit.title().equals(answer))
+                        && !lines.get(line - 1).contains(answer))
                     return new Answer("insufficient", List.of());
                 if (line >= 1 && line <= lines.size() && !requireQuote && isOpenRequestAnswer(answer)) return openItem(owner, hit, answer);
                 if (line >= 1 && line <= lines.size() && !answer.isEmpty()
@@ -499,10 +542,21 @@ class NotebookAssistant {
             return new Answer("insufficient", List.of());
         }
         if (fields == null || !fields.isObject()) return new Answer("insufficient", List.of());
+        Boolean wantsNote = null;
         for (int position = 0; position < hits.size(); position++) {
             String answer = fields.path(Integer.toString(position + 1)).asString("").strip();
             if (answer.isEmpty() || answer.equalsIgnoreCase("NONE") || answer.equalsIgnoreCase("UNKNOWN")) continue;
             var hit = hits.get(position);
+            if (answer.equals("OPEN_NOTE")) {
+                // Streamed partial objects cannot yet be checked against the question.
+                if (question == null) continue;
+                if (wantsNote == null) wantsNote = requestsSavedNote(question);
+                if (!wantsNote) {
+                    checked.add(hit.id());
+                    findings.addAll(reviewNumberedFact(owner, question, hit).findings());
+                    continue;
+                }
+            }
             if (isOpenRequestAnswer(answer)) {
                 if (used.add(hit.id())) findings.addAll(openItem(owner, hit, answer).findings());
                 continue;
@@ -541,6 +595,15 @@ class NotebookAssistant {
             }
         }
         return new Answer(findings.isEmpty() ? "insufficient" : "answered", findings);
+    }
+
+    private boolean requestsSavedNote(String question) {
+        var prompt = new Prompt(List.of(new SystemMessage("""
+                Is the user asking to see, find or open a saved note itself? Return 1 for a request for the item.
+                Return 0 when the user asks for a fact such as its contents, even if they mention their notes.
+                """), new UserMessage(question)), OllamaChatOptions.builder().model(chatModel).temperature(0.0)
+                .format(java.util.Map.of("type", "integer", "enum", List.of(0, 1))).numCtx(4096).numThread(8).numPredict(5).build());
+        return "1".equals(String.valueOf(readCompletion(prompt, "confirm-note-request")).strip());
     }
 
     private String supportingQuote(String question, NoteIndex.Hit hit, String answer) {

@@ -72,20 +72,64 @@ def first_questions():
     ])
 
 
+def mixed_topics():
+    # Multi-part questions require the full instruction. Adjacent events and plausible
+    # distractors must not contribute a source just because they share a word.
+    measure_first_question("How was I meant to wash and dry my wool jumper again?", "en", [
+        ("Sweater", "Hand wash the wool sweater at 30 degrees and dry it flat.", ["30 degrees and dry it flat"]),
+        ("Laundry", "The laundry room closes at nine.", []),
+    ])
+    measure_first_question("去捏陶那天我得自己带哪几样东西呀？", "zh", [
+        ("Studio", "陶艺课要带围裙和毛巾。", ["围裙和毛巾"]),
+        ("Parking", "The studio parking lot is around the corner.", []),
+    ])
+    measure_first_question("If my screen gives out, how long am I covered for?", "en", [
+        ("Repair", "The screen warranty lasts 18 months from purchase.", ["18 months"]),
+        ("Receipt", "Bought the replacement cable in April.", []),
+    ])
+    measure_first_question("Where do I collect the tickets and by what time?", "en", [
+        ("Saturday", "Pick up the tickets at gate C before noon.", ["gate C before noon"]),
+        ("Timetable", "Doors for the concert open at 6 pm.", []),
+    ])
+    measure_first_question("What did we call those two spots we went to for noodles and coffee?", "en", [
+        ("Dinner", "The noodle shop we visited was Cedar Bowl.", ["Cedar Bowl"]),
+        ("Coffee", "We got our coffee at Indigo Cup.", ["Indigo Cup"]),
+        ("Groceries", "Buy a fresh bag of coffee beans.", []),
+    ])
+    measure_first_question("我家那个养鱼的缸能盛多少水来着？", "zh", [
+        ("Home", "鱼缸能装45升水。", ["45升"]),
+        ("Errands", "买鱼食花了28元。", []),
+    ])
+    measure_first_question("What watering schedule did I write down for each of my two plants?", "en", [
+        ("Fern", "Water the fern twice a week.", ["twice a week"]),
+        ("Basil", "Water the basil every morning.", ["every morning"]),
+        ("Errands", "Visit the nursery next week.", []),
+    ])
+    measure_first_question("How much did I pay for the new kettle?", "en", [
+        ("Kettle", "The new kettle has a blue handle.", []),
+        ("Shopping", "We paid 35 dollars for the toaster.", []),
+    ])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     runtime = parser.add_mutually_exclusive_group()
     runtime.add_argument("--cold-port", type=int, help="Unload models on the QA app's dedicated Ollama port after indexing.")
     runtime.add_argument("--preload-port", type=int, help="Clear model state, then preload the two models as during native startup.")
-    parser.add_argument("--first-questions", action="store_true",
+    workload = parser.add_mutually_exclusive_group()
+    workload.add_argument("--mixed-topics", action="store_true", help="Check eight first questions across everyday topics.")
+    workload.add_argument("--first-questions", action="store_true",
                         help="Measure each paraphrase as its own account's first question, with fresh notes.")
     args = parser.parse_args()
-    if args.first_questions:
+    if args.first_questions or args.mixed_topics:
         if args.cold_port is not None:
-            parser.error("--first-questions measures after indexing; use --preload-port or a running local runtime.")
+            parser.error("First-question workloads measure after indexing; use --preload-port or a running local runtime.")
         if args.preload_port is not None:
             reset_runtime(args.preload_port, preload=True)
-        first_questions()
+        if args.mixed_topics:
+            mixed_topics()
+        else:
+            first_questions()
         raise SystemExit(0)
     owner = checks["support"]["Client"]()
     owner.register()

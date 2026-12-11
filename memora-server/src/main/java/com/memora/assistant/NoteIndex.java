@@ -142,6 +142,7 @@ class NoteIndex {
         var vectors = new ArrayList<float[]>(passages.size());
         // Give a waiting lookup a turn between small background requests.
         for (int start = 0; start < passages.size(); start += 2) {
+            shortReader.awaitBackgroundTurn();
             var batch = passages.subList(start, Math.min(start + 2, passages.size()));
             embeddingSlot.lock();
             try {
