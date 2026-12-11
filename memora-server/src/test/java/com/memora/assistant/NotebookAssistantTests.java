@@ -13,6 +13,38 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void paraphraseReadsTheIndexedPassageAndChecksTheOriginalLine() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var source = new NoteIndex.Hit(8, "Packing", "My passport is in the second drawer.", 0.72);
+        String question = "出国要带的证件放哪儿了？";
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve("alice", question)).thenReturn(List.of(source));
+        when(index.stillCurrent("alice", source)).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(
+                new ChatResponse(List.of(new Generation(new AssistantMessage("{\"line\":2,\"answer\":\"第二个抽屉。\"}")))),
+                new ChatResponse(List.of(new Generation(new AssistantMessage("{\"line\":9,\"answer\":\"On the shelf.\"}")))));
+        var assistant = new NotebookAssistant(index, chat, "local");
+        var answer = assistant.ask("alice", question, "zh");
+        assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().quote())
+                .containsExactly(tuple("第二个抽屉。", source.excerpt()));
+        assertThat(assistant.ask("alice", question, "zh").findings()).isEmpty();
+        verify(index, never()).compactContext(anyString(), anyBoolean());
+    }
+
+    @Test
+    void semanticRankingPreviewsOnlyASeparatedMatchAndKeepsStrongAlternatives() {
+        var visit = new NoteIndex.Hit(1, "Dinner", "We ate out.", 0.68);
+        var recipe = new NoteIndex.Hit(2, "Cooking", "Season the rice.", 0.52);
+        var anotherVisit = new NoteIndex.Hit(3, "Trip", "We went there too.", 0.63);
+        assertThat(NotebookAssistant.clearLeader(List.of(visit, recipe))).isEqualTo(visit);
+        assertThat(NotebookAssistant.readingContext(List.of(visit, recipe))).containsExactly(visit);
+        assertThat(NotebookAssistant.clearLeader(List.of(visit, anotherVisit))).isNull();
+        assertThat(NotebookAssistant.readingContext(List.of(visit, anotherVisit))).containsExactly(visit, anotherVisit);
+        assertThat(NotebookAssistant.clearLeader(List.of(recipe))).isNull();
+    }
+
+    @Test
     void conversationalNamesUseExplicitEvidenceInDifferentDomainsWithoutInference() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
@@ -129,7 +161,8 @@ class NotebookAssistantTests {
         var chat = mock(ChatModel.class);
         var birthday = new NoteIndex.Hit(1, "Birthday", "December 31");
         var coffee = new NoteIndex.Hit(2, "Coffee", "Coffee costs 14 dollars per bag.");
-        when(index.compactContext("alice", false)).thenReturn(List.of(birthday, coffee));
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve("alice", "How much is coffee?")).thenReturn(List.of(birthday, coffee));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(
                 new AssistantMessage("[1] Coffee costs 14 dollars.")))),

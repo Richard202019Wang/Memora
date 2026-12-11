@@ -49,6 +49,7 @@ class AssistantController {
         };
         try {
             var answer = assistant.ask(owner, input.question().strip(), input.language(), new NotebookAssistant.Progress() {
+                public void passage(NotebookAssistant.Citation source) { send.accept("passage", source); }
                 public void draft(String text) { send.accept("draft", text); }
                 public void finding(NotebookAssistant.Finding finding) { send.accept("finding", finding); }
             });

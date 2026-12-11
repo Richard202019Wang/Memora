@@ -30,14 +30,17 @@ document.addEventListener('DOMContentLoaded', () => {
     ideas.hidden = button.disabled || turns.length > 0;
     form.setAttribute('aria-busy', String(button.disabled));
     status.textContent = state ? text(state) : '';
-    const visible = (pending?.answer.findings.length || pending?.draft) ? [pending, ...turns] : turns;
+    const visible = (pending?.answer.findings.length || pending?.draft || pending?.passage) ? [pending, ...turns] : turns;
     history.replaceChildren(...visible.map(turn => {
       const card = element('article', '');
       card.append(element('h2', turn.question));
       if (['insufficient', 'photoPending', 'multipleNames', 'needSubject'].includes(turn.answer.status)) {
         card.append(element('p', text(turn.answer.status)));
       }
-      for (const finding of turn.answer.findings) {
+      const findings = turn.passage && !turn.answer.findings.length
+        ? [{text: text('checkingPassage'), source: turn.passage}]
+        : turn.answer.findings;
+      for (const finding of findings) {
         const group = element('section', '');
         const source = element('button', '');
         source.className = 'answer-source';
@@ -119,6 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
             buffer = buffer.slice(newline + 1);
             if (message.event === 'result') result = message.data;
             if (message.event === 'error') { state = message.data === 429 ? 'aiBusy' : 'aiUnavailable'; return; }
+            if (message.event === 'passage') { pending.passage = message.data; render(); }
             if (message.event === 'draft') { pending.draft = message.data; render(); }
             if (message.event === 'finding') { pending.answer.findings.push(message.data); render(); }
           }

@@ -16,7 +16,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class NoteIndex {
     record Note(long id, String title, String content, String ocrText, String description) {}
-    record Hit(long id, String title, String excerpt) {}
+    record Hit(long id, String title, String excerpt, double similarity) {
+        Hit(long id, String title, String excerpt) { this(id, title, excerpt, Double.NaN); }
+    }
 
     private final JdbcClient db;
     private final TransactionTemplate transactions;
@@ -36,18 +38,17 @@ class NoteIndex {
             (SELECT 1 FROM note_chunks c WHERE c.memory_id = m.id AND c.model = :model AND c.ordinal = 0)
             """;
 
-    @org.springframework.scheduling.annotation.Scheduled(initialDelay=45000, fixedDelay=30000)
-    void prepareLargerNotebooks() {
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay=4000, fixedDelay=5000)
+    void prepareNotebooks() {
         if (!backgroundIndex) return;
-        // Prioritize older unindexed notes; compact notebooks can answer without any vectors.
+        // Prepare even the first note so conversational search can rank it at query time.
         var owner = db.sql("""
                 SELECT m.owner_name FROM memories m
                 WHERE NOT EXISTS (SELECT 1 FROM note_chunks c WHERE c.memory_id=m.id AND c.model=? AND c.ordinal=0)
-                AND (EXISTS (SELECT 1 FROM memories n WHERE n.owner_name=m.owner_name OFFSET 5)
-                     OR length(m.content)+length(m.ocr_text)+length(m.photo_description)>1600)
                 ORDER BY m.id LIMIT 1
                 """).param(model).query(String.class).optional();
-        owner.ifPresent(this::queueBatch);
+        var failure = lastFailure;
+        if (failure == null || System.nanoTime() >= failure.retryAfter()) owner.ifPresent(this::queueBatch);
     }
 
     @Value("${memora.search.background-index:true}")
@@ -245,10 +246,10 @@ class NoteIndex {
                 ), best AS (
                     SELECT DISTINCT ON (id) * FROM ranked ORDER BY id, score DESC, ordinal
                 )
-                SELECT id,title,excerpt FROM best ORDER BY score DESC,id LIMIT 5
+                SELECT id,title,excerpt,semantic FROM best ORDER BY score DESC,id LIMIT 5
                 """).param("photosOnly", photosOnly).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
-                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4))).list();
     }
 
     boolean stillCurrent(String owner, Hit hit) {
