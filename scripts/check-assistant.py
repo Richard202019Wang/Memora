@@ -65,7 +65,7 @@ class Client:
 
     def ask(self, question, language):
         start = time.monotonic()
-        for _ in range(20):
+        for _ in range(120):
             reply = self.request("assistant", "POST", dict(question=question, language=language))
             if reply["status"] != "indexing":
                 print(f'{language} {reply["status"]} in {time.monotonic()-start:.1f}s', flush=True)
@@ -75,6 +75,7 @@ class Client:
                     assert any(source["quote"] in note[key] for key in ("title", "content", "recognizedText", "photoDescription"))
                     print("  ", item["text"], "|", source["title"], flush=True)
                 return reply
+            time.sleep(1)
         raise AssertionError("Indexing did not finish")
 
 
@@ -107,6 +108,15 @@ if __name__ == "__main__":
     assert ids(owner.ask("Which Japanese restaurants did I save?", "en")) == {kinka}
     owner.request("memories/" + str(kinka), "DELETE", expected=204)
     assert owner.ask("Which Japanese restaurants did I save?", "en")["status"] == "insufficient"
+    cafe = owner.note("Weekend plans", "上次去的咖啡馆叫山岚，周六再去。")
+    other_shop = owner.note("Dinner", "Juniper is a small restaurant by the station.")
+    owner.note("Birthday", "My birthday is in February.")
+    owner.request("memories/" + str(miku), "DELETE", expected=204)
+    names = owner.ask("我之前记的那家店叫什么？", "zh")
+    assert ids(names) == {cafe, other_shop} and names["status"] == "multipleNames", names
+    assert {f["text"] for f in names["findings"]} == {"山岚", "Juniper"}, names
+    assert ids(owner.ask("What was that shop called again?", "en")) == {cafe, other_shop}
+    assert owner.ask("那家叫什么来着？", "zh")["status"] == "needSubject"
     for number in range(7):
         other.note(f"Journal {number}", "A short journal entry.")
     batch = other.request("assistant", "POST", dict(question="Which journals?", language="en"))

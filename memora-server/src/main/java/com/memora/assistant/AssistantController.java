@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/assistant")
 class AssistantController {
     record Question(@NotBlank @Size(max=500) String question, @NotNull @Pattern(regexp="en|zh") String language) {}
-    private final ChatWarmup warmup;
     private final tools.jackson.databind.ObjectMapper json;
     private final Accounts accounts;
     private final NotebookAssistant assistant;
@@ -26,19 +25,11 @@ class AssistantController {
                  java.util.Map<Long, Caption> captions) {}
 
     AssistantController(Accounts accounts, NotebookAssistant assistant, org.springframework.jdbc.core.simple.JdbcClient db,
-                        ChatWarmup warmup, tools.jackson.databind.ObjectMapper json) {
-        this.warmup = warmup;
+                        tools.jackson.databind.ObjectMapper json) {
         this.json = json;
         this.db = db;
         this.accounts = accounts;
         this.assistant = assistant;
-    }
-
-    @PostMapping("/warmup")
-    @ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
-    void warmup(Authentication auth) {
-        accounts.requireUsername(auth);
-        warmup.start();
     }
 
     @PostMapping(value="/stream", produces="application/x-ndjson")
@@ -58,7 +49,6 @@ class AssistantController {
         };
         try {
             var answer = assistant.ask(owner, input.question().strip(), input.language(), new NotebookAssistant.Progress() {
-                public void sources(java.util.List<NotebookAssistant.HitView> hits) { send.accept("sources", hits); }
                 public void draft(String text) { send.accept("draft", text); }
                 public void finding(NotebookAssistant.Finding finding) { send.accept("finding", finding); }
             });

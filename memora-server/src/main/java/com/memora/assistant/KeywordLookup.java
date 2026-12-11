@@ -32,11 +32,13 @@ final class KeywordLookup {
         return variants.stream().map(KeywordLookup::literal).collect(java.util.stream.Collectors.joining("|"));
     }
 
-    private static String literal(String term) {
+    static String literal(String term) {
         String safe = term.replace("+", "\\+").replace(".", "\\.");
         if (!term.matches("[a-z0-9 #+._'-]+")) return safe;
         return "(?<![a-z0-9])" + safe + (term.matches(".*[a-rt-z]") ? "s?" : "") + "(?![a-z0-9])";
     }
+
+    static boolean known(String term) { return GLOSSES.containsKey(term); }
 
     static void initialize() { /* Load the offline dictionary during application startup. */ }
 

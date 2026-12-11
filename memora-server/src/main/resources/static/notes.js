@@ -11,7 +11,7 @@ const strings = {
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
     aiBusy: 'Another question is being answered. Try again shortly.', sourceMissing: 'This note is no longer available.',
     openSource: 'Open note', askTimeout: 'This search timed out. Try again.',
-    readingSources: 'Reading your notes…', photoPending: 'Your photos are saved. Try this search again after local analysis finishes.', uploading: 'Saving your photo…', pendingPhoto: 'Identifying photo', cardFailed: 'Analysis paused', failedPhoto: 'Photo saved. Analysis is unavailable.', retryPhoto: 'Retry analysis', captionLabel: 'AI photo description',
+    needSubject: 'What kind of thing do you remember, or where did you come across it?', multipleNames: 'I found more than one match. Which one did you mean?', photoPending: 'Your photos are saved. Try this search again after local analysis finishes.', uploading: 'Saving your photo…', pendingPhoto: 'Identifying photo', cardFailed: 'Analysis paused', failedPhoto: 'Photo saved. Analysis is unavailable.', retryPhoto: 'Retry analysis', captionLabel: 'AI photo description',
     attachImage: 'Attach a photo or screenshot', pasteHint: 'Drop or paste a PNG or JPEG (up to 10 MB). Leave the title blank for an automatic title after saving.',
     original: 'Open original image', detected: 'Recognized text', noText: 'No readable text found in this image.',
     discardPhoto: 'Discard selected image',
@@ -70,7 +70,7 @@ const strings = {
     thinking: '正在检索你的笔记…', indexing: '正在为更多笔记建立索引…', insufficient: '你的笔记中没有足够的依据来回答这个问题。',
     aiUnavailable: '本地助手暂时不可用，请检查 Ollama 和两个模型。', aiBusy: '助手正在处理另一个问题，请稍后再试。',
     sourceMissing: '这条笔记已无法打开。', openSource: '打开笔记', askTimeout: '检索超时，请重试。',
-    readingSources: '正在阅读这些笔记…', photoPending: '原图已保存，正在本地识图。等识图完成后再搜一次。', uploading: '正在保存原图…', pendingPhoto: '正在识图', cardFailed: '识图暂停', failedPhoto: '原图已保存，识图暂未完成。', retryPhoto: '重新识图', captionLabel: 'AI 图片描述',
+    needSubject: '你还记得它是什么，或者在哪儿见过吗？给我一点线索就好。', multipleNames: '你记过好几个可能的名字。你指的是哪一个？', photoPending: '原图已保存，正在本地识图。等识图完成后再搜一次。', uploading: '正在保存原图…', pendingPhoto: '正在识图', cardFailed: '识图暂停', failedPhoto: '原图已保存，识图暂未完成。', retryPhoto: '重新识图', captionLabel: 'AI 图片描述',
     attachImage: '添加照片或截图', pasteHint: '拖入或粘贴 PNG 或 JPEG（最大 10 MB）。标题留空，保存后会在本地识图并命名。',
     original: '打开原图', detected: '识别文字', noText: '这张图片中没有识别到文字。',
     discardPhoto: '撤销所选图片',
@@ -852,7 +852,6 @@ async function showRoute() {
   document.querySelector('#ask-link').setAttribute('aria-current', asking ? 'page' : 'false');
   document.querySelector('#ask-link').hidden = !signedIn;
   document.querySelector('#ask-page').hidden = !asking;
-  if (asking) fetch('/api/v1/assistant/warmup', {method: 'POST', headers: {'X-CSRF-TOKEN': csrfToken}}).catch(() => {});
   workspace.hidden = !signedIn || viewingProfile || asking;
   accountPage.hidden = !viewingProfile;
   accountLink.setAttribute('aria-current', viewingProfile ? 'page' : 'false');

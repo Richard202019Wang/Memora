@@ -47,13 +47,44 @@ class NoteIndex {
                      OR length(m.content)+length(m.ocr_text)+length(m.photo_description)>1600)
                 ORDER BY m.id LIMIT 1
                 """).param(model).query(String.class).optional();
-        owner.ifPresent(this::indexBatch);
+        owner.ifPresent(this::queueBatch);
     }
 
     @Value("${memora.search.background-index:true}")
     private boolean backgroundIndex;
 
-    synchronized boolean indexBatch(String owner) {
+    private final java.util.concurrent.atomic.AtomicBoolean indexing = new java.util.concurrent.atomic.AtomicBoolean();
+    private record IndexFailure(String owner, long retryAfter) {}
+    private volatile IndexFailure lastFailure;
+
+    boolean readyForSearch(String owner) {
+        if (!db.sql("SELECT EXISTS (SELECT 1 " + PENDING + ")").param("owner", owner)
+                .param("model", model).query(Boolean.class).single()) return true;
+        var failure = lastFailure;
+        if (failure != null && failure.owner().equals(owner) && System.nanoTime() < failure.retryAfter()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Local indexing unavailable");
+        }
+        queueBatch(owner);
+        return false;
+    }
+
+    private void queueBatch(String owner) {
+        if (!indexing.compareAndSet(false, true)) return;
+        Thread.startVirtualThread(() -> {
+            try {
+                indexBatch(owner);
+                lastFailure = null;
+            } catch (RuntimeException e) {
+                lastFailure = new IndexFailure(owner, System.nanoTime() + java.time.Duration.ofSeconds(15).toNanos());
+                org.slf4j.LoggerFactory.getLogger(NoteIndex.class).warn("Local indexing failed ({})", e.getClass().getSimpleName());
+            } finally {
+                indexing.set(false);
+            }
+        });
+    }
+
+    private void indexBatch(String owner) {
         var notes = db.sql("SELECT id, title, content, ocr_text, photo_description " + PENDING + " ORDER BY id LIMIT 3")
                 .param("owner", owner).param("model", model)
                 .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5))).list();
@@ -76,8 +107,6 @@ class NoteIndex {
                 }
             });
         }
-        return !db.sql("SELECT EXISTS (SELECT 1 " + PENDING + ")").param("owner", owner)
-                .param("model", model).query(Boolean.class).single();
     }
 
     static List<String> split(String text) {

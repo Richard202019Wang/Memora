@@ -14,7 +14,6 @@ document.addEventListener('DOMContentLoaded', () => {
     questionField.focus();
   };
   let pending = null;
-  let candidates = [];
   let state = '';
   const questionField = form.elements.question;
   const ideas = document.querySelector('#question-ideas');
@@ -31,17 +30,11 @@ document.addEventListener('DOMContentLoaded', () => {
     ideas.hidden = button.disabled || turns.length > 0;
     form.setAttribute('aria-busy', String(button.disabled));
     status.textContent = state ? text(state) : '';
-    for (const candidate of candidates) {
-      const link = element('button', candidate.title);
-      link.type = 'button';
-      link.onclick = () => openNote(candidate.id);
-      status.append(' ', link);
-    }
     const visible = (pending?.answer.findings.length || pending?.draft) ? [pending, ...turns] : turns;
     history.replaceChildren(...visible.map(turn => {
       const card = element('article', '');
       card.append(element('h2', turn.question));
-      if (['insufficient', 'photoPending'].includes(turn.answer.status)) {
+      if (['insufficient', 'photoPending', 'multipleNames', 'needSubject'].includes(turn.answer.status)) {
         card.append(element('p', text(turn.answer.status)));
       }
       for (const finding of turn.answer.findings) {
@@ -126,7 +119,6 @@ document.addEventListener('DOMContentLoaded', () => {
             buffer = buffer.slice(newline + 1);
             if (message.event === 'result') result = message.data;
             if (message.event === 'error') { state = message.data === 429 ? 'aiBusy' : 'aiUnavailable'; return; }
-            if (message.event === 'sources') { candidates = message.data; state = 'readingSources'; render(); }
             if (message.event === 'draft') { pending.draft = message.data; render(); }
             if (message.event === 'finding') { pending.answer.findings.push(message.data); render(); }
           }
@@ -135,6 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (result.status === 'indexing') {
           state = 'indexing';
           render();
+          await new Promise(resolve => setTimeout(resolve, 1000));
           if (location.hash !== '#ask') { state = ''; return; }
         }
       } while (result.status === 'indexing');
@@ -146,7 +139,6 @@ document.addEventListener('DOMContentLoaded', () => {
       state = error.name === 'TimeoutError' ? 'askTimeout' : 'aiUnavailable';
     } finally {
       pending = null;
-      candidates = [];
       button.disabled = false;
       render();
     }
