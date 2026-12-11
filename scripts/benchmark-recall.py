@@ -35,12 +35,38 @@ def reset_runtime(port, preload):
         runtime_setup["preload"](port)
 
 
+def first_questions():
+    cases = [
+        ("山岚", "Juniper", "我之前记的那家店叫什么？", "zh"),
+        ("枫桥", "Aster", "What was the name of that shop I wrote down?", "en"),
+        ("听雨", "Alder", "我之前存的那两家吃饭喝咖啡的地方，都叫什么名字来着？", "zh"),
+    ]
+    for cafe_name, restaurant_name, question, language in cases:
+        owner = checks["support"]["Client"]()
+        owner.register()
+        cafe = owner.note("周末的片段", f"上次去的咖啡馆叫{cafe_name}，周六再去。")
+        dinner = owner.note("Dinner", f"{restaurant_name} is a small restaurant by the station.")
+        birthday = owner.note("生日", "我的生日是2月19日。")
+        checks["wait_until_prepared"](owner, [cafe, dinner, birthday])
+        names = {cafe: [cafe_name], dinner: [restaurant_name]}
+        checks["ask"](owner, question, set(names), language, source_facts=names)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     runtime = parser.add_mutually_exclusive_group()
     runtime.add_argument("--cold-port", type=int, help="Unload models on the QA app's dedicated Ollama port after indexing.")
     runtime.add_argument("--preload-port", type=int, help="Clear model state, then preload the two models as during native startup.")
+    parser.add_argument("--first-questions", action="store_true",
+                        help="Measure each paraphrase as its own account's first question, with fresh notes.")
     args = parser.parse_args()
+    if args.first_questions:
+        if args.cold_port is not None:
+            parser.error("--first-questions measures after indexing; use --preload-port or a running local runtime.")
+        if args.preload_port is not None:
+            reset_runtime(args.preload_port, preload=True)
+        first_questions()
+        raise SystemExit(0)
     owner = checks["support"]["Client"]()
     owner.register()
     cafe = owner.note("周末的片段", "上次去的咖啡馆叫山岚，周六再去。")

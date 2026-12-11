@@ -42,14 +42,16 @@ class NotebookAssistant {
 
     private final NoteIndex index;
     private final ChatModel chat;
+    private final ShortNoteReader shortReader;
     private final String chatModel;
     private final Semaphore slot = new Semaphore(1);
 
-    NotebookAssistant(NoteIndex index, ChatModel chat,
+    NotebookAssistant(NoteIndex index, ChatModel chat, ShortNoteReader shortReader,
                       @Value("${spring.ai.ollama.chat.model:qwen2.5:3b}") String chatModel) {
         KeywordLookup.initialize();
         this.chatModel = chatModel;
         this.index = index;
+        this.shortReader = shortReader;
         this.chat = chat;
     }
 
@@ -61,34 +63,64 @@ class NotebookAssistant {
         void finding(Finding finding);
         void draft(String text);
         void passage(Citation source);
+        default void reviewed(int passages) {}
     }
 
 
     Answer ask(String owner, String question, String language, Progress progress) {
+        return ask(owner, question, language, progress, false);
+    }
+
+    Answer ask(String owner, String question, String language, Progress progress, boolean scanAll) {
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Assistant is busy");
         try {
+            shortReader.foreground(true);
             if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
+            if (scanAll) return label(owner, question, scanAll(owner, question, language, progress));
             var hits = index.retrieve(owner, question);
-            var key = new Question(owner, question, language, List.copyOf(hits));
-            var cached = recentAnswers.get(key);
+            var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
+            var cached = key == null ? null : recentAnswers.get(key);
             if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
 
-            var answer = read(owner, question, language, hits, progress);
-            if (NameRecall.needsSubject(question)) return new Answer("needSubject", answer.findings());
-            if (answer.findings().isEmpty()) {
-                if (PhotoLookup.subject(question).isPresent() && "photoPending".equals(index.photoReadiness(owner)))
-                    return new Answer("photoPending", List.of());
-            } else {
-                if (answer.findings().size() > 1 && NameRecall.parse(question).filter(n -> !n.listing()).isPresent())
-                    answer = new Answer("multipleNames", answer.findings());
+            var answer = label(owner, question, read(owner, question, language, hits, progress));
+            if (key != null && !answer.findings().isEmpty()) {
                 recentAnswers.put(key, answer);
             }
             return answer;
         } catch (org.springframework.ai.retry.NonTransientAiException | org.springframework.web.client.RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local model unavailable", e);
         } finally {
+            shortReader.foreground(false);
             slot.release();
         }
+    }
+
+    private Answer label(String owner, String question, Answer answer) {
+        if (NameRecall.needsSubject(question)) return new Answer("needSubject", answer.findings());
+        if (answer.findings().isEmpty() && PhotoLookup.subject(question).isPresent()
+                && "photoPending".equals(index.photoReadiness(owner))) return new Answer("photoPending", List.of());
+        if (answer.findings().size() > 1 && NameRecall.parse(question).filter(n -> !n.listing()).isPresent())
+            return new Answer("multipleNames", answer.findings());
+        return answer;
+    }
+
+    private Answer scanAll(String owner, String question, String language, Progress progress) {
+        long end = index.lastNoteId(owner);
+        long id = 0;
+        int ordinal = -1;
+        int reviewed = 0;
+        var findings = new java.util.LinkedHashMap<Long, Finding>();
+        while (id <= end) {
+            var page = index.scanPage(owner, end, id, ordinal);
+            if (page.isEmpty()) break;
+            var hits = page.stream().map(NoteIndex.Passage::hit).toList();
+            readBatches(owner, question, language, hits, progress, findings, reviewed, false);
+            var last = page.getLast();
+            id = last.hit().id();
+            ordinal = last.ordinal();
+            reviewed += page.size();
+        }
+        return finish(owner, findings);
     }
 
     private record Question(String owner, String text, String language, List<NoteIndex.Hit> candidates) {}
@@ -111,7 +143,53 @@ class NotebookAssistant {
         if (leader != null && progress != null && index.stillCurrent(owner, leader)) {
             progress.passage(new Citation(leader.id(), leader.title(), leader.excerpt()));
         }
+        if (hits.size() <= 1) return readBatch(owner, question, language, hits, progress, true);
+        var findings = new java.util.LinkedHashMap<Long, Finding>();
+        readBatches(owner, question, language, hits, progress, findings, 0, hits.size() == 2);
+        return finish(owner, findings);
+    }
+
+    private Answer finish(String owner, java.util.Map<Long, Finding> findings) {
+        var current = findings.values().stream().filter(f -> current(owner, f)).toList();
+        return new Answer(current.isEmpty() ? "insufficient" : "answered", current);
+    }
+
+    // Leave context for the question, instructions and generation. The same note can
+    // have several passages in a full scan; give each a separate source field.
+    private void readBatches(String owner, String question, String language, List<NoteIndex.Hit> hits,
+                             Progress progress, java.util.Map<Long, Finding> findings, int offset, boolean shortLookup) {
+        for (int start = 0; start < hits.size();) {
+            int end = start, bytes = 0;
+            while (end < hits.size() && end - start < 4) {
+                var hit = hits.get(end);
+                int size = (hit.title() + hit.excerpt()).getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 40;
+                if (end > start && (bytes + size > 2400 || hits.get(end - 1).id() == hit.id())) break;
+                bytes += size;
+                end++;
+            }
+            var batch = readBatch(owner, question, language, hits.subList(start, end), progress, shortLookup);
+            for (var f : batch.findings()) findings.putIfAbsent(f.source().id(), f);
+            if (progress != null) progress.reviewed(offset + end);
+            start = end;
+        }
+    }
+
+    private Answer readBatch(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress, boolean shortLookup) {
         if (hits.isEmpty()) return new Answer("insufficient", List.of());
+        if (shortLookup && hits.stream().allMatch(hit -> !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()))) {
+            var copied = new ArrayList<Finding>();
+            for (var hit : hits) {
+                String answer = shortReader.extract(hit, question, language);
+                if (answer == null || !index.stillCurrent(owner, hit)) break;
+                copied.add(new Finding(answer, new Citation(hit.id(), hit.title(), hit.excerpt())));
+            }
+            // Use the joint reader for the whole batch when any source is uncertain.
+            // Related notes about different facts can look convincing in isolation.
+            if (copied.size() == hits.size()) {
+                if (progress != null) copied.forEach(progress::finding);
+                return new Answer("answered", copied);
+            }
+        }
         if (hits.size() == 1 && Double.isFinite(hits.getFirst().similarity())) {
             return answerFromPassage(owner, question, language, hits.getFirst(), PassageUse.PRIMARY);
         }

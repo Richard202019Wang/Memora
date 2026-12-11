@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/assistant")
 class AssistantController {
-    record Question(@NotBlank @Size(max=500) String question, @NotNull @Pattern(regexp="en|zh") String language) {}
+    record Question(@NotBlank @Size(max=500) String question, @NotNull @Pattern(regexp="en|zh") String language, Boolean scanAll) {}
     private final tools.jackson.databind.ObjectMapper json;
     private final Accounts accounts;
     private final NotebookAssistant assistant;
@@ -66,8 +66,9 @@ class AssistantController {
             var answer = assistant.ask(owner, input.question().strip(), input.language(), new NotebookAssistant.Progress() {
                 public void passage(NotebookAssistant.Citation source) { send.accept("passage", source); }
                 public void draft(String text) { send.accept("draft", text); }
+                public void reviewed(int passages) { send.accept("reviewed", passages); }
                 public void finding(NotebookAssistant.Finding finding) { send.accept("finding", finding); }
-            });
+            }, Boolean.TRUE.equals(input.scanAll()));
             send.accept("result", reply(owner, answer));
         } catch (org.springframework.web.server.ResponseStatusException e) {
             send.accept("error", e.getStatusCode().value());
@@ -77,7 +78,7 @@ class AssistantController {
     @PostMapping
     Reply ask(Authentication auth, @Valid @RequestBody Question input) {
         String owner = accounts.requireUsername(auth);
-        var answer = assistant.ask(owner, input.question().strip(), input.language());
+        var answer = assistant.ask(owner, input.question().strip(), input.language(), null, Boolean.TRUE.equals(input.scanAll()));
         return reply(owner, answer);
     }
 

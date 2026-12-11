@@ -21,6 +21,7 @@ public class MemoryService {
     private final JdbcClient db;
 
     public record Saved(String owner) {}
+    public record CollectionOpened(String owner, List<Memory> notes) {}
     private final org.springframework.context.ApplicationEventPublisher events;
 
     public MemoryService(JdbcClient db, org.springframework.context.ApplicationEventPublisher events) {
@@ -47,8 +48,10 @@ public class MemoryService {
     }
 
     public List<Memory> recent(String owner) {
-        return db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? ORDER BY id DESC LIMIT 20")
+        var notes = db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? ORDER BY id DESC LIMIT 20")
                 .param(owner).query(ROW).list();
+        events.publishEvent(new CollectionOpened(owner, notes));
+        return notes;
     }
 
     public Optional<Memory> find(String owner, long id) {

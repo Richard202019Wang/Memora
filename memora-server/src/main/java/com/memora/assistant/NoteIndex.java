@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class NoteIndex {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NoteIndex.class);
 
-    record Note(long id, String title, String content, String ocrText, String description) {}
+    record Note(long id, String title, String content, String ocrText, String description, boolean image) {}
     record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean hinted) {
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
             this(id, title, excerpt, similarity, evidenceLines, hasImage, false);
@@ -34,12 +34,14 @@ class NoteIndex {
     private final JdbcClient db;
     private final TransactionTemplate transactions;
     private final EmbeddingModel embeddings;
+    private final ShortNoteReader shortReader;
     private final String model;
     private final tools.jackson.databind.ObjectMapper json;
 
-    NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings,
+    NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings, ShortNoteReader shortReader,
               tools.jackson.databind.ObjectMapper json,
               @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model) {
+        this.shortReader = shortReader;
         this.json = json;
         this.db = db;
         this.transactions = transactions;
@@ -105,9 +107,9 @@ class NoteIndex {
     }
 
     private void indexBatch(String owner) {
-        var notes = db.sql("SELECT id, title, content, ocr_text, photo_description " + PENDING + " ORDER BY id LIMIT 3")
+        var notes = db.sql("SELECT id, title, content, ocr_text, photo_description, image_type IS NOT NULL " + PENDING + " ORDER BY id LIMIT 3")
                 .param("owner", owner).param("model", model)
-                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5))).list();
+                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getBoolean(6))).list();
         for (var note : notes) {
             var parts = new ArrayList<>(split(note.content()));
             parts.addAll(split(note.ocrText()));
@@ -128,6 +130,7 @@ class NoteIndex {
                             .params(note.id(), i, model, excerpt, vector(vectors.get(i)), lines).update();
                 }
             });
+            if (!note.image()) shortReader.prepare(owner, note.id(), note.title(), note.content());
         }
     }
 
@@ -216,28 +219,26 @@ class NoteIndex {
                     SELECT DISTINCT ON (id) * FROM ranked
                     WHERE semantic >= 0.45 OR lexical > 0 OR overlap > 0 OR exact
                     ORDER BY id, score DESC, ordinal
-                ), primary_hits AS (
+                ), anchors AS (
                     SELECT * FROM best ORDER BY score DESC,id LIMIT 5
                 ), possible_extra AS (
                     SELECT DISTINCT ON (id) * FROM ranked
-                    WHERE id NOT IN (SELECT id FROM primary_hits)
-                      AND (hinted OR (semantic >= 0.30 AND EXISTS (SELECT 1 FROM primary_hits WHERE semantic >= 0.50)
-                           AND semantic >= (SELECT max(semantic) FROM primary_hits) - 0.27))
+                    WHERE id NOT IN (SELECT id FROM best)
+                      AND (hinted OR (semantic >= 0.30 AND EXISTS (SELECT 1 FROM anchors WHERE semantic >= 0.50)
+                           AND semantic >= (SELECT max(semantic) FROM anchors) - 0.27))
                     ORDER BY id, hinted DESC, score DESC, ordinal
-                ), shortlist AS (
-                    SELECT * FROM possible_extra ORDER BY hinted DESC,score DESC,id LIMIT 8
                 ), extra AS (
-                    SELECT s.* FROM shortlist s
-                    WHERE s.hinted OR ((SELECT count(*) FROM primary_hits)=1
-                        AND (s.excerpt ~ '[㐀-鿿]') <> (SELECT p.excerpt ~ '[㐀-鿿]' FROM primary_hits p LIMIT 1))
+                    SELECT s.* FROM possible_extra s
+                    WHERE s.hinted OR ((SELECT count(*) FROM anchors)=1
+                        AND (s.excerpt ~ '[㐀-鿿]') <> (SELECT p.excerpt ~ '[㐀-鿿]' FROM anchors p LIMIT 1))
                     OR EXISTS (
-                        SELECT 1 FROM primary_hits p
+                        SELECT 1 FROM anchors p
                         JOIN note_chunks pc ON pc.memory_id=p.id AND pc.ordinal=p.ordinal AND pc.model=:model
                         JOIN note_chunks sc ON sc.memory_id=s.id AND sc.ordinal=s.ordinal AND sc.model=:model
                         WHERE p.semantic >= 0.45 AND (sc.embedding <=> pc.embedding) <= 0.55)
                 ), candidates AS (
-                    SELECT *, false AS supplementary FROM primary_hits
-                    UNION ALL (SELECT *, true FROM extra ORDER BY hinted DESC,score DESC,id LIMIT 2)
+                    SELECT *, false AS supplementary FROM best
+                    UNION ALL SELECT *, true FROM extra
                 )
                 SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted OR supplementary FROM candidates ORDER BY score DESC,id
                 """).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
@@ -247,6 +248,25 @@ class NoteIndex {
         log.debug("Recall retrieval: embedding={}ms, ranking={}ms, candidates={}",
                 (vectorReady - start) / 1_000_000, (System.nanoTime() - vectorReady) / 1_000_000, hits.size());
         return hits;
+    }
+
+    long lastNoteId(String owner) {
+        return db.sql("SELECT coalesce(max(id),0) FROM memories WHERE owner_name=?")
+                .param(owner).query(Long.class).single();
+    }
+
+    record Passage(int ordinal, Hit hit) {}
+
+    List<Passage> scanPage(String owner, long lastId, long afterId, int afterOrdinal) {
+        return db.sql("""
+                SELECT m.id,c.ordinal,m.title,c.excerpt,c.answer_lines,m.image_type IS NOT NULL
+                FROM memories m JOIN note_chunks c ON c.memory_id=m.id
+                WHERE m.owner_name=? AND c.model=? AND m.id<=? AND (m.id,c.ordinal)>(?,?)
+                ORDER BY m.id,c.ordinal LIMIT 16
+                """).params(owner, model, lastId, afterId, afterOrdinal).query((rs,n) ->
+                new Passage(rs.getInt(2), new Hit(rs.getLong(1), rs.getString(3), rs.getString(4), 0,
+                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)),
+                        rs.getBoolean(6), true))).list();
     }
 
     boolean stillCurrent(String owner, Hit hit) {

@@ -13,6 +13,27 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void fullScanChecksLaterPassagesAndNeverCallsRankedRetrieval() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var extractor = mock(ShortNoteReader.class);
+        var early = new NoteIndex.Hit(10, "Trip", "We packed the night before.", 0, List.of(), false, true);
+        var late = new NoteIndex.Hit(10, "Trip", "The key was in the green bag.", 0, List.of(), false, true);
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.lastNoteId("alice")).thenReturn(10L);
+        when(index.scanPage("alice", 10, 0, -1)).thenReturn(List.of(new NoteIndex.Passage(0, early)));
+        when(index.scanPage("alice", 10, 10, 0)).thenReturn(List.of(new NoteIndex.Passage(1, late)));
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"line\":0,\"answer\":\"\"}"),
+                response("{\"line\":2,\"answer\":\"green bag\"}"));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        var progress = mock(NotebookAssistant.Progress.class);
+        var result = new NotebookAssistant(index, chat, extractor, "local").ask("alice", "Where was the key?", "en", progress, true);
+        assertThat(result.findings()).extracting(f -> f.source().quote()).containsExactly(late.excerpt());
+        verify(progress).reviewed(2);
+        verify(index, never()).retrieve(anyString(), anyString());
+    }
+
+    @Test
     void preparedEvidenceAcceptsTheReadersOwnAnswerAndFallsBackOnMissingFacts() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
@@ -24,7 +45,7 @@ class NotebookAssistantTests {
                 new ChatResponse(List.of(new Generation(new AssistantMessage("Pine Cafe")))),
                 new ChatResponse(List.of(new Generation(new AssistantMessage("UNKNOWN")))),
                 new ChatResponse(List.of(new Generation(new AssistantMessage("{\"line\":0,\"answer\":\"\"}")))));
-        var assistant = new NotebookAssistant(index, chat, "local");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local");
         var first = assistant.ask("alice", "Where did we get lunch?", "en");
         assertThat(first.findings()).extracting(f -> f.text(), f -> f.source().id())
                 .containsExactly(tuple("Pine Cafe", 4L));
@@ -44,7 +65,7 @@ class NotebookAssistantTests {
         when(chat.call(any(Prompt.class))).thenReturn(
                 new ChatResponse(List.of(new Generation(new AssistantMessage("{\"line\":2,\"answer\":\"第二个抽屉。\"}")))),
                 new ChatResponse(List.of(new Generation(new AssistantMessage("{\"line\":9,\"answer\":\"On the shelf.\"}")))));
-        var assistant = new NotebookAssistant(index, chat, "local");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local");
         var answer = assistant.ask("alice", question, "zh");
         assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().quote())
                 .containsExactly(tuple("第二个抽屉。", source.excerpt()));
@@ -62,7 +83,7 @@ class NotebookAssistantTests {
         when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(hit));
         when(index.stillCurrent("alice", hit)).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("OPEN_IMAGE"), response("{\"line\":2,\"answer\":\"in the drawer\"}"));
-        var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did I leave the key?", "en");
+        var answer = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", "Where did I leave the key?", "en");
         assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().id()).containsExactly(tuple("in the drawer", 5L));
     }
 
@@ -76,7 +97,7 @@ class NotebookAssistantTests {
         when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(hit));
         when(index.stillCurrent("alice", hit)).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"line\":2,\"answer\":\"in the drawer\"}"));
-        var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did I leave the key?", "en");
+        var answer = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", "Where did I leave the key?", "en");
         assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().quote())
                 .containsExactly(tuple("in the drawer", "The key is in the drawer."));
         verify(chat).call(any(Prompt.class));
@@ -96,7 +117,7 @@ class NotebookAssistantTests {
     void differentlyWordedPhotoRequestsReadBothTheImageAndTheTextOnlyCandidate() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, "local");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local");
         var photo = new NoteIndex.Hit(1, "Window", "A tabby is sleeping.", .70, List.of(), true);
         var diary = new NoteIndex.Hit(2, "Pet shop", "Bought cat food.", .69);
         when(index.readyForSearch("alice")).thenReturn(true);
@@ -121,7 +142,7 @@ class NotebookAssistantTests {
         when(index.retrieve("alice", q)).thenReturn(List.of(literal, semantic));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"山岚\",\"2\":\"\"}"), response("\"Juniper\""));
-        var answer = new NotebookAssistant(index, chat, "local").ask("alice", q, "zh");
+        var answer = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", q, "zh");
         assertThat(answer.status()).isEqualTo("multipleNames");
         assertThat(answer.findings()).extracting(f -> f.text()).containsExactly("山岚", "Juniper");
     }
@@ -136,7 +157,7 @@ class NotebookAssistantTests {
         when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(meal, recipe));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"\"}"), response("\"\""), response("{\"line\":0,\"answer\":\"\"}"));
-        var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did we go for sushi?", "en");
+        var answer = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", "Where did we go for sushi?", "en");
         assertThat(answer.findings()).extracting(f -> f.source().id()).containsExactly(1L);
         verify(chat, times(3)).call(any(Prompt.class));
     }
@@ -152,7 +173,7 @@ class NotebookAssistantTests {
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"\",\"2\":\"\"}"),
                 response("\"February 19\""), response("\"\""), response("{\"line\":1,\"answer\":\"December 31\"}"));
-        var result = new NotebookAssistant(index, chat, "local").ask("alice", "When are the birthdays?", "en");
+        var result = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", "When are the birthdays?", "en");
         assertThat(result.findings()).extracting(f -> f.text(), f -> f.source().id(), f -> f.source().quote())
                 .containsExactly(tuple("February 19", 1L, first.excerpt()), tuple("December 31", 2L, second.excerpt()));
     }
@@ -168,7 +189,7 @@ class NotebookAssistantTests {
         when(index.retrieve("alice", question)).thenReturn(List.of(text, photo));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"OPEN_IMAGE\",\"2\":\"OPEN_IMAGE\"}"));
-        var answer = new NotebookAssistant(index, chat, "local").ask("alice", question, "en");
+        var answer = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", question, "en");
         assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().id())
                 .containsExactly(tuple("Window", 2L));
     }
@@ -177,7 +198,7 @@ class NotebookAssistantTests {
     void cacheRechecksTheCandidatesAndSeparatesQuestionLanguageAndOwner() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, "local");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local");
         var original = new NoteIndex.Hit(1, "Friday", "Ate at Juniper.");
         var edited = new NoteIndex.Hit(1, "Friday", "Ate at Elm.");
         String question = "What was that shop called?";
@@ -201,7 +222,7 @@ class NotebookAssistantTests {
     void checksEachBirthdayAndKeepsEachDateWithItsSource() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, "qwen2.5:3b");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "qwen2.5:3b");
         var mine = new NoteIndex.Hit(1, "我的生日", "2月19日");
         var other = new NoteIndex.Hit(2, "小焦躁生日", "生日是12.31");
         String question = "When is the birthday";
@@ -227,7 +248,7 @@ class NotebookAssistantTests {
         when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(
                 new AssistantMessage("{\"1\":\"Coffee costs 14 dollars.\",\"2\":\"\"}")))),
                 new ChatResponse(List.of(new Generation(new AssistantMessage("NONE")))));
-        var result = new NotebookAssistant(index,chat,"local").ask("alice","How much is coffee?","en");
+        var result = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice","How much is coffee?","en");
         assertThat(result.findings()).extracting(f -> f.source().id(), f -> f.text())
                 .containsExactly(tuple(2L,coffee.excerpt()));
     }
@@ -243,7 +264,7 @@ class NotebookAssistantTests {
         when(index.retrieve("alice", q)).thenReturn(List.of(visit, recipe));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"waterfront\"}"));
-        var result = new NotebookAssistant(index, chat, "local").ask("alice", q, "en");
+        var result = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", q, "en");
         assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(7L);
     }
 
@@ -257,7 +278,7 @@ class NotebookAssistantTests {
         when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(visit, recipe));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"At the lake\"}"), response("UNKNOWN"));
-        var result = new NotebookAssistant(index, chat, "local").ask("alice", "Where did we eat?", "en");
+        var result = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", "Where did we eat?", "en");
         assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(7L);
         verify(chat, times(2)).call(any(Prompt.class));
     }
@@ -276,7 +297,7 @@ class NotebookAssistantTests {
     void onlyReturnsCitationsFromCurrentOwnedExcerpts() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, "qwen2.5:3b");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "qwen2.5:3b");
         var valid = new NoteIndex.Hit(7, "Miku", "Miku serves sushi.");
         var stale = new NoteIndex.Hit(9, "Outdated", "Wasabi");
         when(index.readyForSearch("alice")).thenReturn(true);
@@ -295,7 +316,7 @@ class NotebookAssistantTests {
     void requiresAnExplicitSourceFieldForGeneratedAnswers() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, "qwen2.5:3b");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "qwen2.5:3b");
         var only = new NoteIndex.Hit(17, "Kinka", "我收藏的餐厅在市中心。");
         when(index.readyForSearch("alice")).thenReturn(true);
         when(index.retrieve("alice", "位置？")).thenReturn(List.of(only));
@@ -304,14 +325,14 @@ class NotebookAssistantTests {
                 new ChatResponse(List.of(new Generation(new AssistantMessage("{\"1\":\"Kinka 在市中心。\"}")))),
                 new ChatResponse(List.of(new Generation(new AssistantMessage("Kinka 在机场。")))));
         assertThat(assistant.ask("alice", "位置？", "zh").status()).isEqualTo("answered");
-        assertThat(new NotebookAssistant(index, chat, "local").ask("alice", "位置？", "zh").status()).isEqualTo("insufficient");
+        assertThat(new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", "位置？", "zh").status()).isEqualTo("insufficient");
     }
 
     @Test
     void emptyAndPartiallyIndexedNotebooksSkipGeneration() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, "qwen2.5:3b");
+        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "qwen2.5:3b");
         when(index.readyForSearch("alice")).thenReturn(false, true);
         assertThat(assistant.ask("alice", "hello", "en").status()).isEqualTo("indexing");
         assertThat(assistant.ask("alice", "hello", "en").status()).isEqualTo("insufficient");

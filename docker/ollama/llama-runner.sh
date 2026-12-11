@@ -19,14 +19,16 @@ for arg in "${args[@]}"; do
     fi
 done
 args+=(--cache-ram "$prompt_cache_mib")
-# Docker retains its normal CPU kernels. On macOS without Metal, map the
-# shared weights directly and avoid repacking them into a second RAM buffer.
+# On Apple Silicon without Metal, pack chat weights for the ARM matrix kernels.
+# Keep the larger vision workload and background embeddings memory-mapped.
 if [[ ${MEMORA_NATIVE_CPU:-0} == 1 ]]; then
     threads=6
     for arg in "${args[@]}"; do
         if [[ $arg == --embedding ]]; then threads=4; fi
     done
+    layout=(--no-repack)
+    if [[ $prompt_cache_mib != 0 ]]; then layout=(--repack --ubatch-size 16); fi
     args+=(--device none --n-gpu-layers 0 --no-kv-offload --no-op-offload
-           --load-mode mmap --no-repack --no-warmup --threads "$threads" --threads-batch "$threads")
+           --load-mode mmap "${layout[@]}" --no-warmup --threads "$threads" --threads-batch "$threads")
 fi
 exec "$(dirname "$0")/llama-server-original" "${args[@]}"

@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
     clearAnswers.disabled = button.disabled;
     ideas.hidden = button.disabled || turns.length > 0;
     form.setAttribute('aria-busy', String(button.disabled));
-    status.textContent = state ? text(state) : '';
+    status.textContent = pending?.reviewed && pending.scanAll ? text('passagesReviewed').replace('{count}', pending.reviewed) : state ? text(state) : '';
     const visible = (pending?.answer.findings.length || pending?.draft || pending?.passage) ? [pending, ...turns] : turns;
     history.replaceChildren(...visible.map(turn => {
       const card = element('article', '');
@@ -93,15 +93,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!question || button.disabled) return;
     const choice = document.querySelector('#answer-language').value;
     const lang = choice === 'auto' ? (/\p{Script=Han}/u.test(question) ? 'zh' : 'en') : choice;
+    const scanAll = form.elements.scanAll.checked;
     button.disabled = true;
     state = 'thinking';
     render();
+    const controller = new AbortController();
+    let timer;
+    function resetTimeout() {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), 180000);
+    }
     try {
       let result;
       do {
+        resetTimeout();
         const response = await fetch('/api/v1/assistant/stream', {
           method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken},
-          body: JSON.stringify({question, language: lang}), signal: AbortSignal.timeout(180000)
+          body: JSON.stringify({question, language: lang, scanAll}), signal: controller.signal
         });
         if ([401, 403].includes(response.status)) return location.reload();
         if (!response.ok) {
@@ -111,10 +119,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = '';
         result = null;
-        pending = {question, language: lang, answer: {findings: []}};
+        pending = {question, language: lang, scanAll, answer: {findings: []}};
         for (;;) {
           const part = await reader.read();
           if (part.done) break;
+          resetTimeout();
           buffer += part.value;
           let newline;
           while ((newline = buffer.indexOf('\n')) >= 0) {
@@ -123,8 +132,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (message.event === 'result') result = message.data;
             if (message.event === 'error') { state = message.data === 429 ? 'aiBusy' : 'aiUnavailable'; return; }
             if (message.event === 'passage') { pending.passage = message.data; render(); }
+            if (message.event === 'reviewed' && scanAll) { pending.reviewed = message.data; render(); }
             if (message.event === 'draft') { pending.draft = message.data; render(); }
-            if (message.event === 'finding') { pending.answer.findings.push(message.data); render(); }
+            if (message.event === 'finding' && !pending.answer.findings.some(f => f.source.id === message.data.source.id)) { pending.answer.findings.push(message.data); render(); }
           }
         }
         if (!result) throw new Error('Incomplete answer');
@@ -142,6 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       state = error.name === 'TimeoutError' ? 'askTimeout' : 'aiUnavailable';
     } finally {
+      clearTimeout(timer);
       pending = null;
       button.disabled = false;
       render();
