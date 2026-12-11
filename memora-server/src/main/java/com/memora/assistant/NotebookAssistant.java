@@ -36,7 +36,15 @@ class NotebookAssistant {
 
     record Citation(long id, String title, String quote) {}
     record Finding(String text, Citation source, @com.fasterxml.jackson.annotation.JsonIgnore boolean opened) {
-        Finding(String text, Citation source) { this(text, source, false); }
+        Finding(String text, Citation source) { this(withContext(text, source), source, false); }
+
+        private static String withContext(String text, Citation source) {
+            String quote = source.quote();
+            if (quote.length() > 160 || !quote.contains(text)) return text;
+            // A bare number or the opening fragment of a heading can omit the actual fact.
+            boolean headingFragment = source.title().startsWith(text) && quote.startsWith(text);
+            return headingFragment || NUMBER.matcher(text).matches() ? quote : text;
+        }
     }
     record Answer(String status, List<Finding> findings) {}
 
@@ -245,8 +253,9 @@ class NotebookAssistant {
             if (prepared != null) return prepared;
         }
         if (use == PassageUse.REVIEW_FACT) {
-            var copied = reviewCopiedSpan(owner, question, hit, lines);
+            var copied = reviewCopiedSpan(owner, question, hit, bodyLines(hit));
             if (copied != null) return copied;
+            return reviewNumberedFact(owner, question, hit);
         }
         var instructions = hit.hasImage() ? """
                 Answer the recall question in the requested language using the numbered lines of ONE saved note.
@@ -255,25 +264,40 @@ class NotebookAssistant {
                 Preserve proper names. Use event dates only when the note gives them.
                 """ + RECALL_GUIDANCE : TEXT_PASSAGE_READER;
         var input = new StringBuilder(hit.mediaType() + "\n");
-        if (use == PassageUse.REVIEW_FACT) {
-            instructions = FACT_REVIEWER;
-            input.append("Title: ").append(hit.title()).append("\n");
-            lines = lines.stream().filter(hit.excerpt()::contains).toList();
-        }
         for (int i = 0; i < lines.size(); i++) input.append(i + 1).append(". ").append(lines.get(i)).append("\n");
         input.append("Question: ").append(question).append("\nAnswer language: ").append(language.equals("zh") ? "Chinese" : "English");
-        var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())),
+        return readNumberedAnswer(owner, hit, lines, instructions, input.toString(), false);
+    }
+
+    private static List<String> bodyLines(NoteIndex.Hit hit) {
+        var evidence = hit.evidenceLines().isEmpty() ? PreparedAnswers.evidenceLines(hit.title(), hit.excerpt()) : hit.evidenceLines();
+        // A heading can also be a prefix of the body. Cite the sentence containing the fact.
+        var body = evidence.stream().filter(line -> !line.equals(hit.title()) && hit.excerpt().contains(line)).toList();
+        return body.isEmpty() ? List.of(hit.excerpt()) : body;
+    }
+
+    private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit) {
+        var lines = bodyLines(hit);
+        var input = new StringBuilder("Question: ").append(question).append("\nTitle: ").append(hit.title()).append("\nSource lines:");
+        for (int i = 0; i < lines.size(); i++) input.append("\n").append(i + 1).append(". ").append(lines.get(i));
+        return readNumberedAnswer(owner, hit, lines, FACT_REVIEWER, input.toString(), true);
+    }
+
+    private Answer readNumberedAnswer(String owner, NoteIndex.Hit hit, List<String> lines, String instructions,
+                                      String input, boolean requireQuote) {
+        var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)),
                 OllamaChatOptions.builder().model(chatModel).format(PASSAGE_ANSWER).temperature(0.0)
                         .numThread(8).numCtx(4096).numPredict(192).build());
-        String raw = readCompletion(prompt, use == PassageUse.REVIEW_FACT ? "review-additional-fact" : "numbered-passage");
+        String raw = readCompletion(prompt, requireQuote ? "review-additional-fact" : "numbered-passage");
         if (raw != null) {
             try {
                 var fields = JSON.readTree(raw);
                 int line = fields.path("line").asInt(0);
                 String answer = fields.path("answer").asString("").strip();
-                if (line >= 1 && line <= lines.size() && use == PassageUse.REVIEW_FACT && !lines.get(line - 1).contains(answer))
+                if (line >= 1 && line <= lines.size() && requireQuote
+                        && !lines.get(line - 1).contains(answer) && !hit.title().equals(answer))
                     return new Answer("insufficient", List.of());
-                if (line >= 1 && line <= lines.size() && use != PassageUse.REVIEW_FACT && isOpenRequestAnswer(answer)) return openItem(owner, hit, answer);
+                if (line >= 1 && line <= lines.size() && !requireQuote && isOpenRequestAnswer(answer)) return openItem(owner, hit, answer);
                 if (line >= 1 && line <= lines.size() && !answer.isEmpty()
                         && supportsNumbers(hit, NUMBER.matcher(answer).results().map(java.util.regex.MatchResult::group).toList())
                         && index.stillCurrent(owner, hit)) {
@@ -298,8 +322,9 @@ class NotebookAssistant {
             String answer = node.asString().strip();
             if (answer.isEmpty()) return null;
             for (String line : lines) {
-                if (hit.excerpt().contains(line) && line.contains(answer) && index.stillCurrent(owner, hit))
+                if (hit.excerpt().contains(line) && line.contains(answer) && index.stillCurrent(owner, hit)) {
                     return new Answer("answered", List.of(new Finding(answer, new Citation(hit.id(), hit.title(), line))));
+                }
             }
         } catch (tools.jackson.core.JacksonException ignored) {
             // Never cite a partial or ungrounded reply.
@@ -451,6 +476,13 @@ class NotebookAssistant {
             }
             String span = answer.strip().replaceFirst("[.!?。！？]+$", "").strip();
             String quote = hit.excerpt();
+            if (hit.title().equals(span) && !hit.excerpt().contains(span)) {
+                // A label alone may identify the note without answering the question.
+                if (question == null || !used.add(hit.id())) continue;
+                checked.add(hit.id());
+                findings.addAll(reviewNumberedFact(owner, question, hit).findings());
+                continue;
+            }
             if (!span.isEmpty() && !hit.title().contains(span) && !hit.excerpt().contains(span) && hits.size() > 1) {
                 if (hits.stream().anyMatch(h -> h.title().contains(span) || h.excerpt().contains(span))) continue;
                 // Translations and paraphrases may be valid. Before displaying one,

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -17,12 +18,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 class NoteIndex {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NoteIndex.class);
 
+    // Quantized CPU kernels can round a borderline match to either side of a cutoff.
+    // The margin widens candidate review only; the source still has to answer the question.
+    private static final double RECALL_MARGIN = 0.01;
     record Note(long id, String title, String content, String ocrText, String description, boolean image) {}
     record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean hinted) {
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
             this(id, title, excerpt, similarity, evidenceLines, hasImage, false);
         }
-        boolean worthReview() { return hinted || similarity >= 0.45; }
+        boolean worthReview() { return hinted || similarity >= 0.45 - RECALL_MARGIN; }
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines) {
             this(id, title, excerpt, similarity, evidenceLines, false);
         }
@@ -34,6 +38,7 @@ class NoteIndex {
     private final JdbcClient db;
     private final TransactionTemplate transactions;
     private final EmbeddingModel embeddings;
+    private final ReentrantLock embeddingSlot = new ReentrantLock(true);
     private final ShortNoteReader shortReader;
     private final String model;
     private final tools.jackson.databind.ObjectMapper json;
@@ -115,8 +120,7 @@ class NoteIndex {
             parts.addAll(split(note.ocrText()));
             parts.addAll(split(note.description()));
             if (parts.isEmpty()) parts.add(note.title());
-            var vectors = embeddings.embed(parts.stream().map(p -> note.title() + "\n" + p).toList());
-            if (vectors.size() != parts.size()) throw new IllegalStateException("Incomplete embedding batch");
+            var vectors = embedPassages(parts.stream().map(p -> note.title() + "\n" + p).toList());
             // Generate outside the lock. Publish only if this exact note still exists.
             transactions.executeWithoutResult(tx -> {
                 var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? AND ocr_text=? AND photo_description=? FOR UPDATE")
@@ -132,6 +136,40 @@ class NoteIndex {
             });
             if (!note.image()) shortReader.prepare(owner, note.id(), note.title(), note.content());
         }
+    }
+
+    private List<float[]> embedPassages(List<String> passages) {
+        var vectors = new ArrayList<float[]>(passages.size());
+        // Give a waiting lookup a turn between small background requests.
+        for (int start = 0; start < passages.size(); start += 2) {
+            var batch = passages.subList(start, Math.min(start + 2, passages.size()));
+            embeddingSlot.lock();
+            try {
+                var result = embeddings.embed(batch);
+                if (result.size() != batch.size()) throw new IllegalStateException("Incomplete embedding batch");
+                vectors.addAll(result);
+            } finally {
+                embeddingSlot.unlock();
+            }
+        }
+        return vectors;
+    }
+
+    private String embedQuestion(Query query) {
+        long start = System.nanoTime();
+        embeddingSlot.lock();
+        long acquired = System.nanoTime();
+        float[] values;
+        try {
+            values = embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + query.text());
+        } finally {
+            embeddingSlot.unlock();
+        }
+        long received = System.nanoTime();
+        String encoded = vector(values);
+        log.debug("Uncached query vector: localQueue={}ms, modelRequest={}ms, encoding={}ms",
+                (acquired - start) / 1_000_000, (received - acquired) / 1_000_000, (System.nanoTime() - received) / 1_000_000);
+        return encoded;
     }
 
     static List<String> split(String text) {
@@ -191,8 +229,7 @@ class NoteIndex {
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
         long start = System.nanoTime();
-        String query = questionVectors.computeIfAbsent(new Query(owner, question), key ->
-                vector(embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + key.text())));
+        String query = questionVectors.computeIfAbsent(new Query(owner, question), this::embedQuestion);
         long vectorReady = System.nanoTime();
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
@@ -217,15 +254,22 @@ class NoteIndex {
                     FROM scores
                 ), best AS (
                     SELECT DISTINCT ON (id) * FROM ranked
-                    WHERE semantic >= 0.45 OR lexical > 0 OR overlap > 0 OR exact
+                    WHERE semantic >= 0.45 - :margin OR lexical > 0 OR overlap > 0 OR exact
                     ORDER BY id, score DESC, ordinal
                 ), anchors AS (
                     SELECT * FROM best ORDER BY score DESC,id LIMIT 5
+                ), other_script AS (
+                    SELECT r.id, r.ordinal, r.semantic, max(r.semantic) OVER () AS peak
+                    FROM ranked r CROSS JOIN anchors a
+                    WHERE (SELECT count(*) FROM anchors) = 1 AND a.semantic >= 0.50 - :margin
+                      AND (r.excerpt ~ '[㐀-鿿]') <> (a.excerpt ~ '[㐀-鿿]')
                 ), possible_extra AS (
                     SELECT DISTINCT ON (id) * FROM ranked
                     WHERE id NOT IN (SELECT id FROM best)
-                      AND (hinted OR (semantic >= 0.30 AND EXISTS (SELECT 1 FROM anchors WHERE semantic >= 0.50)
-                           AND semantic >= (SELECT max(semantic) FROM anchors) - 0.27))
+                      AND (hinted OR (semantic >= 0.30 - :margin AND EXISTS (SELECT 1 FROM anchors WHERE semantic >= 0.50 - :margin)
+                           AND semantic >= (SELECT max(semantic) FROM anchors) - 0.27 - :margin)
+                           OR (id,ordinal) IN (SELECT id,ordinal FROM other_script
+                               WHERE semantic >= 0.25 AND semantic >= 0.9 * peak))
                     ORDER BY id, hinted DESC, score DESC, ordinal
                 ), extra AS (
                     SELECT s.* FROM possible_extra s
@@ -235,13 +279,13 @@ class NoteIndex {
                         SELECT 1 FROM anchors p
                         JOIN note_chunks pc ON pc.memory_id=p.id AND pc.ordinal=p.ordinal AND pc.model=:model
                         JOIN note_chunks sc ON sc.memory_id=s.id AND sc.ordinal=s.ordinal AND sc.model=:model
-                        WHERE p.semantic >= 0.45 AND (sc.embedding <=> pc.embedding) <= 0.55)
+                        WHERE p.semantic >= 0.45 - :margin AND (sc.embedding <=> pc.embedding) <= 0.55 + :margin)
                 ), candidates AS (
                     SELECT *, false AS supplementary FROM best
                     UNION ALL SELECT *, true FROM extra
                 )
                 SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted OR supplementary FROM candidates ORDER BY score DESC,id
-                """).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                """).param("margin", RECALL_MARGIN).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
                         rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list();

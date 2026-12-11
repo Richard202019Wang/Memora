@@ -19,15 +19,17 @@ for arg in "${args[@]}"; do
     fi
 done
 args+=(--cache-ram "$prompt_cache_mib")
-# On Apple Silicon without Metal, pack chat weights for the ARM matrix kernels.
-# Keep the larger vision workload and background embeddings memory-mapped.
+# Use packed ARM matrix kernels for text inference on the native CPU runner.
+# Embedding batches retain their full token budget for long saved passages.
 if [[ ${MEMORA_NATIVE_CPU:-0} == 1 ]]; then
     threads=6
+    layout=(--repack --ubatch-size 16)
     for arg in "${args[@]}"; do
-        if [[ $arg == --embedding ]]; then threads=4; fi
+        case "$arg" in
+            --embedding) threads=4; layout=(--repack); break ;;
+            --mmproj) layout=(--no-repack); break ;;
+        esac
     done
-    layout=(--no-repack)
-    if [[ $prompt_cache_mib != 0 ]]; then layout=(--repack --ubatch-size 16); fi
     args+=(--device none --n-gpu-layers 0 --no-kv-offload --no-op-offload
            --load-mode mmap "${layout[@]}" --no-warmup --threads "$threads" --threads-batch "$threads")
 fi

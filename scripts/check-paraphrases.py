@@ -35,9 +35,14 @@ def ask(owner, question, expected, language="zh", fact=None, source_facts=None):
     if fact:
         assert any(fact in f["text"] for f in result["findings"]), (question, result)
     if source_facts:
+        assert len(result["findings"]) == len(ids), (question, "duplicate source")
         for finding in result["findings"]:
-            variants = source_facts[finding["source"]["id"]]
+            source = finding["source"]
+            variants = source_facts[source["id"]]
             assert any(value in finding["text"] for value in variants), (question, finding)
+            note = owner.request(f"memories/{source['id']}")
+            assert source["quote"] and any(source["quote"] in (note.get(field) or "")
+                for field in ("title", "content", "recognizedText", "photoDescription")), (question, source)
     return passage
 
 

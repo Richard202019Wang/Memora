@@ -35,21 +35,41 @@ def reset_runtime(port, preload):
         runtime_setup["preload"](port)
 
 
+def measure_first_question(question, language, notes):
+    owner = checks["support"]["Client"]()
+    owner.register()
+    facts = {owner.note(title, body): variants for title, body, variants in notes}
+    checks["wait_until_prepared"](owner, facts)
+    expected = {note_id for note_id, variants in facts.items() if variants}
+    checks["ask"](owner, question, expected, language, source_facts=facts)
+
+
 def first_questions():
     cases = [
         ("山岚", "Juniper", "我之前记的那家店叫什么？", "zh"),
         ("枫桥", "Aster", "What was the name of that shop I wrote down?", "en"),
         ("听雨", "Alder", "我之前存的那两家吃饭喝咖啡的地方，都叫什么名字来着？", "zh"),
+        ("青禾", "Alder House", "我翻笔记想挑个吃饭或喝咖啡的地方，当时留下了哪两个名字？", "zh"),
     ]
     for cafe_name, restaurant_name, question, language in cases:
-        owner = checks["support"]["Client"]()
-        owner.register()
-        cafe = owner.note("周末的片段", f"上次去的咖啡馆叫{cafe_name}，周六再去。")
-        dinner = owner.note("Dinner", f"{restaurant_name} is a small restaurant by the station.")
-        birthday = owner.note("生日", "我的生日是2月19日。")
-        checks["wait_until_prepared"](owner, [cafe, dinner, birthday])
-        names = {cafe: [cafe_name], dinner: [restaurant_name]}
-        checks["ask"](owner, question, set(names), language, source_facts=names)
+        measure_first_question(question, language, [
+            ("周末的片段", f"上次去的咖啡馆叫{cafe_name}，周六再去。", [cafe_name]),
+            ("Dinner", f"{restaurant_name} is a small restaurant by the station.", [restaurant_name]),
+            ("生日", "我的生日是2月19日。", []),
+        ])
+    measure_first_question("我出门要带的那本护照后来收哪了？", "zh", [
+        ("办事", "护照放在书桌右边的第二个抽屉。", ["抽屉"]),
+        ("Groceries", "The shopping bags are under the sink.", []),
+    ])
+    measure_first_question("Any idea where I put the spare key for safekeeping?", "en", [
+        ("Baggage", "The spare key is tucked inside the blue suitcase.", ["suitcase"]),
+        ("Packing list", "Bring a toothbrush and a charger.", []),
+    ])
+    measure_first_question("Remind me when Mom and Dad celebrate their birthdays?", "en", [
+        ("妈妈的生日", "妈妈的生日是5月12日。", ["May 12", "5月12日"]),
+        ("Dad’s birthday", "Dad’s birthday is October 8.", ["October 8", "10月8日"]),
+        ("寄件", "快递寄出的日期是3月4日。", []),
+    ])
 
 
 if __name__ == "__main__":

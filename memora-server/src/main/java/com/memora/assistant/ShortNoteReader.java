@@ -1,5 +1,6 @@
 package com.memora.assistant;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +16,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
 
 @Component
 class ShortNoteReader {
@@ -31,6 +34,8 @@ class ShortNoteReader {
     };
     private boolean foreground;
     private Entry active;
+    private Disposable.Swap preload;
+    private long idleSince;
 
     ShortNoteReader(ChatModel chat, tools.jackson.databind.ObjectMapper json,
                     @Value("${spring.ai.ollama.chat.model:qwen2.5:3b}") String model,
@@ -45,7 +50,15 @@ class ShortNoteReader {
         return !text.isBlank() && text.length() <= 384;
     }
 
-    synchronized void foreground(boolean active) { foreground = active; }
+    synchronized void foreground(boolean reading) {
+        foreground = reading;
+        idleSince = System.nanoTime();
+        if (reading && preload != null) {
+            preload.dispose();
+            preload = null;
+            active = null;
+        }
+    }
 
     @EventListener
     void opened(MemoryService.CollectionOpened event) {
@@ -57,27 +70,36 @@ class ShortNoteReader {
         if (!enabled || !eligible(body)) return;
         var key = new Entry(owner, id, title, body);
         var last = prepared.get(key);
-        if (key.equals(active) || last != null && System.nanoTime() - last < java.time.Duration.ofMinutes(10).toNanos()) return;
+        if (key.equals(active) || last != null && System.nanoTime() - last < Duration.ofMinutes(10).toNanos()) return;
         pending.removeIf(old -> old.owner().equals(owner) && old.id() == id && !old.equals(key));
         pending.add(key);
         if (pending.size() > 16) pending.removeFirst();
+        idleSince = System.nanoTime();
     }
 
     @Scheduled(initialDelay=1000, fixedDelay=250)
     synchronized void prepareNext() {
-        if (foreground || active != null || pending.isEmpty()) return;
+        if (foreground || active != null || pending.isEmpty()
+                || System.nanoTime() - idleSince < Duration.ofSeconds(1).toNanos()) return;
         var entry = pending.removeFirst();
         active = entry;
-        Thread.startVirtualThread(() -> {
-            try {
-                chat.call(prompt(entry.title(), entry.body(), "", 1));
-                synchronized (this) { prepared.put(entry, System.nanoTime()); }
-            } catch (RuntimeException failure) {
-                log.debug("Short note preload unavailable ({})", failure.getClass().getSimpleName());
-            } finally {
-                synchronized (this) { active = null; }
-            }
-        });
+        var request = Disposables.swap();
+        preload = request;
+        try {
+            request.update(chat.stream(prompt(entry.title(), entry.body(), "", 1))
+                    .subscribe(chunk -> {}, failure -> finishPreload(request, entry, failure),
+                            () -> finishPreload(request, entry, null)));
+        } catch (RuntimeException failure) {
+            finishPreload(request, entry, failure);
+        }
+    }
+
+    private synchronized void finishPreload(Disposable.Swap request, Entry entry, Throwable failure) {
+        if (preload != request) return;
+        if (failure == null) prepared.put(entry, System.nanoTime());
+        else log.debug("Short note preload unavailable ({})", failure.getClass().getSimpleName());
+        active = null;
+        preload = null;
     }
 
     private Prompt prompt(String title, String body, String suffix, int tokens) {

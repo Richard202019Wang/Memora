@@ -13,6 +13,15 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void shortQuotesKeepTheFactWhenTheReaderCopiesOnlyItsSubjectOrNumber() {
+        var date = new NotebookAssistant.Citation(1, "Dad's birthday", "Dad's birthday is October 8.");
+        assertThat(new NotebookAssistant.Finding("Dad", date).text()).isEqualTo(date.quote());
+        assertThat(new NotebookAssistant.Finding(date.title(), date).text()).isEqualTo(date.quote());
+        assertThat(new NotebookAssistant.Finding("8", date).text()).isEqualTo(date.quote());
+        assertThat(new NotebookAssistant.Finding("October 8", date).text()).isEqualTo("October 8");
+    }
+
+    @Test
     void fullScanChecksLaterPassagesAndNeverCallsRankedRetrieval() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
