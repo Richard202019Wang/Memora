@@ -32,6 +32,21 @@ class AssistantController {
         this.assistant = assistant;
     }
 
+    @GetMapping("/readiness/{id}")
+    org.springframework.http.ResponseEntity<java.util.Map<String,String>> readiness(Authentication auth, @PathVariable long id) {
+        var result = db.sql("""
+                SELECT CASE WHEN m.analysis_status='pending' OR count(c.memory_id)=0 OR count(c.answer_lines)<count(c.memory_id)
+                       THEN 'preparing' ELSE 'ready' END
+                FROM memories m LEFT JOIN note_chunks c ON c.memory_id=m.id AND c.model=:model
+                WHERE m.id=:id AND m.owner_name=:owner GROUP BY m.id,m.analysis_status
+                """).param("id",id).param("owner",accounts.requireUsername(auth)).param("model",embeddingModel)
+                .query(String.class).optional().map(status -> java.util.Map.of("status",status));
+        return org.springframework.http.ResponseEntity.of(result);
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}")
+    private String embeddingModel;
+
     @PostMapping(value="/stream", produces="application/x-ndjson")
     void stream(Authentication auth, @Valid @RequestBody Question input,
                 jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {

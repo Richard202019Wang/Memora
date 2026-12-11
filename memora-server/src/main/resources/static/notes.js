@@ -56,7 +56,7 @@ const strings = {
     failure: 'Could not complete the action. Refresh and try again.',
     title: 'Note title', body: 'What would you like to remember?', save: 'Save note',
     refresh: 'Refresh', loading: 'Loading…', empty: 'Write a note or save a screenshot to start your collection.',
-    saved: 'Note saved', required: 'Enter a title and add some text or an image.',
+    saved: 'Note saved', savedPreparing: 'Saved · Preparing for questions', savedReady: 'Saved · Ready for questions', required: 'Enter a title and add some text or an image.',
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
@@ -114,7 +114,7 @@ const strings = {
     failure: '操作失败，请刷新重试。',
     title: '标题', body: '有什么想记下来的？', save: '保存笔记',
     refresh: '刷新', loading: '正在加载…', empty: '写下第一条笔记，或保存一张值得留住的截图。',
-    saved: '笔记已保存', required: '请填写标题，并添加正文或图片。',
+    saved: '笔记已保存', savedPreparing: '已保存 · 正在后台整理', savedReady: '已保存 · 可以提问了', required: '请填写标题，并添加正文或图片。',
     loadError: '笔记加载失败，请刷新重试。', saveError: '保存失败，草稿已保留。'
   }
 };
@@ -414,6 +414,37 @@ const composer = document.querySelector('#composer');
 const reader = document.querySelector('#note-reader');
 const collectionStatus = document.querySelector('#collection-status');
 let reading = null;
+let readinessRequest = 0;
+let readinessTimer;
+
+function clearReadiness() {
+  readinessRequest++;
+  clearTimeout(readinessTimer);
+  delete collectionStatus.dataset.text;
+}
+
+function watchReadiness(id) {
+  clearReadiness();
+  const request = readinessRequest;
+  function display(key) {
+    collectionStatus.dataset.text = key;
+    collectionStatus.textContent = text(key);
+  }
+  async function check() {
+    try {
+      const response = await fetch('/api/v1/assistant/readiness/' + id, {cache: 'no-store'});
+      if (!response.ok) throw new Error();
+      const info = await response.json();
+      if (request !== readinessRequest) return;
+      if (info.status === 'preparing') readinessTimer = setTimeout(check, 2500);
+      else display(info.status === 'ready' ? 'savedReady' : 'saved');
+    } catch {
+      if (request === readinessRequest) display('saved');
+    }
+  }
+  display('savedPreparing');
+  check();
+}
 
 function openReader(note) {
   reading = note;
@@ -437,6 +468,7 @@ function openEditor(note = null) {
   editor.elements.content.value = note?.content || '';
   statusLabel.textContent = '';
   renderEditorLabels();
+  clearReadiness();
   collectionStatus.textContent = '';
   composer.showModal();
   editor.elements.title.focus();
@@ -559,7 +591,7 @@ editor.addEventListener('submit', async event => {
       return;
     }
     composer.close();
-    collectionStatus.textContent = payload instanceof FormData ? '' : text('saved');
+    watchReadiness((await response.json()).id);
     await loadNotes();
   } catch {
     statusLabel.textContent = text('saveError');

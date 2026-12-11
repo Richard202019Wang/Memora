@@ -13,6 +13,26 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void preparedEvidenceAcceptsTheReadersOwnAnswerAndFallsBackOnMissingFacts() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var note = new NoteIndex.Hit(4, "Weekend", "We had lunch at Pine Cafe.", 0.75, List.of("Weekend", "We had lunch at Pine Cafe."));
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(note));
+        when(index.stillCurrent("alice", note)).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(
+                new ChatResponse(List.of(new Generation(new AssistantMessage("Pine Cafe")))),
+                new ChatResponse(List.of(new Generation(new AssistantMessage("UNKNOWN")))),
+                new ChatResponse(List.of(new Generation(new AssistantMessage("{\"line\":0,\"answer\":\"\"}")))));
+        var assistant = new NotebookAssistant(index, chat, "local");
+        var first = assistant.ask("alice", "Where did we get lunch?", "en");
+        assertThat(first.findings()).extracting(f -> f.text(), f -> f.source().id())
+                .containsExactly(tuple("Pine Cafe", 4L));
+        verify(chat).call(any(Prompt.class));
+        assertThat(assistant.ask("alice", "How much did lunch cost?", "en").status()).isEqualTo("insufficient");
+    }
+
+    @Test
     void paraphraseReadsTheIndexedPassageAndChecksTheOriginalLine() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);

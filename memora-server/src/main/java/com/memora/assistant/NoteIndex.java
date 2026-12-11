@@ -16,7 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class NoteIndex {
     record Note(long id, String title, String content, String ocrText, String description) {}
-    record Hit(long id, String title, String excerpt, double similarity) {
+    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines) {
+        Hit(long id, String title, String excerpt, double similarity) { this(id, title, excerpt, similarity, List.of()); }
         Hit(long id, String title, String excerpt) { this(id, title, excerpt, Double.NaN); }
     }
 
@@ -24,9 +25,14 @@ class NoteIndex {
     private final TransactionTemplate transactions;
     private final EmbeddingModel embeddings;
     private final String model;
+    private final PreparedAnswers prepared;
+    private final tools.jackson.databind.ObjectMapper json;
 
     NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings,
+              PreparedAnswers prepared, tools.jackson.databind.ObjectMapper json,
               @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model) {
+        this.prepared = prepared;
+        this.json = json;
         this.db = db;
         this.transactions = transactions;
         this.embeddings = embeddings;
@@ -37,6 +43,11 @@ class NoteIndex {
             FROM memories m WHERE m.owner_name = :owner AND NOT EXISTS
             (SELECT 1 FROM note_chunks c WHERE c.memory_id = m.id AND c.model = :model AND c.ordinal = 0)
             """;
+
+    @org.springframework.transaction.event.TransactionalEventListener
+    void saved(com.memora.memory.MemoryService.Saved event) {
+        if (backgroundIndex) queueBatch(event.owner());
+    }
 
     @org.springframework.scheduling.annotation.Scheduled(initialDelay=4000, fixedDelay=5000)
     void prepareNotebooks() {
@@ -75,6 +86,7 @@ class NoteIndex {
         Thread.startVirtualThread(() -> {
             try {
                 indexBatch(owner);
+                prepared.wake();
                 lastFailure = null;
             } catch (RuntimeException e) {
                 lastFailure = new IndexFailure(owner, System.nanoTime() + java.time.Duration.ofSeconds(15).toNanos());
@@ -231,7 +243,7 @@ class NoteIndex {
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
         return db.sql("""
                 WITH scores AS (
-                    SELECT m.id, m.title, c.ordinal, c.excerpt,
+                    SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines,
                       1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
                       ts_rank_cd(to_tsvector('english', m.title || ' ' || c.excerpt),
                                  websearch_to_tsquery('english', :words)) AS lexical,
@@ -246,10 +258,11 @@ class NoteIndex {
                 ), best AS (
                     SELECT DISTINCT ON (id) * FROM ranked ORDER BY id, score DESC, ordinal
                 )
-                SELECT id,title,excerpt,semantic FROM best ORDER BY score DESC,id LIMIT 5
+                SELECT id,title,excerpt,semantic,answer_lines FROM best ORDER BY score DESC,id LIMIT 5
                 """).param("photosOnly", photosOnly).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
-                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4))).list();
+                .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
+                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)))).list();
     }
 
     boolean stillCurrent(String owner, Hit hit) {

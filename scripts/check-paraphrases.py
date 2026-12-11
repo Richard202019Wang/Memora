@@ -48,7 +48,16 @@ if __name__ == "__main__":
     repair = owner.note("修车记录", "上回车胎漏气，去的是松柏车行。")
     passport = owner.note("办事", "护照放在书桌右边的第二个抽屉。")
 
-    # Poll through the public API until the background index covers these new notes.
+    # Wait for preparation without sending a question. The first ask is uncached.
+    readiness = f"assistant/readiness/{visit}"
+    other.request(readiness, expected=404)
+    started = time.monotonic()
+    while owner.request(readiness)["status"] == "preparing":
+        if time.monotonic() - started > 180:
+            raise AssertionError("Save-time preparation did not finish")
+        time.sleep(0.5)
+    print(f"Prepared in {time.monotonic() - started:.2f}s before the first question", flush=True)
+    # Other recently saved notes may still be indexing.
     for _ in range(30):
         if ask(owner, "上次吃寿司是在哪儿来着", {visit}, fact="Miku") == visit:
             break

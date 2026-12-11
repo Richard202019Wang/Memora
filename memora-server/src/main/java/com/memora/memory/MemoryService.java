@@ -20,7 +20,11 @@ public class MemoryService {
 
     private final JdbcClient db;
 
-    public MemoryService(JdbcClient db) {
+    public record Saved(String owner) {}
+    private final org.springframework.context.ApplicationEventPublisher events;
+
+    public MemoryService(JdbcClient db, org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.db = db;
     }
 
@@ -38,6 +42,7 @@ public class MemoryService {
                 .update(key, "id");
         long id = key.getKey().longValue();
         if (image != null) saveImage(owner, id, image);
+        events.publishEvent(new Saved(owner));
         return find(owner, id).orElseThrow();
     }
 
@@ -65,7 +70,9 @@ public class MemoryService {
         if (image != null) saveImage(owner, id, image);
         int count = db.sql("UPDATE memories SET alternate_title=CASE WHEN title=? THEN alternate_title ELSE '' END, title = ?, content = ? WHERE owner_name = ? AND id = ?")
                 .params(input.title().strip(), input.title().strip(), input.content().strip(), owner, id).update();
-        return count == 0 ? Optional.empty() : find(owner, id);
+        if (count == 0) return Optional.empty();
+        events.publishEvent(new Saved(owner));
+        return find(owner, id);
     }
 
     private void requireBodyOrImage(CreateMemoryRequest input, boolean hasImage) {
