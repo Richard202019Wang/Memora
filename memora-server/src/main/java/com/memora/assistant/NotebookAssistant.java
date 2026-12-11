@@ -1,8 +1,11 @@
 package com.memora.assistant;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -249,12 +252,19 @@ class NotebookAssistant {
         return finding;
     }
 
+    // A batch belongs to one owner and one question. Keep the independent model decision
+    // separate from the quote used to validate it on a later pass over the same passage.
+    private static class CandidateReviews {
+        final Set<Long> checked = new HashSet<>();
+        final Map<NoteIndex.Hit, String> numbered = new HashMap<>();
+    }
+
     private Answer readCandidates(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress) {
         if (hits.size() == 1 && Double.isFinite(hits.getFirst().similarity())) {
             return answerFromPassage(owner, question, language, hits.getFirst(), PassageUse.PRIMARY);
         }
-        var checked = new HashSet<Long>();
-        var answer = generate(owner, question, language, hits, progress, checked);
+        var reviews = new CandidateReviews();
+        var answer = generate(owner, question, language, hits, progress, reviews);
         if (answer.findings().size() == hits.size()) return answer;
         var cited = answer.findings().stream().map(f -> f.source().id()).collect(java.util.stream.Collectors.toSet());
         // Small models can pick just one referent for a singular question. Read the remaining
@@ -263,7 +273,7 @@ class NotebookAssistant {
         boolean compareShortEntries = example.isPresent() && hits.stream().allMatch(hit ->
                 !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()) && bodyLines(hit).size() == 1);
         var remaining = hits.stream().filter(hit -> !cited.contains(hit.id())
-                && (compareShortEntries || !checked.contains(hit.id()) && hit.worthReview())).toList();
+                && (compareShortEntries || !reviews.checked.contains(hit.id()) && hit.worthReview())).toList();
         if (remaining.isEmpty()) return answer;
         var findings = new ArrayList<>(answer.findings());
         var reviewUse = answer.findings().stream().anyMatch(Finding::opened) ? PassageUse.REVIEW_ITEM : PassageUse.REVIEW_FACT;
@@ -273,10 +283,10 @@ class NotebookAssistant {
                 if (quote != null) {
                     // The example can make any topically similar sentence look plausible.
                     // Also require the reader to select this evidence without the example.
-                    findings.addAll(reviewNumberedFact(owner, question, hit, quote).findings());
+                    findings.addAll(reviewNumberedFact(owner, question, hit, quote, reviews.numbered).findings());
                     continue;
                 }
-                if (checked.contains(hit.id()) || !hit.worthReview()) continue;
+                if (reviews.checked.contains(hit.id()) || !hit.worthReview()) continue;
             }
             var use = answer.findings().isEmpty() && hit.hasImage() ? PassageUse.PRIMARY : reviewUse;
             findings.addAll(answerFromPassage(owner, question, language, hit, use).findings());
@@ -338,7 +348,7 @@ class NotebookAssistant {
         var input = new StringBuilder(hit.mediaType() + "\n");
         for (int i = 0; i < lines.size(); i++) input.append(i + 1).append(". ").append(lines.get(i)).append("\n");
         input.append("Question: ").append(question).append("\nAnswer language: ").append(language.equals("zh") ? "Chinese" : "English");
-        return readNumberedAnswer(owner, hit, lines, instructions, input.toString(), false, null);
+        return readNumberedAnswer(owner, hit, lines, instructions, input.toString(), false, null, null);
     }
 
     private static List<String> bodyLines(NoteIndex.Hit hit) {
@@ -357,27 +367,35 @@ class NotebookAssistant {
     }
 
     private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit) {
-        return reviewNumberedFact(owner, question, hit, null);
+        return reviewNumberedFact(owner, question, hit, null, null);
     }
 
-    private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit, String corroboratingQuote) {
+    private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit, String corroboratingQuote,
+                                      Map<NoteIndex.Hit, String> numbered) {
         var lines = bodyLines(hit);
         var input = new StringBuilder("Question: ").append(question).append("\nTitle: ").append(hit.title()).append("\nSource lines:");
         for (int i = 0; i < lines.size(); i++) input.append("\n").append(i + 1).append(". ").append(lines.get(i));
-        return readNumberedAnswer(owner, hit, lines, FACT_REVIEWER, input.toString(), true, corroboratingQuote);
+        return readNumberedAnswer(owner, hit, lines, FACT_REVIEWER, input.toString(), true, corroboratingQuote, numbered);
     }
 
     private Answer readNumberedAnswer(String owner, NoteIndex.Hit hit, List<String> lines, String instructions,
-                                      String input, boolean requireQuote, String corroboratingQuote) {
-        var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)),
-                OllamaChatOptions.builder().model(chatModel).format(PASSAGE_ANSWER).temperature(0.0)
-                        .numThread(8).numCtx(4096).numPredict(192).build());
-        String raw = readCompletion(prompt, requireQuote ? "review-additional-fact" : "numbered-passage");
+                                      String input, boolean requireQuote, String corroboratingQuote, Map<NoteIndex.Hit, String> numbered) {
+        String raw = numbered == null ? null : numbered.get(hit);
+        if (raw == null) {
+            var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)),
+                    OllamaChatOptions.builder().model(chatModel).format(PASSAGE_ANSWER).temperature(0.0)
+                            .numThread(8).numCtx(4096).numPredict(192).build());
+            raw = readCompletion(prompt, requireQuote ? "review-additional-fact" : "numbered-passage");
+        } else {
+            log.debug("Recall reused the independent line selection for this passage");
+        }
         if (raw != null) {
             try {
                 var fields = JSON.readTree(raw);
                 int line = fields.path("line").asInt(0);
                 String answer = fields.path("answer").asString("").strip();
+                if (numbered != null && fields.path("line").isIntegralNumber() && line >= 0 && line <= lines.size()
+                        && fields.path("answer").isString()) numbered.put(hit, raw);
                 if (corroboratingQuote != null && line >= 1 && line <= lines.size()
                         && lines.get(line - 1).contains(corroboratingQuote)) answer = corroboratingQuote;
                 if (line >= 1 && line <= lines.size() && requireQuote
@@ -486,7 +504,7 @@ class NotebookAssistant {
     }
 
     private Answer generate(String owner, String question, String language, List<NoteIndex.Hit> hits,
-                            Progress progress, java.util.Set<Long> checked) {
+                            Progress progress, CandidateReviews reviews) {
         var fields = new java.util.LinkedHashMap<String, Object>();
         var input = new StringBuilder("Question: ").append(question).append("\nAnswer language: ")
                 .append(language.equals("zh") ? "Chinese" : "English").append("\nNotes:\n");
@@ -501,7 +519,7 @@ class NotebookAssistant {
         var prompt = new Prompt(List.of(new SystemMessage(CANDIDATE_READER), new UserMessage(input.toString())),
                 OllamaChatOptions.builder().model(chatModel).numThread(8).format(format)
                         .temperature(0.0).numCtx(4096).numPredict(384).build());
-        if (progress == null) return verify(owner, hits, readCompletion(prompt, "candidates"), question, checked);
+        if (progress == null) return verify(owner, hits, readCompletion(prompt, "candidates"), question, reviews);
         var raw = new StringBuilder();
         var emitted = new HashSet<Long>();
         long start = System.nanoTime();
@@ -515,12 +533,12 @@ class NotebookAssistant {
             String part = raw.toString().stripTrailing();
             if (!part.endsWith(",") && !part.endsWith("}")) continue;
             if (part.endsWith(",")) part = part.substring(0, part.length() - 1) + "}";
-            for (var finding : verify(owner, hits, part, null, checked).findings()) {
+            for (var finding : verify(owner, hits, part, null, reviews).findings()) {
                 if (emitted.add(finding.source().id())) progress.finding(finding);
             }
         }
         logCompletion("streamed-candidates", start, last);
-        return verify(owner, hits, raw.toString(), question, checked);
+        return verify(owner, hits, raw.toString(), question, reviews);
     }
 
     private static final Pattern NUMBER = Pattern.compile("[0-9]+");
@@ -531,7 +549,7 @@ class NotebookAssistant {
         return available.containsAll(numbers);
     }
 
-    private Answer verify(String owner, List<NoteIndex.Hit> hits, String raw, String question, java.util.Set<Long> checked) {
+    private Answer verify(String owner, List<NoteIndex.Hit> hits, String raw, String question, CandidateReviews reviews) {
         var findings = new ArrayList<Finding>();
         var used = new HashSet<Long>();
         if (raw == null) return new Answer("insufficient", List.of());
@@ -552,8 +570,8 @@ class NotebookAssistant {
                 if (question == null) continue;
                 if (wantsNote == null) wantsNote = requestsSavedNote(question);
                 if (!wantsNote) {
-                    checked.add(hit.id());
-                    findings.addAll(reviewNumberedFact(owner, question, hit).findings());
+                    reviews.checked.add(hit.id());
+                    findings.addAll(reviewNumberedFact(owner, question, hit, null, reviews.numbered).findings());
                     continue;
                 }
             }
@@ -576,8 +594,8 @@ class NotebookAssistant {
             if (hit.title().equals(span) && !hit.excerpt().contains(span)) {
                 // A label alone may identify the note without answering the question.
                 if (question == null || !used.add(hit.id())) continue;
-                checked.add(hit.id());
-                findings.addAll(reviewNumberedFact(owner, question, hit).findings());
+                reviews.checked.add(hit.id());
+                findings.addAll(reviewNumberedFact(owner, question, hit, null, reviews.numbered).findings());
                 continue;
             }
             if (!span.isEmpty() && !hit.title().contains(span) && !hit.excerpt().contains(span) && hits.size() > 1) {
@@ -586,7 +604,7 @@ class NotebookAssistant {
                 // ask for its exact supporting words with only this source in context.
                 // Defer the second model call until the first stream is closed.
                 if (question == null) continue;
-                checked.add(hit.id());
+                reviews.checked.add(hit.id());
                 quote = supportingQuote(question, hit, answer);
                 if (quote == null) continue;
             }

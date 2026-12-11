@@ -199,6 +199,28 @@ class NotebookAssistantTests {
     }
 
     @Test
+    void anEarlierLineDecisionCanValidateANewQuoteWithoutReadingTheSamePassageAgain() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var reader = mock(ShortNoteReader.class);
+        var first = new NoteIndex.Hit(1, "North", "Returns go to the north desk.", .76);
+        var second = new NoteIndex.Hit(2, "South", "Returns go to the south counter.", .60);
+        var other = new NoteIndex.Hit(3, "Workshop", "Repairs go to the back office.", .55);
+        String question = "Which counters accept returns?";
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve("alice", question)).thenReturn(List.of(first, second, other));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(reader.additionalEvidence(eq(second), eq(question), any())).thenReturn("south counter");
+        when(reader.additionalEvidence(eq(other), eq(question), any())).thenReturn("back office");
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"north desk\",\"2\":\"South\",\"3\":\"Workshop\"}"),
+                response("{\"line\":1,\"answer\":\"southern desk\"}"), response("{\"line\":0,\"answer\":\"\"}"));
+        var result = new NotebookAssistant(index, chat, reader, "local").ask("alice", question, "en");
+        assertThat(result.findings()).extracting(f -> f.source().id(), f -> f.text())
+                .containsExactly(tuple(1L, "north desk"), tuple(2L, "south counter"));
+        verify(chat, times(3)).call(any(Prompt.class));
+    }
+
+    @Test
     void aShortEvidenceReviewKeepsEveryApplicableInstructionAndRejectsARelatedEvent() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
