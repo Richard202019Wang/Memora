@@ -218,13 +218,28 @@ class NoteIndex {
                     ORDER BY id, score DESC, ordinal
                 ), primary_hits AS (
                     SELECT * FROM best ORDER BY score DESC,id LIMIT 5
+                ), possible_extra AS (
+                    SELECT DISTINCT ON (id) * FROM ranked
+                    WHERE id NOT IN (SELECT id FROM primary_hits)
+                      AND (hinted OR (semantic >= 0.30 AND EXISTS (SELECT 1 FROM primary_hits WHERE semantic >= 0.50)
+                           AND semantic >= (SELECT max(semantic) FROM primary_hits) - 0.27))
+                    ORDER BY id, hinted DESC, score DESC, ordinal
+                ), shortlist AS (
+                    SELECT * FROM possible_extra ORDER BY hinted DESC,score DESC,id LIMIT 8
                 ), extra AS (
-                    SELECT DISTINCT ON (id) * FROM ranked WHERE hinted AND id NOT IN (SELECT id FROM primary_hits)
-                    ORDER BY id, score DESC, ordinal
+                    SELECT s.* FROM shortlist s
+                    WHERE s.hinted OR ((SELECT count(*) FROM primary_hits)=1
+                        AND (s.excerpt ~ '[㐀-鿿]') <> (SELECT p.excerpt ~ '[㐀-鿿]' FROM primary_hits p LIMIT 1))
+                    OR EXISTS (
+                        SELECT 1 FROM primary_hits p
+                        JOIN note_chunks pc ON pc.memory_id=p.id AND pc.ordinal=p.ordinal AND pc.model=:model
+                        JOIN note_chunks sc ON sc.memory_id=s.id AND sc.ordinal=s.ordinal AND sc.model=:model
+                        WHERE p.semantic >= 0.45 AND (sc.embedding <=> pc.embedding) <= 0.55)
                 ), candidates AS (
-                    SELECT * FROM primary_hits UNION ALL (SELECT * FROM extra ORDER BY score DESC,id LIMIT 2)
+                    SELECT *, false AS supplementary FROM primary_hits
+                    UNION ALL (SELECT *, true FROM extra ORDER BY hinted DESC,score DESC,id LIMIT 2)
                 )
-                SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted FROM candidates ORDER BY score DESC,id
+                SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted OR supplementary FROM candidates ORDER BY score DESC,id
                 """).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),

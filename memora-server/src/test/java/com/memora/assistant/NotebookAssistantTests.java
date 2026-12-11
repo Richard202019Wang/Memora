@@ -53,6 +53,36 @@ class NotebookAssistantTests {
     }
 
     @Test
+    void anImpossibleImageActionFallsBackToTheTextEvidence() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var hit = new NoteIndex.Hit(5, "Check-in", "The spare key is in the drawer.", .73,
+                List.of("Check-in", "The spare key is in the drawer."));
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(hit));
+        when(index.stillCurrent("alice", hit)).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(response("OPEN_IMAGE"), response("{\"line\":2,\"answer\":\"in the drawer\"}"));
+        var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did I leave the key?", "en");
+        assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().id()).containsExactly(tuple("in the drawer", 5L));
+    }
+
+    @Test
+    void readsALongerWrittenNoteAndSelectsTheEvidenceInOneCall() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var hit = new NoteIndex.Hit(5, "Trip", "The key is in the drawer. The lodge faces the lake.", .73,
+                List.of("Trip", "The key is in the drawer.", "The lodge faces the lake."));
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(hit));
+        when(index.stillCurrent("alice", hit)).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"line\":2,\"answer\":\"in the drawer\"}"));
+        var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did I leave the key?", "en");
+        assertThat(answer.findings()).extracting(f -> f.text(), f -> f.source().quote())
+                .containsExactly(tuple("in the drawer", "The key is in the drawer."));
+        verify(chat).call(any(Prompt.class));
+    }
+
+    @Test
     void semanticRankingPreviewsOnlyASeparatedMatchAndKeepsStrongAlternatives() {
         var visit = new NoteIndex.Hit(1, "Dinner", "We ate out.", 0.68);
         var recipe = new NoteIndex.Hit(2, "Cooking", "Season the rice.", 0.52);
@@ -90,7 +120,7 @@ class NotebookAssistantTests {
         when(index.readyForSearch("alice")).thenReturn(true);
         when(index.retrieve("alice", q)).thenReturn(List.of(literal, semantic));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
-        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"山岚\",\"2\":\"\"}"), response("{\"line\":2,\"answer\":\"Juniper\"}"));
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"山岚\",\"2\":\"\"}"), response("\"Juniper\""));
         var answer = new NotebookAssistant(index, chat, "local").ask("alice", q, "zh");
         assertThat(answer.status()).isEqualTo("multipleNames");
         assertThat(answer.findings()).extracting(f -> f.text()).containsExactly("山岚", "Juniper");
@@ -105,10 +135,26 @@ class NotebookAssistantTests {
         when(index.readyForSearch("alice")).thenReturn(true);
         when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(meal, recipe));
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
-        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"\"}"), response("{\"line\":0,\"answer\":\"\"}"));
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"Miku\",\"2\":\"\"}"), response("\"\""), response("{\"line\":0,\"answer\":\"\"}"));
         var answer = new NotebookAssistant(index, chat, "local").ask("alice", "Where did we go for sushi?", "en");
         assertThat(answer.findings()).extracting(f -> f.source().id()).containsExactly(1L);
-        verify(chat, times(2)).call(any(Prompt.class));
+        verify(chat, times(3)).call(any(Prompt.class));
+    }
+
+    @Test
+    void independentlyChecksBothSourcesWhenTheFirstReaderLeavesBothEmpty() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var first = new NoteIndex.Hit(1, "My birthday", "It is February 19.", .64);
+        var second = new NoteIndex.Hit(2, "Another birthday", "It is December 31.", .53);
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(first, second));
+        when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
+        when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"\",\"2\":\"\"}"),
+                response("\"February 19\""), response("\"\""), response("{\"line\":1,\"answer\":\"December 31\"}"));
+        var result = new NotebookAssistant(index, chat, "local").ask("alice", "When are the birthdays?", "en");
+        assertThat(result.findings()).extracting(f -> f.text(), f -> f.source().id(), f -> f.source().quote())
+                .containsExactly(tuple("February 19", 1L, first.excerpt()), tuple("December 31", 2L, second.excerpt()));
     }
 
     @Test

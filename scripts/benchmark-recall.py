@@ -31,8 +31,8 @@ def reset_runtime(port, preload):
             raise TimeoutError("The test runtime still has models loaded.")
         time.sleep(0.25)
     if preload:
-        post("embed", {"model": "qwen3-embedding:0.6b", "input": "."})
-        post("chat", {"model": "qwen2.5:3b", "messages": [], "stream": False, "options": {"num_ctx": 4096, "num_thread": 8}})
+        runtime_setup = runpy.run_path(str(Path(__file__).with_name("preload-ollama.py")))
+        runtime_setup["preload"](port)
 
 
 if __name__ == "__main__":
@@ -53,8 +53,9 @@ if __name__ == "__main__":
         reset_runtime(args.preload_port, preload=True)
 
     ask = checks["ask"]
-    ask(owner, "我之前记的那家店叫什么？", {cafe, dinner})
-    ask(owner, "What was that shop called again?", {cafe, dinner}, "en")
+    names = {cafe: ["山岚"], dinner: ["Juniper"]}
+    ask(owner, "我之前记的那家店叫什么？", set(names), source_facts=names)
+    ask(owner, "What was that shop called again?", set(names), "en", source_facts=names)
     ask(owner, "周六还想回哪家咖啡馆来着？", {cafe}, fact="山岚")
     ask(owner, "When do I celebrate my birthday?", {birthday}, "en")
     ask(owner, "我们有记下咖啡的价格吗？", set())

@@ -62,12 +62,5 @@ PY
 # Start loading the two text models while Spring Boot starts. These local
 # requests contain no notes or questions and run only on a fresh managed daemon.
 if [ "$native_started" = 1 ]; then
-    preload() {
-        curl -fsS --max-time 90 -H 'Content-Type: application/json' --data "$2" \
-            "http://127.0.0.1:11434/api/$1" -o /dev/null
-    }
-    (
-        preload embed '{"model":"qwen3-embedding:0.6b","input":"."}'
-        preload chat '{"model":"qwen2.5:3b","messages":[],"stream":false,"options":{"num_ctx":4096,"num_thread":8}}'
-    ) </dev/null >.memora-ollama/preload.log 2>&1 &
+    nohup python3 scripts/preload-ollama.py </dev/null >.memora-ollama/preload.log 2>&1 &
 fi

@@ -7,7 +7,7 @@ import urllib.request
 
 support = runpy.run_path(str(Path(__file__).with_name("check-assistant.py")))
 
-def ask(owner, question, expected, language="zh", fact=None):
+def ask(owner, question, expected, language="zh", fact=None, source_facts=None):
     req = urllib.request.Request(support["BASE"] + "assistant/stream",
         json.dumps(dict(question=question, language=language)).encode(),
         {"X-CSRF-TOKEN": owner.csrf, "Content-Type": "application/json"})
@@ -34,6 +34,10 @@ def ask(owner, question, expected, language="zh", fact=None):
     assert ids == expected and (passage is None or passage in expected), (question, result, passage)
     if fact:
         assert any(fact in f["text"] for f in result["findings"]), (question, result)
+    if source_facts:
+        for finding in result["findings"]:
+            variants = source_facts[finding["source"]["id"]]
+            assert any(value in finding["text"] for value in variants), (question, finding)
     return passage
 
 
@@ -68,3 +72,33 @@ if __name__ == "__main__":
     ask(owner, "我那个出国要带的证件收哪儿了", {passport})
     ask(owner, "寿司饭要放多少醋？", {recipe})
     ask(owner, "我哪天打的网球？", set())
+
+    places = support["Client"]()
+    places.register()
+    cafe = places.note("周末的片段", "上次去的咖啡馆叫山岚，周六再去。")
+    dinner = places.note("Dinner", "Juniper is a small restaurant by the station.")
+    unrelated = places.note("Birthday", "My birthday is in February.")
+    wait_until_prepared(places, [cafe, dinner, unrelated])
+    ask(places, "想再去我记过的那两家吃东西的地方，它们叫什么名字？", {cafe, dinner},
+        source_facts={cafe: ["山岚"], dinner: ["Juniper"]})
+    noodles = places.note("Brunch", "第三家是面馆松竹，在公园旁边。")
+    wait_until_prepared(places, [cafe, dinner, noodles, unrelated])
+    names = {cafe: ["山岚"], dinner: ["Juniper"], noodles: ["松竹"]}
+    ask(places, "之前记过哪些店，名字都是什么来着？", set(names), source_facts=names)
+    ask(places, "I saved some places to eat or get coffee. What were their names?", set(names), "en", source_facts=names)
+
+    dates = support["Client"]()
+    dates.register()
+    mine = dates.note("我的生日", "我的生日是2月19日。")
+    other_birthday = dates.note("小焦躁生日", "生日是12月31日。")
+    postage = dates.note("寄件", "寄件日期是3月4日。")
+    wait_until_prepared(dates, [mine, other_birthday, postage])
+    birthdays = {mine: ["2月19日", "February 19"], other_birthday: ["12月31日", "December 31"]}
+    ask(dates, "When were those birthdays I wrote down?", set(birthdays), "en", source_facts=birthdays)
+
+    travel = support["Client"]()
+    travel.register()
+    lodge = travel.note("Check-in at Cedar Lodge", "At Cedar Lodge I left the spare key at the reception drawer. "
+                        "The entrance faces the garden. The clerk wrote the check-in details on paper.")
+    wait_until_prepared(travel, [lodge])
+    ask(travel, "When I checked in at Cedar Lodge, where did the spare key end up?", {lodge}, "en", fact="reception drawer")

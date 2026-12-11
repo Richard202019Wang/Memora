@@ -9,6 +9,16 @@ for ((i=0; i+1<${#args[@]}; i++)); do
         break
     fi
 done
+# Chat can reuse short instruction prefixes. Embeddings and one-off photo
+# captions do not need an archive of earlier prompts.
+prompt_cache_mib=128
+for arg in "${args[@]}"; do
+    if [[ $arg == --embedding || $arg == --mmproj ]]; then
+        prompt_cache_mib=0
+        break
+    fi
+done
+args+=(--cache-ram "$prompt_cache_mib")
 # Docker retains its normal CPU kernels. On macOS without Metal, map the
 # shared weights directly and avoid repacking them into a second RAM buffer.
 if [[ ${MEMORA_NATIVE_CPU:-0} == 1 ]]; then

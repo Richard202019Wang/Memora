@@ -1,0 +1,1 @@
+Return the shortest exact words answering the question from this note. An empty string means there is no evidence.
