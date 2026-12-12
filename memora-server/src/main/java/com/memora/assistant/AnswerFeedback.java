@@ -211,7 +211,13 @@ class AnswerFeedback {
         // Apply only explicit decisions. New evidence still comes through the normal reader.
         var findings = new LinkedHashMap<Long, NotebookAssistant.Finding>();
         for (var source : snapshot.citations()) findings.put(source.source().id(), source);
-        for (var finding : current.findings()) findings.put(finding.source().id(), finding);
+        // A draft based on the pre-correction set can contradict newly restored evidence.
+        // Keep every additional citation, but show verbatim evidence beside a written correction.
+        for (var finding : current.findings()) {
+            var source = finding.source();
+            if (saved.answer().isBlank()) findings.put(source.id(), finding);
+            else findings.putIfAbsent(source.id(), new NotebookAssistant.Finding(source.quote(), source));
+        }
         for (var rejected : saved.rejected()) findings.remove(rejected.id());
         return new NotebookAssistant.Answer("answered", List.copyOf(findings.values()),
                 new Correction(saved.id(), saved.question(), saved.answer(), saved.reason()));
