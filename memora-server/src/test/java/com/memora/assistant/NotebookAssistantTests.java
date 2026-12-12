@@ -13,6 +13,42 @@ import static org.mockito.Mockito.*;
 
 class NotebookAssistantTests {
     @Test
+    void nearestTextWithoutAnAnchorNeedsIndependentSupport() {
+        var index = mock(NoteIndex.class);
+        var reader = mock(ShortNoteReader.class);
+        var assistant = new NotebookAssistant(index, mock(ChatModel.class), reader, "local");
+        var weak = new NoteIndex.Hit(7, "Travel", "The ferry is on Tuesday.", .31, List.of(), false, true);
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(List.of(weak));
+        when(index.stillCurrent("alice", weak)).thenReturn(true);
+        when(reader.supports(weak, "When is the show?")).thenReturn(ShortNoteReader.Support.NO);
+        assertThat(assistant.ask("alice", "When is the show?", "en").findings()).isEmpty();
+        when(reader.supports(weak, "When do we sail?")).thenReturn(ShortNoteReader.Support.YES);
+        when(reader.select(List.of(weak), "When do we sail?")).thenReturn(List.of(weak));
+        assertThat(assistant.ask("alice", "When do we sail?", "en").findings())
+                .extracting(f -> f.source().id()).containsExactly(7L);
+    }
+
+    @Test
+    void nameTemplatesAndUnfamiliarWordingUseTheSameEvidenceSelection() {
+        var index = mock(NoteIndex.class);
+        var chat = mock(ChatModel.class);
+        var reader = mock(ShortNoteReader.class);
+        var hits = List.of(new NoteIndex.Hit(1, "工具", "我给那台旧收音机起名叫星火。", .65));
+        when(index.readyForSearch("alice")).thenReturn(true);
+        when(index.retrieve(eq("alice"), anyString())).thenReturn(hits);
+        when(index.stillCurrent("alice", hits.getFirst())).thenReturn(true);
+        var assistant = new NotebookAssistant(index, chat, reader, "local");
+        for (String question : List.of("那台收音机叫什么？", "我给听广播的老伙计取了个啥外号来着？")) {
+            when(reader.select(hits, question)).thenReturn(hits);
+            var result = assistant.ask("alice", question, "zh");
+            assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(1L);
+            verify(reader).select(hits, question);
+        }
+        verifyNoInteractions(chat);
+    }
+
+    @Test
     void oneSelectionReturnsTheWholeLocationFromEachCurrentSource() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
@@ -173,7 +209,7 @@ class NotebookAssistantTests {
         when(index.stillCurrent(eq("alice"), any())).thenReturn(true);
         when(chat.call(any(Prompt.class))).thenReturn(response("{\"1\":\"山岚\",\"2\":\"\"}"), response("\"Juniper\""));
         var answer = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "local").ask("alice", q, "zh");
-        assertThat(answer.status()).isEqualTo("multipleNames");
+        assertThat(answer.status()).isEqualTo("answered");
         assertThat(answer.findings()).extracting(f -> f.text()).containsExactly("山岚", "Juniper");
     }
 

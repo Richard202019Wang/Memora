@@ -22,11 +22,11 @@ class NoteIndex {
     // The margin widens candidate review only; the source still has to answer the question.
     private static final double RECALL_MARGIN = 0.01;
     record Note(long id, String title, String content, String ocrText, String description, boolean image) {}
-    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean hinted) {
+    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean supplementary) {
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
             this(id, title, excerpt, similarity, evidenceLines, hasImage, false);
         }
-        boolean worthReview() { return hinted || similarity >= 0.45 - RECALL_MARGIN; }
+        boolean worthReview() { return supplementary || similarity >= 0.45 - RECALL_MARGIN; }
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines) {
             this(id, title, excerpt, similarity, evidenceLines, false);
         }
@@ -209,14 +209,6 @@ class NoteIndex {
         return List.copyOf(terms);
     }
 
-    String photoReadiness(String owner) {
-        return db.sql("""
-                SELECT CASE WHEN count(*) = 0 THEN 'insufficient'
-                    WHEN count(*) = sum(CASE WHEN analysis_status='pending' THEN 1 ELSE 0 END) THEN 'photoPending'
-                    ELSE 'searchable' END FROM memories WHERE owner_name=? AND image_type IS NOT NULL
-                """).param(owner).query(String.class).single();
-    }
-
     private record Query(String owner, String text) {}
     // This service uses one embedding model for its lifetime. Only question vectors are reusable across note edits.
     private final java.util.Map<Query, String> questionVectors = java.util.Collections.synchronizedMap(
@@ -234,20 +226,15 @@ class NoteIndex {
         long vectorReady = System.nanoTime();
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
-        // Hints may add overlooked candidates. They never filter the whole-question search.
-        var pattern = PhotoLookup.subject(question).map(KeywordLookup::literal)
-                .or(() -> NameRecall.parse(question).map(NameRecall::categoryPattern))
-                .orElseGet(() -> KeywordLookup.pattern(question));
         var hits = db.sql("""
                 WITH scores AS (
                     SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines, m.image_type IS NOT NULL AS has_image,
-                      CASE WHEN :hint = '' THEN false ELSE regexp_like(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), :hint, 'i') END AS hinted,
                       1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
-                      ts_rank_cd(to_tsvector('english', m.title || ' ' || c.excerpt),
+                      ts_rank_cd(to_tsvector('english', concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description)),
                                  websearch_to_tsquery('english', :words)) AS lexical,
                       (SELECT count(*) FROM regexp_split_to_table(:grams, ' ') g
-                       WHERE g <> '' AND strpos(m.title || ' ' || c.excerpt, g) > 0) AS overlap,
-                      strpos(lower(m.title || ' ' || c.excerpt), lower(:question)) > 0 AS exact
+                       WHERE g <> '' AND strpos(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), g) > 0) AS overlap,
+                      strpos(lower(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description)), lower(:question)) > 0 AS exact
                     FROM memories m JOIN note_chunks c ON c.memory_id=m.id
                     WHERE m.owner_name=:owner AND c.model=:model
                 ), ranked AS (
@@ -262,31 +249,41 @@ class NoteIndex {
                 ), other_script AS (
                     SELECT r.id, r.ordinal, r.semantic, max(r.semantic) OVER () AS peak
                     FROM ranked r CROSS JOIN anchors a
-                    WHERE (SELECT count(*) FROM anchors) = 1 AND a.semantic >= 0.50 - :margin
+                    WHERE (SELECT count(*) FROM anchors) = 1 AND a.semantic >= 0.45 - :margin
                       AND (r.excerpt ~ '[㐀-鿿]') <> (a.excerpt ~ '[㐀-鿿]')
                 ), possible_extra AS (
                     SELECT DISTINCT ON (id) * FROM ranked
                     WHERE id NOT IN (SELECT id FROM best)
-                      AND (hinted OR (semantic >= 0.30 - :margin AND EXISTS (SELECT 1 FROM anchors WHERE semantic >= 0.50 - :margin)
+                      AND ((semantic >= 0.30 - :margin AND EXISTS (SELECT 1 FROM anchors WHERE score >= 0.50 - :margin)
                            AND semantic >= (SELECT max(semantic) FROM anchors) - 0.27 - :margin)
                            OR (id,ordinal) IN (SELECT id,ordinal FROM other_script
                                WHERE semantic >= 0.25 AND semantic >= 0.9 * peak))
-                    ORDER BY id, hinted DESC, score DESC, ordinal
+                    ORDER BY id, score DESC, ordinal
                 ), extra AS (
                     SELECT s.* FROM possible_extra s
-                    WHERE s.hinted OR ((SELECT count(*) FROM anchors)=1
+                    WHERE ((SELECT count(*) FROM anchors)=1
                         AND (s.excerpt ~ '[㐀-鿿]') <> (SELECT p.excerpt ~ '[㐀-鿿]' FROM anchors p LIMIT 1))
                     OR EXISTS (
                         SELECT 1 FROM anchors p
                         JOIN note_chunks pc ON pc.memory_id=p.id AND pc.ordinal=p.ordinal AND pc.model=:model
                         JOIN note_chunks sc ON sc.memory_id=s.id AND sc.ordinal=s.ordinal AND sc.model=:model
-                        WHERE p.semantic >= 0.45 - :margin AND (sc.embedding <=> pc.embedding) <= 0.55 + :margin)
+                        -- Lexical evidence can make a note a useful neighbor even if
+                        -- its vector alone falls short. Keep the same semantic safeguards
+                        -- on the added passage and on its distance from this anchor.
+                        WHERE p.score >= 0.45 - :margin AND (sc.embedding <=> pc.embedding) <= 0.55 + :margin)
+                ), nearest AS (
+                    -- Give unfamiliar wording a chance even when no passage clears the normal cutoffs.
+                    SELECT DISTINCT ON (id) * FROM ranked
+                    WHERE NOT EXISTS (SELECT 1 FROM best)
+                      AND semantic >= (SELECT max(semantic) FROM ranked) - 0.04
+                    ORDER BY id, semantic DESC, ordinal
                 ), candidates AS (
                     SELECT *, false AS supplementary FROM best
                     UNION ALL SELECT *, true FROM extra
+                    UNION ALL SELECT *, true FROM nearest
                 )
-                SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted OR supplementary FROM candidates ORDER BY score DESC,id
-                """).param("margin", RECALL_MARGIN).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                SELECT id,title,excerpt,semantic,answer_lines,has_image,supplementary FROM candidates ORDER BY score DESC,id
+                """).param("margin", RECALL_MARGIN).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
                         rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list();

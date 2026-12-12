@@ -1,6 +1,7 @@
 """Prepare fixed recall instructions on a local Ollama runtime before the first user question."""
 import argparse
 import json
+import os
 from pathlib import Path
 import urllib.request
 
@@ -16,12 +17,14 @@ def preload(port):
             if content.get("error"):
                 raise RuntimeError(content["error"])
 
-    post("embed", {"model": "qwen3-embedding:0.6b", "input": "Prepare the local index to retrieve personal notes."})
     for name, user_prefix in (("text-passage", "Text only\n1."), ("copied-span", "Note: "), ("candidates", "Question: ")):
         instructions = (PROMPTS / (name + ".txt")).read_text(encoding="utf-8").strip()
-        post("chat", {"model": "qwen2.5:3b", "stream": False,
+        post("chat", {"model": os.environ.get("SPRING_AI_OLLAMA_CHAT_MODEL", "qwen3:4b-instruct"), "stream": False,
                       "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": user_prefix}],
                       "options": {"temperature": 0, "num_ctx": 4096, "num_thread": 8, "num_predict": 1}})
+
+    # The chat model can evict the previous embedding runner when switching readers.
+    post("embed", {"model": "qwen3-embedding:0.6b", "input": "Prepare the local index to retrieve personal notes."})
 
 
 if __name__ == "__main__":

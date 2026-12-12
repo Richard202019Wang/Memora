@@ -3,7 +3,6 @@ set -eu
 cd "$(dirname "$0")"
 ready() { curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; }
 
-native_started=0
 if ! ready; then
     if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] && [ -x .memora-ollama/ollama ]; then
         # The native runner may see Metal in Terminal but only CPU in a restricted session.
@@ -27,7 +26,6 @@ if ! ready; then
             attempts=$((attempts + 1))
             sleep 1
         done
-        native_started=1
     else
         docker compose --profile ai up -d --build ollama
         attempts=0
@@ -40,12 +38,14 @@ if ! ready; then
 fi
 python3 - <<'PY'
 import json
+import os
 import urllib.request
 
 base = "http://127.0.0.1:11434/api/"
 with urllib.request.urlopen(base + "tags", timeout=10) as response:
     installed = {record["name"] for record in json.load(response)["models"]}
-for model in ("qwen2.5:3b", "qwen3-embedding:0.6b", "qwen3-vl:2b"):
+chat = os.environ.get("SPRING_AI_OLLAMA_CHAT_MODEL", "qwen3:4b-instruct")
+for model in (chat, "qwen3-embedding:0.6b", "qwen3-vl:2b"):
     if model in installed:
         continue
     print("Downloading " + model, flush=True)
@@ -59,8 +59,10 @@ for model in ("qwen2.5:3b", "qwen3-embedding:0.6b", "qwen3-vl:2b"):
             raise RuntimeError("Incomplete download for " + model)
 print("Local models are ready.")
 PY
-# Start loading the two text models while Spring Boot starts. These local
-# requests contain no notes or questions and run only on a fresh managed daemon.
-if [ "$native_started" = 1 ]; then
+# Warm the selected reader even when reusing an existing Ollama service.
+# No saved notes are sent. Keep the web startup independent of model loading.
+if [ -d .memora-ollama ]; then
     nohup python3 scripts/preload-ollama.py </dev/null >.memora-ollama/preload.log 2>&1 &
+else
+    python3 scripts/preload-ollama.py </dev/null &
 fi
