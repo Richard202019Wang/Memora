@@ -610,6 +610,7 @@ function renderLanguage() {
   renderDraftImage();
   renderNotes();
   if (reader.open && reading) openReader(reading);
+  document.dispatchEvent(new Event('memora:language'));
 }
 
 let photoPoll;
@@ -744,6 +745,9 @@ async function loadSession() {
   logout.hidden = !access.hidden;
   accountLink.hidden = !session.username;
   document.body.classList.toggle('guest', !session.username);
+  if (session.username) {
+    document.dispatchEvent(new CustomEvent('memora:signed-in', {detail: {username: session.username}}));
+  }
   accountLink.querySelector('.monogram').textContent = session.username?.[0].toUpperCase() || '';
   await showRoute();
   if (session.needsUsername) profile.elements.username.focus();
