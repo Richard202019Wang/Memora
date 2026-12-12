@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 4 · Bilingual web app.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
+**Local release · Bilingual web app.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -16,7 +16,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 2 · Persistence and accounts ✓ | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
 | 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
 | 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
-| 5 · Mobile and media (in progress) | Mobile web, file import, native app planned | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
+| 5 · Mobile and media | Private HTTPS, paired mobile web app, local file and voice import. Physical device validation pending. | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits (in progress) | Image quotas, local snapshots and restore checks. Redis and deduplication deferred. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing (in progress) | Local index worker and database backlog. Distributed workers deferred. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring (in progress) | GitHub Actions, local health check and Prometheus text snapshots. Cluster and tracing deferred. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
@@ -42,7 +42,9 @@ Search across the account's notes, including older entries, OCR and photo captio
 
 ### Phase 5 · Mobile web and text import
 
-The responsive client includes bottom navigation on small screens, a web app manifest, home-screen icons and collection and question shortcuts on supported browsers. There is no offline database or service worker caching private pages. The default server listens on the Mac's loopback interface. Phone access requires a separately configured secure connection to the server. A native app, PDF and voice ingestion remain planned.
+The responsive client includes bottom navigation on small screens, a web app manifest, home-screen icons and collection and question shortcuts on supported browsers. Double-click **Connect Phone.command** for the [private HTTPS phone setup](docs/phone.md). The phone can save an offline text draft for later import. Private pages stay out of browser caches. Native store distribution is outside the local web release.
+
+In the editor, add a web address or import text from a selectable PDF or voice recording. See [local media setup](docs/media.md) for the optional macOS tools. Review the text before saving. Original audio and PDF files are not retained.
 
 In a blank note, select **Import text or Markdown** to preview one UTF-8 `.txt` or `.md` file, up to 10,000 characters. The file is decoded on the device. Only the text and title are saved after confirmation. The editor keeps existing drafts intact and displays Markdown as plain text.
 

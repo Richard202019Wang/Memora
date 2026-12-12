@@ -23,3 +23,7 @@ client_secret*.json
 *.dump.sha256
 node_modules/
 __pycache__/
+
+# Local phone pairing and offline transcription
+.memora-phone/
+.memora-media/

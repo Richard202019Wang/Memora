@@ -773,7 +773,8 @@ async function loadSession() {
   if (!response.ok) throw new Error();
   const session = await response.json();
   csrfToken = session.csrfToken;
-  providers = session.providers;
+  // The local Google client is registered for the Mac's loopback callback only.
+  providers = ['8443', '18443'].includes(location.port) ? {} : session.providers;
   mailMode = session.mailMode;
   renderAuthOptions();
   document.querySelector('#identity').textContent = session.username || '';
@@ -1148,3 +1149,8 @@ window.addEventListener('storage', event => {
 renderLanguage();
 loadSession().catch(() => authStatus.textContent = text('offline'));
 if (new URLSearchParams(location.search).get('login') === 'failed') authStatus.textContent = text('socialError');
+
+// The bridge accepts this request only after pairing. A fresh visit checks pairing again.
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* The web app remains usable online. */ });
+}
