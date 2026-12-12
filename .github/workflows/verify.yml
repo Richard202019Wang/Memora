@@ -20,6 +20,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Typecheck, bundle and test React
+        run: |
+          ./web/build.sh
+          npm test --prefix web
       - name: Check static resources and scripts
         run: ./scripts/check-client.sh
       - name: Test the private phone gateway

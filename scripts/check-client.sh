@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-for file in start*.sh scripts/*.sh; do
+for file in web/build.sh start*.sh scripts/*.sh; do
     sh -n "$file"
 done
 client=memora-server/src/main/resources/static
@@ -31,7 +31,8 @@ class Page(HTMLParser):
         for attribute in ("href", "src"):
             url = attrs.get(attribute, "")
             if url.startswith("/"):
-                assert (static / url[1:]).is_file(), f"Missing static asset {url}"
+                root = Path("memora-server/target/classes/static") if url == "/assets/memora.js" else static
+                assert (root / url[1:]).is_file(), f"Missing static asset {url}. Run web/build.sh first."
 
 Page().feed((static / "index.html").read_text())
 for file in (static / "assets").glob("*.svg"):

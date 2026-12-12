@@ -204,6 +204,7 @@ async function library(test, other) {
   await add(test, '海边速写', '周六带上速写本，去灯塔看日落。');
   const image = await ticket(page);
   await click('#new-note');
+  await page.locator('#composer[open] .photo-picker').waitFor();
   for (const kind of ['paste', 'drop']) {
     await page.evaluate(({kind, data}) => {
       const file = new File([Uint8Array.from(atob(data), char => char.charCodeAt(0))], 'test.png', {type: 'image/png'});
@@ -437,7 +438,7 @@ async function preferences(test, other) {
   await click('#ask-link');
   assert.equal(await page.locator('#answer-language').inputValue(), 'zh');
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('#answer-language').value === 'zh');
+  await page.waitForFunction(() => document.querySelector('#answer-language')?.value === 'zh');
   assert.equal((await other.user.api('profile/preferences')).answerLanguage, 'auto');
   await user.api('profile/preferences', 'PUT', {answerLanguage: 'invalid'}, 400);
   await click('#account-link');

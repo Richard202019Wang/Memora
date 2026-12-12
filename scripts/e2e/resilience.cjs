@@ -2,7 +2,7 @@
 const {chromium} = require('playwright-core');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../../memora-server/src/main/resources/static');
+const root = path.resolve(__dirname, '../../memora-server/target/classes/static');
 
 async function run(browser, zh) {
   const page = await browser.newPage({viewport: zh ? {width: 320, height: 780} : {width: 1160, height: 820}});

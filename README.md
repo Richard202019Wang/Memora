@@ -8,25 +8,29 @@ Memora is a self-hosted personal knowledge app. The goal is to save a note, scre
 
 ## Development roadmap
 
-Each phase has a result you can verify. The client uses plain HTML, CSS, and JavaScript served by Spring Boot. The [mobile release checklist](docs/mobile-release.md) records what was tested and which steps require a real phone.
+Each phase has a result you can verify. Spring Boot serves a same-origin [React and TypeScript web client](web/README.md). The [mobile release checklist](docs/mobile-release.md) records what was tested and which steps require a real phone.
 
 | Phase | Scope | Completion criteria |
 | --- | --- | --- |
 | 1 · Notes API ✓ | Java 21, Spring Boot, Maven | Create, list, read, edit, and delete notes. Test validation and missing IDs. |
 | 2 · Persistence and accounts ✓ | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
 | 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
-| 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
+| 4 · Web app ✓ | Responsive bilingual web interface | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media | Private HTTPS, paired mobile web app, local file and voice import. Physical device validation pending. | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits | Bounded Redis question vectors, image deduplication, quotas and encrypted recovery. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing | Worker pool, durable imports, retry receipts and background indexing. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring | GitHub Actions, request timing, private Prometheus and a local Kubernetes scaling test. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
 | 9 · Release validation | Bilingual acceptance, mixed load, worker restarts, TLS pairing and recovery. Physical phone check pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
 
+### Phase 11 · React web client
+
+The [typed client](web/README.md) keeps the yellow board, editor, photo and media imports, account screens, streaming answers and feedback on one Spring Boot origin. Maven builds the client before packaging the JAR. The first build needs access to the npm registry. The installed application has no separate Node service. The proposed Phase 10 domain and external access remain deferred.
+
 A later extension could extract places from saved items and show them on a private map.
 
 ## Quick start
 
-Use JDK 21, Maven 3.9.x, Docker Compose v2, Python 3, curl, OpenSSL, shasum, and Tesseract OCR (on macOS, run `brew install tesseract`). Start Docker Desktop, then run this command from the repository root on macOS or Linux.
+Use JDK 21, Maven 3.9.x, Node.js 24 with npm, Docker Compose v2, Python 3, curl, OpenSSL, shasum, and Tesseract OCR (on macOS, run `brew install tesseract`). Start Docker Desktop, then run this command from the repository root on macOS or Linux.
 
 ```sh
 ./start.sh
@@ -279,7 +283,7 @@ To repeat the integration check, run a separate app instance on port 18080 with 
 
 ## Phase 8 · Build checks and diagnostics
 
-Run `./scripts/check-client.sh` with Node, sh and Python 3 to validate client and script syntax, icon dimensions and references. The GitHub Actions workflow runs the checks and a Java 21 Maven verification on pull requests and pushes to main. Its tests use synthetic data and H2. Live PostgreSQL, Ollama and browser checks run separately on the test Mac.
+Run `./web/build.sh` followed by `./scripts/check-client.sh` with Node, sh and Python 3 to validate client and script syntax, icon dimensions and references. The GitHub Actions workflow runs the checks and a Java 21 Maven verification on pull requests and pushes to main. Its tests use synthetic data and H2. Live PostgreSQL, Ollama and browser checks run separately on the test Mac.
 
 Run `python3 scripts/health.py` to check the local session endpoint, Compose PostgreSQL readiness, installed Ollama models and model residency. `--prometheus` prints one text snapshot to standard output. These probes do not run inference, read notes or start a public listener. A ready session and installed models cannot establish answer quality. The checks assume the default single-host installation.
 
