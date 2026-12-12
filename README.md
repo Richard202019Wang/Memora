@@ -90,6 +90,8 @@ Google is the only third-party sign-in option. Email registration remains availa
 
 ## Personal profile and security
 
+Choose a default answer language in **My profile**. The default follows your account across sign-ins and devices. The language selector on **Ask my notes** temporarily overrides this preference without changing the saved default. Original notes, quotations and your corrections stay in the language you wrote them in.
+
 Open [My profile](http://127.0.0.1:8080/#profile) from the header after signing in. Edit your display name and bio without changing the unique username that owns your notes. Your profile shows your email address, total saved notes, Google connection, and Memora password status. Profiles are private.
 
 - **Google-first accounts** can set a Memora password with a six-digit code sent to the verified mailbox on file. This adds password sign-in to the same notebook.
@@ -272,6 +274,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Set the optional `scanAll` flag to check every indexed passage. Returns `indexing`, `answered`, `insufficient`, `needSubject`, `multipleNames`, or `photoPending` when all photos are awaiting analysis and none yet matches the lookup. Retry after an indexing batch. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
+| GET, PUT | `/api/v1/profile/preferences` | Read or save the current account's `answerLanguage` (auto, en or zh). |
 | GET, POST | `/api/v1/assistant/feedback` | List your feedback or submit a rating or correction with source IDs. |
 | GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the last revision on edits. |
 | GET | `/api/v1/assistant/feedback/notes` | Search your notebook for supporting sources by `q`, up to 50 at a time. |
