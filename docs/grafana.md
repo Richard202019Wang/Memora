@@ -2,6 +2,8 @@
 
 [Open the Memora dashboard](http://127.0.0.1:13000/d/memora-overview/memora) on the Mac. It uses the existing Prometheus collector. No Grafana Cloud account, API key, login or plugin installation is required. The dashboard and queries are in [overview.json](../docker/monitor/grafana/boards/overview.json).
 
+The optional [Phase 19 Tempo overlay](tracing.md) adds per-request traces. If you use it, include `-f compose.trace.yaml` after `-f compose.monitor.yaml` in the startup commands below to keep the trace viewer provisioned.
+
 ## Start and stop
 
 Enable the private metrics token once using the [monitoring guide](monitoring.md). After that, `./start.sh` starts Prometheus and launches Grafana alongside the app. The first launch downloads a pinned Grafana image. A failed download leaves the notebook and Prometheus available. If Prometheus is already running, start just Grafana from the repository root.
@@ -33,4 +35,4 @@ To skip the viewer on subsequent launches, set `MEMORA_GRAFANA_ENABLED=false` in
 
 Grafana binds only to `127.0.0.1:13000` and grants anonymous Viewer access to local users. Local users can query **all series** from its data source. Keep this collector dedicated to Memora and do not expose the dashboard or Prometheus through a tunnel or the phone bridge. The initial admin account, self-registration, analytics and automatic plugin installs are disabled. The Grafana process receives no Memora passwords or metrics token. The dashboards and data source configuration are mounted read-only. Edit the JSON in the repository to make lasting changes.
 
-Grafana uses temporary local storage and reads time series from Prometheus through the Compose network. Restarting Grafana reprovisions the dashboard. Prometheus keeps at most a day of temporary history, subject to its storage limit. Restarting the collector clears its in-memory storage.
+With [tracing](tracing.md) enabled, local viewers can also query the shared Tempo data source. Grafana uses temporary local storage and reads time series from Prometheus through the Compose network. Restarting Grafana reprovisions the dashboard. Prometheus keeps at most a day of temporary history, subject to its storage limit. Restarting the collector clears its in-memory storage.

@@ -40,7 +40,7 @@ The standard web service runs a dedicated import worker. For a separate worker p
 
 ```sh
 java -Dloader.main=com.memora.batch.BatchWorker \
-  -cp memora-server/target/memora-server-0.2.1-SNAPSHOT.jar \
+  -cp memora-server/target/memora-server.jar \
   org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
