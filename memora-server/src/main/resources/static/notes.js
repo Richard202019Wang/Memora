@@ -1,5 +1,6 @@
 const strings = {
   en: {
+    quotaExceeded: 'This photo would exceed your storage limit. Try a smaller file or free up space.',
     importText: 'Import text or Markdown', importError: 'Choose a valid UTF-8 .txt or .md file with up to 10,000 characters.',
     importBusy: 'Start a blank note to import a file. Your draft is unchanged.',
     motto: 'A place to remember.', promise: 'Your notes, photos and the stories in between.',
@@ -69,6 +70,7 @@ const strings = {
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
+    quotaExceeded: '图片会超出存储上限，请选择较小的文件或释放空间。',
     importText: '导入文本或 Markdown', importError: '请选择 UTF-8 编码的 .txt 或 .md 文件，最多 10,000 个字符。',
     importBusy: '请在空白笔记中导入文件，当前草稿已保留。',
     motto: '把日子，慢慢收藏。', promise: '写下思绪，留下照片，随时找回生活里的片刻。',
@@ -711,7 +713,7 @@ editor.addEventListener('submit', async event => {
       ? await write(endpoint, 'POST', payload)
       : await write(endpoint + '/' + editingId, 'PUT', payload);
     if (!response.ok) {
-      const errors = {413: 'imageSize', 415: 'imageType', 422: 'invalidPhoto'};
+      const errors = {413: 'imageSize', 415: 'imageType', 422: 'invalidPhoto', 507: 'quotaExceeded'};
       statusLabel.textContent = text(errors[response.status] || 'saveError');
       return;
     }

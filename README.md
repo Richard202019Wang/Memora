@@ -17,7 +17,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
 | 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media (in progress) | Mobile web, file import, native app planned | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
-| 6 · Cache and storage limits | Redis, file deduplication, quotas, backups | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
+| 6 · Cache and storage limits (in progress) | Image quotas, local snapshots and restore checks. Redis and deduplication deferred. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing | Kafka, transactional outbox, independent workers | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring | Kubernetes, KEDA, Prometheus, Grafana, OpenTelemetry, GitHub Actions | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
 | 9 · Release validation | End-to-end tests, load tests, recovery checks | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
@@ -60,6 +60,12 @@ Choose a [mail delivery mode](#email-verification) before registering. Existing 
 4. Press Ctrl+C to stop the app. Run `docker compose stop` to stop PostgreSQL. Run `./start.sh` again and sign back in with the first account to see the saved note.
 
 Keep `.env` with this installation. The Docker volume `memora_memora-data` contains the database. Removing the volume deletes the accounts and notes. Phase 1 stored anonymous notes in memory only. Each new account starts empty.
+
+### Phase 6 · Storage and recovery
+
+The profile shows the number and total size of original attachments for the current account. Text, database overhead, model weights and backups are outside this measure. Set `MEMORA_IMAGE_QUOTA_BYTES` to a positive byte count before startup to apply a per-account image limit. The default is zero (unlimited). Existing uploads remain readable when limits change. A replacement that does not increase usage can still be saved. An over-limit upload returns HTTP 507 and leaves the draft intact.
+
+See [local backups and restore checks](docs/backup.md) for owner-only manual snapshots and an isolated restore drill. Backups include every account and are unencrypted. Store them on an encrypted volume outside the repository.
 
 ## Email verification
 
@@ -280,6 +286,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Set the optional `scanAll` flag to check every indexed passage. Returns `indexing`, `answered`, `insufficient`, `needSubject`, `multipleNames`, or `photoPending` when all photos are awaiting analysis and none yet matches the lookup. Retry after an indexing batch. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
+| GET | `/api/v1/profile/storage` | Original photo count, used bytes and the current per-account limit in bytes. |
 | GET, PUT | `/api/v1/profile/preferences` | Read or save the current account's `answerLanguage` (auto, en or zh). |
 | GET, POST | `/api/v1/assistant/feedback` | List your feedback or submit a rating or correction with source IDs. |
 | GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the last revision on edits. |

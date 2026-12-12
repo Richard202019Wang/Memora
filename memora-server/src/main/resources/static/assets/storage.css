@@ -1,0 +1,9 @@
+#image-storage { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+#image-storage > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 12px; }
+#image-storage h3 { font: 600 16px/1.5 var(--sans); letter-spacing: 0; }
+#image-storage-total { color: var(--leaf); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#image-storage meter { width: 100%; height: 12px; display: block; margin: 10px 0; accent-color: var(--leaf); }
+#image-storage meter::-webkit-meter-bar { background: var(--wash); border: 0; }
+#image-storage meter::-webkit-meter-optimum-value { background: var(--leaf); }
+#image-storage [role=status]:not(:empty) { font-size: 14px; margin: 5px 0 0; color: var(--muted); }
+#image-storage button { min-height: 40px; color: var(--leaf); }

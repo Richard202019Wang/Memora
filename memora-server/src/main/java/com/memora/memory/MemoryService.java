@@ -3,11 +3,14 @@ package com.memora.memory;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class MemoryService {
@@ -19,14 +22,43 @@ public class MemoryService {
     private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description";
 
     private final JdbcClient db;
+    private final long imageQuotaBytes;
 
     public record Saved(String owner) {}
     public record CollectionOpened(String owner, List<Memory> notes) {}
     private final org.springframework.context.ApplicationEventPublisher events;
 
-    public MemoryService(JdbcClient db, org.springframework.context.ApplicationEventPublisher events) {
+    public MemoryService(JdbcClient db, org.springframework.context.ApplicationEventPublisher events,
+                         @Value("${memora.storage.image-quota-bytes:0}") long imageQuotaBytes) {
+        if (imageQuotaBytes < 0) throw new IllegalArgumentException("Image quota cannot be negative");
+        this.imageQuotaBytes = imageQuotaBytes;
         this.events = events;
         this.db = db;
+    }
+
+    record ImageUsage(long usedBytes, long imageCount, long quotaBytes) {}
+
+    ImageUsage imageUsage(String owner) {
+        return db.sql("""
+                SELECT COALESCE(SUM(OCTET_LENGTH(image_bytes)), 0), COUNT(*)
+                FROM memories WHERE owner_name=? AND image_type IS NOT NULL
+                """).param(owner).query((rs, i) -> new ImageUsage(rs.getLong(1), rs.getLong(2), imageQuotaBytes)).single();
+    }
+
+    // Serialize competing uploads before either transaction inserts or locks a note.
+    private void lockForUpload(String owner, LocalOcr.Image image) {
+        if (image != null && imageQuotaBytes > 0) {
+            db.sql("SELECT username FROM accounts WHERE username=? FOR UPDATE").param(owner).query(String.class).single();
+        }
+    }
+
+    private void requireSpace(String owner, LocalOcr.Image image, long previousBytes) {
+        if (image == null || imageQuotaBytes == 0) return;
+        long growth = image.bytes().length - previousBytes;
+        // If the administrator lowered the limit, allow users to reduce usage.
+        if (growth > 0 && imageUsage(owner).usedBytes() > imageQuotaBytes - growth) {
+            throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Image quota exceeded");
+        }
     }
 
     @Transactional
@@ -37,6 +69,8 @@ public class MemoryService {
     @Transactional
     public Memory create(String owner, CreateMemoryRequest request, LocalOcr.Image image) {
         requireBodyOrImage(request, image != null);
+        lockForUpload(owner, image);
+        requireSpace(owner, image, 0);
         var key = new GeneratedKeyHolder();
         db.sql("INSERT INTO memories (owner_name, title, content) VALUES (?, ?, ?)")
                 .params(owner, request.title().strip(), request.content().strip())
@@ -91,10 +125,15 @@ public class MemoryService {
 
     @Transactional
     public Optional<Memory> update(String owner, long id, CreateMemoryRequest input, LocalOcr.Image image) {
-        var current = db.sql("SELECT image_type IS NOT NULL FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
-                .params(owner, id).query(Boolean.class).optional();
+        lockForUpload(owner, image);
+        record Attachment(boolean present, long size) {}
+        var current = db.sql("""
+                SELECT image_type IS NOT NULL, OCTET_LENGTH(image_bytes)
+                FROM memories WHERE owner_name=? AND id=? FOR UPDATE
+                """).params(owner, id).query((rs, n) -> new Attachment(rs.getBoolean(1), rs.getLong(2))).optional();
         if (current.isEmpty()) return Optional.empty();
-        requireBodyOrImage(input, image != null || current.get());
+        requireBodyOrImage(input, image != null || current.get().present());
+        requireSpace(owner, image, current.get().size());
         if (image != null) saveImage(owner, id, image);
         int count = db.sql("UPDATE memories SET content_revision=content_revision+1, alternate_title=CASE WHEN title=? THEN alternate_title ELSE '' END, title = ?, content = ? WHERE owner_name = ? AND id = ?")
                 .params(input.title().strip(), input.title().strip(), input.content().strip(), owner, id).update();

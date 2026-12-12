@@ -17,3 +17,9 @@ client_secret*.json
 .memora-ollama-install.*/
 
 .memora-reranker/
+
+# Local database snapshots and browser QA artifacts
+*.dump
+*.dump.sha256
+node_modules/
+__pycache__/
