@@ -19,7 +19,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 5 · Mobile and media (in progress) | Mobile web, file import, native app planned | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits (in progress) | Image quotas, local snapshots and restore checks. Redis and deduplication deferred. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing (in progress) | Local index worker and database backlog. Distributed workers deferred. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
-| 8 · Deployment and monitoring | Kubernetes, KEDA, Prometheus, Grafana, OpenTelemetry, GitHub Actions | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
+| 8 · Deployment and monitoring (in progress) | GitHub Actions, local health check and Prometheus text snapshots. Cluster and tracing deferred. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
 | 9 · Release validation | End-to-end tests, load tests, recovery checks | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
 
 A later extension could extract places from saved items and show them on a private map.
@@ -262,6 +262,12 @@ On the same test Mac, starting native Ollama from Terminal made Metal available 
 Use `python3 scripts/benchmark-ai.py --query-vectors` to repeat the embedding workload. Use `python3 scripts/benchmark-recall.py --first-questions` on the disposable instance to measure seven fresh accounts, including ambiguous venue names, document storage, a spare key and two birthdays. The script checks source IDs, expected facts and verbatim quotes. Use `--mixed-topics` for new-account questions about garment care, pottery supplies, a warranty, ticket pickup, venue names, aquarium capacity, plant care and a missing purchase price. To measure complete answers through the same streaming endpoint as the web client, run `python3 scripts/benchmark-recall.py` on the disposable instance described below. It creates a fresh account, waits for indexing, and asks five different questions once, including an ambiguous request and a missing fact. To measure model loading as well, point the test app at a dedicated local Ollama server and pass its port with `--cold-port`. Use `--preload-port` to clear model state and perform startup preload before the first question. Enable `--logging.level.com.memora.assistant=DEBUG` on the test app to see uncached query queue time, model request time, vector encoding, SQL ranking and reader timings. The timing logs omit note contents.
 
 To repeat the integration check, run a separate app instance on port 18080 with `SPRING_PROFILES_ACTIVE=mailpit` and `MEMORA_DB_URL` pointing to an empty test database. Start the local Mailpit container and run `python3 scripts/check-assistant.py`. The script creates synthetic accounts and notes and checks that the server reports preview delivery before registering.
+
+## Phase 8 · Build checks and diagnostics
+
+Run `./scripts/check-client.sh` with Node, sh and Python 3 to validate client and script syntax, icon dimensions and references. The GitHub Actions workflow runs the checks and a Java 21 Maven verification on pull requests and pushes to main. Its tests use synthetic data and H2. Live PostgreSQL, Ollama and browser checks run separately on the test Mac.
+
+Run `python3 scripts/health.py` to check the local session endpoint, Compose PostgreSQL readiness, installed Ollama models and model residency. `--prometheus` prints one text snapshot to standard output. These probes do not run inference, read notes or start a public listener. A ready session and installed models cannot establish answer quality. The checks assume the default single-host installation.
 
 ## Current API
 
