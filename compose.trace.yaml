@@ -1,0 +1,32 @@
+# Optional overlay for compose.yaml + compose.monitor.yaml. Keep the private
+# collector and query ports off the phone bridge and all public interfaces.
+services:
+  tempo:
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+    command: ["-config.file=/etc/tempo.yaml", "-target=all"]
+    ports:
+      - "127.0.0.1:14318:4318"
+      - "127.0.0.1:13200:3200"
+    volumes:
+      - "./docker/monitor/tracing/tempo.yaml:/etc/tempo.yaml:ro"
+    tmpfs:
+      - /var/tempo:size=96m,uid=10001,gid=10001,mode=0700
+      - /tmp:size=8m,mode=1777
+    environment:
+      GOMEMLIMIT: "224MiB"
+      GOMAXPROCS: "2"
+    mem_limit: 384m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+  grafana:
+    # Enable only the additional Tempo plugin while the overlay is active.
+    environment:
+      GF_PLUGINS_DISABLE_PLUGINS: "cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,loki,mssql,mysql,opentsdb,stackdriver,zipkin"
+    volumes:
+      - "./docker/monitor/tracing/datasource.yaml:/etc/grafana/provisioning/datasources/tempo.yaml:ro"
+      - "./docker/monitor/tracing/dashboard.json:/etc/memora/boards/trace.json:ro"

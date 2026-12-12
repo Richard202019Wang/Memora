@@ -1,0 +1,18 @@
+#batch-dialog{width:min(505px,94vw)}
+#batch-title{font-size:clamp(24px,4vw,31px)}
+#batch-close{width:40px;height:40px;flex:none;font-size:25px;font-weight:400}
+#batch-caption{margin:18px 0;color:var(--muted);line-height:1.6}
+#batch-choose{display:flex;width:100%;flex-direction:column;gap:7px;padding:24px 16px;background:#f9f6ea;border:1px dashed #b6a76c;border-radius:14px}
+#batch-choose small{color:var(--muted);font-size:13px;font-weight:450}
+#batch-list{margin:14px 0 0;padding:0 0 0 28px;max-height:30dvh;overflow:auto;overflow-wrap:anywhere}
+#batch-list li{padding:6px;border-bottom:1px solid var(--line)}
+#batch-list li::marker{color:var(--muted);font-size:13px}
+#batch-alert{color:var(--clay);font-size:14px}
+#batch-alert:not(:empty){margin-top:12px}
+#batch-summary{font-weight:600}
+#batch-progress{width:100%;height:9px;accent-color:var(--leaf)}
+#batch-next.destructive{background:#a73820}
+#batch-dialog .actions{flex-wrap:wrap}
+@media(max-width:760px){
+ #batch-dialog .actions button{font-size:14px;padding:10px 12px}
+}

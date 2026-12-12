@@ -1,0 +1,180 @@
+/* Entry and recovery share the notebook's paper, tape and charcoal ink. */
+.artwork { display: none; }
+.guest main.wrap {
+  width: min(91%, 1110px);
+  min-height: calc(100dvh - 84px);
+  padding: 58px 0 74px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(385px, 44%);
+  align-items: center;
+  gap: clamp(38px, 6vw, 86px);
+}
+.guest .artwork { display: block; text-align: center; }
+.guest .artwork::before {
+  display: block;
+  content: "";
+  width: 100%;
+  max-width: 556px;
+  aspect-ratio: 560 / 398;
+  margin: 0 auto 8px;
+  background: url(/assets/welcome.svg) center / contain no-repeat;
+}
+.artwork h2 {
+  color: var(--ink);
+  font: 660 clamp(36px, 4.2vw, 58px)/1.08 var(--hand);
+  letter-spacing: -.035em;
+  transform: rotate(-2deg);
+}
+.artwork h2:lang(zh) { font: 750 clamp(25px, 3.1vw, 43px)/1.25 var(--sans); letter-spacing: 0; }
+.artwork p { margin: 16px auto 0; max-width: 28em; color: var(--muted); font-size: clamp(15px, 1.25vw, 18px); text-wrap: balance; }
+.guest :is(#access, #link-account, #onboarding), .member, .security {
+  --gutter: clamp(24px, 3.1vw, 43px);
+  padding: var(--gutter);
+  position: relative;
+  min-width: 0;
+  background: white;
+  border: 1px solid #e6e2da;
+  border-radius: 18px;
+  box-shadow: 0 3px 4px #40352608, 0 10px 30px #4738180a;
+}
+.guest :is(#access, #link-account, #onboarding)::before,
+.member::before, .security::before {
+  content: "";
+  position: absolute;
+  top: -13px;
+  right: 11%;
+  width: 82px;
+  height: 28px;
+  background: #ffda46da;
+  transform: rotate(5deg);
+  clip-path: polygon(1% 0, 100% 1%, 98% 20%, 100% 44%, 98% 67%, 100% 98%, 0 100%, 2% 76%, 0 48%, 2% 23%);
+}
+.guest h1 { font-size: clamp(30px, 2.7vw, 40px); }
+#auth-intro, #account-page .subtitle { font-size: 15px; margin: 9px 0 26px; color: var(--muted); }
+#credentials, #verification, #link-form, #profile, #password-form, #edit-details {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#link-form, #profile, #blocked { margin-top: 22px; }
+#credentials .primary, #providers a { min-height: 48px; }
+#credentials button:not(.primary), #toggle-proof, #edit-profile, #password-send, #link-send {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+#forgot { justify-self: end; grid-row: 3; margin-top: -9px; }
+#credentials:has(#forgot:not([hidden])) #auth-status { grid-row: 4; }
+#credentials #switch-auth, #forgot, #toggle-proof { min-height: 28px; }
+:is(#forgot, #switch-auth, #toggle-proof, .back-notes):hover { text-decoration: underline; text-underline-offset: 4px; }
+#providers { display: grid; gap: 14px; text-align: center; }
+#providers p { display: flex; align-items: center; color: var(--muted); gap: 14px; font-size: 14px; }
+#providers p::before, #providers p::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#providers a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 600;
+  color: var(--ink);
+  border-radius: 32px;
+  border: 1px solid var(--line);
+  background: white;
+}
+#providers a:hover { border-color: var(--ink); }
+#providers a::before {
+  content: "G";
+  font: bold 22px/1 Arial, sans-serif;
+  background: conic-gradient(from 55deg, #4285f4 0 23%, #34a853 23% 50%, #fbbc05 50% 66%, #ea4335 66%);
+  background-clip: text;
+  color: transparent;
+}
+#rules, #mail-info, #name-rules, #password-help, #password-guide, #link-form > p { color: var(--muted); font-size: 13px; }
+#mail-info a { text-decoration: underline; text-underline-offset: 2px; }
+.verify-row { display: flex; align-items: center; gap: 9px; }
+.verify-row button {
+  flex-shrink: 0;
+  padding-inline: 15px;
+  border-radius: 12px;
+  background: var(--wash);
+  height: 46px;
+}
+.verify-row button:hover:enabled, #edit-profile:hover { background: var(--sun); }
+.verify-row input { letter-spacing: .16em; font-variant-numeric: tabular-nums; }
+#auth-status:not(:empty), #name-error:not(:empty), #link-status:not(:empty) { margin: 0; }
+
+/* Account page */
+#account-page { width: min(100%, 1010px); margin: auto; }
+#account-page h1 { font-size: clamp(32px, 3.2vw, 44px); }
+#account-page .subtitle { margin-bottom: 36px; }
+.back-notes { color: var(--muted); display: inline-flex; gap: 8px; align-items: center; margin-bottom: 20px; font-size: 14px; }
+.account-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr); align-items: start; gap: 26px; }
+.member, .security { --gutter: clamp(22px, 2.7vw, 34px); }
+.member::before { right: 10%; transform: rotate(-4deg); }
+.security::before { background: #c4b2f9ce; }
+.member-head { display: flex; align-items: center; gap: 18px; }
+.member-head > div:last-child { min-width: 0; }
+.member-head .monogram {
+  flex: none;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: var(--sun);
+  color: var(--ink);
+  font: 760 28px/1 var(--sans);
+}
+#account-page h2 { font-size: 25px; }
+#password-heading { font-size: 19px; }
+#member-handle, #member-bio { color: var(--muted); overflow-wrap: anywhere; }
+#member-bio { white-space: pre-wrap; margin-top: 15px; }
+#edit-profile, #toggle-proof { justify-self: start; }
+#edit-profile { margin-top: 21px; min-height: 39px; padding: 9px 18px; background: var(--wash); border-radius: 24px; }
+#account-page dl { margin: 23px 0 5px; }
+#account-page dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+#account-page dt { flex-shrink: 0; color: var(--muted); }
+#account-page dd { text-align: right; font-weight: 600; }
+#account-page dd.active { background: var(--wash); padding: 1px 9px; border-radius: 16px; }
+#edit-details { margin-top: 20px; }
+#edit-details .actions { flex-wrap: wrap; }
+#password-form { border-top: 1px solid var(--line); padding-top: 23px; }
+#password-guide { margin-top: -8px; }
+#toggle-proof { margin-top: -10px; }
+#account-page [role=status]:not(:empty) { margin: 12px 0; color: var(--ink); }
+#account-page [role=status].error { color: var(--clay); }
+#account-code label { margin-bottom: 6px; }
+
+@media (max-width: 840px) {
+  .guest main.wrap { display: block; width: min(93%, 450px); min-height: 0; padding: 12px 0 44px; }
+  .guest .artwork::before { width: 168px; margin-bottom: 21px; }
+  .guest .artwork div, .guest main:has(#verification:not([hidden])) .artwork { display: none; }
+  .guest main:has(#verification:not([hidden])) { padding-top: 33px; }
+  .account-grid { grid-template-columns: minmax(0, 1fr); gap: 29px; }
+  #account-page { max-width: 560px; }
+  .member, .security { --gutter: 24px; }
+  .back-notes { margin-bottom: 16px; }
+}
+@media (max-width: 480px) {
+  .guest :is(#access, #link-account, #onboarding), .member, .security { --gutter: clamp(16px, 5.25vw, 24px); }
+  .guest h1 { font-size: 29px; }
+  #credentials, #verification, #link-form, #profile { gap: 13px; }
+  #auth-intro { margin-bottom: 18px; font-size: 14px; }
+  .verify-row input { letter-spacing: .08em; }
+  .verify-row button { padding-inline: 10px; }
+  .member-head { gap: 12px; }
+  .member-head .monogram { width: 52px; height: 52px; font-size: 24px; }
+  #account-page h2 { font-size: 22px; }
+}
+@media (max-width: 840px) and (max-height: 760px) {
+  .guest .artwork::before { width: 106px; margin-bottom: 17px; }
+}
+@media (forced-colors: active) {
+  #providers a::before { color: ButtonText; }
+}

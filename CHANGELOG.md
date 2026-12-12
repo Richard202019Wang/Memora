@@ -1,0 +1,30 @@
+# Release notes
+
+## 1.0.0-rc.1 · December 12, 2026
+
+This candidate brings the notebook, phone gateway, background workers and observability work into one checkout. The reference environment is an M1 Pro Mac with 16 GB of unified memory.
+
+### Highlights
+
+- Save notes, screenshots, links and searchable photo captions. Use the English or Simplified Chinese interface on the web.
+- Ask questions locally, open the source behind an answer and correct it. Feedback uses per-account revisions and source freshness checks.
+- Import batches, inspect storage usage, share identical images within an account and rehearse encrypted recovery.
+- Pair a phone over private HTTPS. The native Expo preview supports photo capture, favorites, editing, search and cited answers.
+- Developers can inspect response timelines in Grafana using the request ID from the server log or browser developer tools. The notebook has no diagnostic controls. The OpenTelemetry integration is opt-in and exports to local Tempo. See the [worked example](docs/tracing.md#worked-example).
+
+### Upgrade
+
+1. [Back up and verify](docs/backup.md) before moving an older database to the current Flyway migrations through V19. Keep the previous checkout and matching backup for recovery.
+2. Use JDK 21, Node 24, Maven and Docker Compose. The [launcher](start.sh) performs a clean build to remove stale web assets. The server artifact now has the stable path `memora-server/target/memora-server.jar`. Update any custom worker commands.
+3. Restart the service. Sign in again and check a saved note, an original image and a citation. Existing Phase 14 installations already on V19 require no additional schema migration.
+4. Enable [tracing](docs/tracing.md) only on a trusted host. Keep the local metrics and trace ports off public networks. On rollback, restore the matching backup in a separate database before starting older code.
+
+### Validation
+
+The local candidate passed 149 Java tests, nine web tests, four mobile tests, Go gateway tests and 19 browser/API groups. Automated accessibility checks found no violations across 30 tested states. Separate checks covered the phone gateway, media, batch import, storage, recovery, slow requests, both mobile JavaScript exports and real trace lookup in Grafana. Simulated notebooks were used for functional checks. See [reproduction steps](scripts/e2e/README.md).
+
+### Known limitations
+
+- Native hardware testing, device signing, public hosting and full offline synchronization are pending. Keep the Mac awake for phone use. The Expo preview requires a separate development process.
+- Use the web client for Google linking, profile edits, submitting corrections and advanced imports. PDF and voice imports retain extracted text only.
+- Retrieval can omit or misinterpret evidence. Diagnostic timelines can be incomplete when the collector is unavailable or a queue fills. Trace storage is temporary.

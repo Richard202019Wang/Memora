@@ -31,7 +31,10 @@ class PhotoAnalysisWorker {
     void processNext() {
         Job job = transactions.execute(tx -> {
             var next = db.sql("""
-                    SELECT id,CASE WHEN translate_caption THEN NULL ELSE image_bytes END,analysis_language,analysis_attempts,translate_caption,title,photo_description FROM memories
+                    SELECT m.id,CASE WHEN m.translate_caption THEN NULL ELSE (
+                        SELECT o.image_bytes FROM image_originals o
+                        WHERE o.owner_name=m.owner_name AND o.digest=m.image_digest
+                    ) END,m.analysis_language,m.analysis_attempts,m.translate_caption,m.title,m.photo_description FROM memories m
                     WHERE analysis_status='pending' AND analysis_due <= CURRENT_TIMESTAMP
                     ORDER BY analysis_due,id LIMIT 1 FOR UPDATE SKIP LOCKED
                     """).query((r, n) -> new Job(r.getLong(1), r.getBytes(2), r.getString(3),
@@ -49,7 +52,7 @@ class PhotoAnalysisWorker {
                 String target = job.description().startsWith("照片：") ? "en" : "zh";
                 var translated = vision.translate(job.title(), job.description(), target);
                 db.sql("""
-                        UPDATE memories SET alternate_language=?,alternate_title=CASE WHEN title=? AND alternate_title=title THEN ? ELSE '' END,
+                        UPDATE memories SET content_revision=content_revision+1, alternate_language=?,alternate_title=CASE WHEN title=? AND alternate_title=title THEN ? ELSE '' END,
                         alternate_description=?,translate_caption=FALSE,analysis_status='ready',analysis_due=NULL
                         WHERE id=? AND analysis_token=?
                         """).params(target, job.title(), translated.alternateTitle(), translated.alternateDescription(),
@@ -57,13 +60,13 @@ class PhotoAnalysisWorker {
                 return;
             }
             String recognized = ocr.recognize(job.bytes());
-            db.sql("UPDATE memories SET ocr_text=? WHERE id=? AND analysis_token=?")
+            db.sql("UPDATE memories SET content_revision=content_revision+1, ocr_text=? WHERE id=? AND analysis_token=?")
                     .params(recognized, job.id(), job.token()).update();
             String placeholder = job.language().equals("zh") ? "照片" : "Photo";
             var caption = job.language().isEmpty() ? new PhotoCaptioner.Caption("", "", "", "")
                     : vision.describe(job.bytes(), job.language());
             db.sql("""
-                    UPDATE memories SET alternate_language=CASE WHEN analysis_language='zh' THEN 'en'
+                    UPDATE memories SET content_revision=content_revision+1, alternate_language=CASE WHEN analysis_language='zh' THEN 'en'
                     WHEN analysis_language='en' THEN 'zh' ELSE alternate_language END,
                     alternate_title=CASE WHEN title=? AND analysis_language<>'' THEN ? ELSE alternate_title END,
                     alternate_description=CASE WHEN analysis_language<>'' THEN ? ELSE alternate_description END,

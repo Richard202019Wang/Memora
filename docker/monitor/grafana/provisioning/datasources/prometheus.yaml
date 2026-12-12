@@ -1,0 +1,14 @@
+apiVersion: 1
+datasources:
+  - name: Memora Prometheus
+    uid: memora-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 10s
+      prometheusType: Prometheus
+      prometheusVersion: 3.5.0

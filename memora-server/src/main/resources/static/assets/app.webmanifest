@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Memora",
+  "short_name": "Memora",
+  "description": "A private notebook for text, photos and local answers.",
+  "start_url": "/#notes",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#f8f7f3",
+  "background_color": "#f8f7f3",
+  "icons": [
+    {"src": "/assets/memora-192.png", "type": "image/png", "sizes": "192x192"},
+    {"src": "/assets/memora-512.png", "type": "image/png", "sizes": "512x512"}
+  ],
+  "shortcuts": [
+    {"name": "Ask Memora", "url": "/#ask"},
+    {"name": "My board", "url": "/#notes"}
+  ]
+}

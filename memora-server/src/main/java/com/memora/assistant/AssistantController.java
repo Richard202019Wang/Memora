@@ -1,6 +1,7 @@
 package com.memora.assistant;
 
 import com.memora.account.Accounts;
+import com.memora.ops.LocalTracing;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -22,7 +23,11 @@ class AssistantController {
                    String alternateTitle, String alternateDescription) {}
     record Reply(String status, java.util.List<NotebookAssistant.Finding> findings,
                  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-                 java.util.Map<Long, Caption> captions) {}
+                 java.util.Map<Long, Caption> captions,
+                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                 AnswerFeedback.Correction correction,
+                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                 java.util.Map<Long, Long> sourceVersions) {}
 
     AssistantController(Accounts accounts, NotebookAssistant assistant, org.springframework.jdbc.core.simple.JdbcClient db,
                         tools.jackson.databind.ObjectMapper json) {
@@ -69,8 +74,9 @@ class AssistantController {
                 public void reviewed(int passages) { send.accept("reviewed", passages); }
                 public void finding(NotebookAssistant.Finding finding) { send.accept("finding", finding); }
             }, Boolean.TRUE.equals(input.scanAll()));
-            send.accept("result", reply(owner, answer));
+            send.accept("result", reply(owner, input.question(), answer));
         } catch (org.springframework.web.server.ResponseStatusException e) {
+            LocalTracing.streamError(e.getStatusCode().value());
             send.accept("error", e.getStatusCode().value());
         }
     }
@@ -79,20 +85,37 @@ class AssistantController {
     Reply ask(Authentication auth, @Valid @RequestBody Question input) {
         String owner = accounts.requireUsername(auth);
         var answer = assistant.ask(owner, input.question().strip(), input.language(), null, Boolean.TRUE.equals(input.scanAll()));
-        return reply(owner, answer);
+        return reply(owner, input.question(), answer);
     }
 
-    private Reply reply(String owner, NotebookAssistant.Answer answer) {
+    private Reply reply(String owner, String question, NotebookAssistant.Answer answer) {
         var captions = new java.util.HashMap<Long, Caption>();
+        var versions = new java.util.HashMap<Long, Long>();
         if (!answer.findings().isEmpty()) {
             var ids = answer.findings().stream().map(f -> f.source().id()).toList();
             db.sql("""
-                    SELECT id,title,photo_description,alternate_language,alternate_title,alternate_description
-                    FROM memories WHERE owner_name=:owner AND id IN (:ids) AND alternate_language<>''
-                    """).param("owner", owner).param("ids", ids).query((r, n) -> new Caption(r.getLong(1), r.getString(2),
-                    r.getString(3), r.getString(4), r.getString(5), r.getString(6))).list()
-                    .forEach(caption -> captions.put(caption.id(), caption));
+                    SELECT id,title,photo_description,alternate_language,alternate_title,alternate_description,content_revision
+                    FROM memories WHERE owner_name=:owner AND id IN (:ids)
+                    """).param("owner", owner).param("ids", ids).query(r -> {
+                        long id = r.getLong(1);
+                        versions.put(id, r.getLong(7));
+                        if (!r.getString(4).isEmpty()) captions.put(id, new Caption(id, r.getString(2),
+                                r.getString(3), r.getString(4), r.getString(5), r.getString(6)));
+                    });
         }
-        return new Reply(answer.status(), answer.findings(), captions);
+        return new Reply(displayStatus(owner, question, answer), answer.findings(), captions, answer.correction(), versions);
+    }
+
+    // Legacy UI messages are computed only after the final facts and citations are fixed.
+    private String displayStatus(String owner, String question, NotebookAssistant.Answer answer) {
+        if (answer.correction() != null || answer.status().equals("indexing")) return answer.status();
+        if (NameRecall.needsSubject(question)) return "needSubject";
+        if (answer.findings().size() > 1 && NameRecall.asksForOneName(question)) return "multipleNames";
+        if (!answer.status().equals("insufficient")) return answer.status();
+        if (PhotoLookup.subject(question).isPresent() && db.sql("""
+                SELECT count(*) > 0 AND bool_and(analysis_status = 'pending')
+                FROM memories WHERE owner_name=? AND image_type IS NOT NULL
+                """).param(owner).query(Boolean.class).single()) return "photoPending";
+        return answer.status();
     }
 }

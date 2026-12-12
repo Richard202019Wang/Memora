@@ -1,0 +1,42 @@
+{
+  "uid": "memora-trace",
+  "title": "Memora Trace",
+  "schemaVersion": 41,
+  "version": 1,
+  "description": "Inspect one Memora request. Paste the X-Memora-Trace response header into the Trace ID field and press Enter.",
+  "tags": ["memora"],
+  "editable": false,
+  "refresh": "10s",
+  "time": {"from": "now-6h", "to": "now"},
+  "timezone": "browser",
+  "templating": {
+    "list": [
+      {
+        "type": "textbox",
+        "name": "traceId",
+        "label": "Trace ID",
+        "description": "Paste the 32-character ID from the X-Memora-Trace response header.",
+        "current": {"text": "", "value": ""},
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Request timeline",
+      "description": "The root bar covers the API request. Expand a stage to inspect nested operations. Overlapping spans include concurrent work. An omitted bar can mean a stage was skipped.",
+      "type": "traces",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 20},
+      "datasource": {"type": "tempo", "uid": "memora-tempo"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "tempo", "uid": "memora-tempo"},
+          "queryType": "traceql",
+          "query": "${traceId}"
+        }
+      ]
+    }
+  ]
+}

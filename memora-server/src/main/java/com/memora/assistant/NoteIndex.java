@@ -1,11 +1,16 @@
 package com.memora.assistant;
 
+import com.memora.ops.LocalTracing.Call;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -22,11 +27,11 @@ class NoteIndex {
     // The margin widens candidate review only; the source still has to answer the question.
     private static final double RECALL_MARGIN = 0.01;
     record Note(long id, String title, String content, String ocrText, String description, boolean image) {}
-    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean hinted) {
+    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean supplementary) {
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
             this(id, title, excerpt, similarity, evidenceLines, hasImage, false);
         }
-        boolean worthReview() { return hinted || similarity >= 0.45 - RECALL_MARGIN; }
+        boolean worthReview() { return supplementary || similarity >= 0.45 - RECALL_MARGIN; }
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines) {
             this(id, title, excerpt, similarity, evidenceLines, false);
         }
@@ -41,11 +46,13 @@ class NoteIndex {
     private final ReentrantLock embeddingSlot = new ReentrantLock(true);
     private final ShortNoteReader shortReader;
     private final String model;
+    private final RedisVectorCache cache;
     private final tools.jackson.databind.ObjectMapper json;
 
     NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings, ShortNoteReader shortReader,
-              tools.jackson.databind.ObjectMapper json,
+              tools.jackson.databind.ObjectMapper json, RedisVectorCache cache,
               @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model) {
+        this.cache = cache;
         this.shortReader = shortReader;
         this.json = json;
         this.db = db;
@@ -61,60 +68,113 @@ class NoteIndex {
 
     @org.springframework.transaction.event.TransactionalEventListener
     void saved(com.memora.memory.MemoryService.Saved event) {
-        if (backgroundIndex) queueBatch(event.owner());
+        if (backgroundIndex) batches.request(event.owner(), false);
     }
 
     @org.springframework.scheduling.annotation.Scheduled(initialDelay=4000, fixedDelay=5000)
     void prepareNotebooks() {
         if (!backgroundIndex) return;
-        // Prepare even the first note so conversational search can rank it at query time.
-        var owner = db.sql("""
+        // Recovery for a restart or a change made outside the save path.
+        db.sql("""
                 SELECT m.owner_name FROM memories m
                 WHERE NOT EXISTS (SELECT 1 FROM note_chunks c WHERE c.memory_id=m.id AND c.model=? AND c.ordinal=0)
-                ORDER BY m.id LIMIT 1
-                """).param(model).query(String.class).optional();
-        var failure = lastFailure;
-        if (failure == null || System.nanoTime() >= failure.retryAfter()) owner.ifPresent(this::queueBatch);
+                GROUP BY m.owner_name ORDER BY min(m.id) LIMIT 16
+                """).param(model).query(String.class).list().forEach(owner -> batches.request(owner, false));
     }
 
     @Value("${memora.search.background-index:true}")
     private boolean backgroundIndex;
 
-    private final java.util.concurrent.atomic.AtomicBoolean indexing = new java.util.concurrent.atomic.AtomicBoolean();
-    private record IndexFailure(String owner, long retryAfter) {}
-    private volatile IndexFailure lastFailure;
+    private static final int BATCH_SIZE = 3;
+    private final IndexBatches batches = new IndexBatches(this::indexBatch,
+            Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("memora-index").factory()));
+
+    @jakarta.annotation.PreDestroy
+    void stopIndexing() {
+        batches.stop();
+    }
 
     boolean readyForSearch(String owner) {
         if (!db.sql("SELECT EXISTS (SELECT 1 " + PENDING + ")").param("owner", owner)
                 .param("model", model).query(Boolean.class).single()) return true;
-        var failure = lastFailure;
-        if (failure != null && failure.owner().equals(owner) && System.nanoTime() < failure.retryAfter()) {
+        if (!batches.request(owner, true)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Local indexing unavailable");
         }
-        queueBatch(owner);
         return false;
     }
 
-    private void queueBatch(String owner) {
-        if (!indexing.compareAndSet(false, true)) return;
-        Thread.startVirtualThread(() -> {
-            try {
-                indexBatch(owner);
-                lastFailure = null;
-            } catch (RuntimeException e) {
-                lastFailure = new IndexFailure(owner, System.nanoTime() + java.time.Duration.ofSeconds(15).toNanos());
-                org.slf4j.LoggerFactory.getLogger(NoteIndex.class).warn("Local indexing failed ({})", e.getClass().getSimpleName());
-            } finally {
-                indexing.set(false);
+    // The database holds the durable backlog. Keep one wakeup per owner, even when a save
+    // commits after the running batch took its snapshot. Each task handles at most three notes.
+    static final class IndexBatches {
+        private final Predicate<String> process;
+        private final ScheduledExecutorService worker;
+        private final LinkedHashSet<String> pending = new LinkedHashSet<>();
+        private final java.util.Set<String> cooling = new java.util.HashSet<>();
+        private boolean running;
+
+        IndexBatches(Predicate<String> process, ScheduledExecutorService worker) {
+            this.process = process;
+            this.worker = worker;
+        }
+
+        synchronized boolean request(String owner, boolean foreground) {
+            if (worker.isShutdown() || cooling.contains(owner)) return false;
+            if (foreground) pending.addFirst(owner);
+            else pending.add(owner);
+            dispatch();
+            return true;
+        }
+
+        private void dispatch() {
+            if (!running && !pending.isEmpty() && !worker.isShutdown()) {
+                running = true;
+                worker.execute(this::runOne);
             }
-        });
+        }
+
+        private void runOne() {
+            String owner;
+            synchronized (this) {
+                owner = pending.removeFirst();
+            }
+            try {
+                // No lock during database or model work. Move a full batch to the back of the queue.
+                if (process.test(owner)) request(owner, false);
+            } catch (RuntimeException e) {
+                backoff(owner, e);
+            } finally {
+                synchronized (this) {
+                    running = false;
+                    dispatch();
+                }
+            }
+        }
+
+        private synchronized void backoff(String owner, RuntimeException failure) {
+            if (worker.isShutdown()) return;
+            log.warn("Local indexing failed ({})", failure.getClass().getSimpleName());
+            pending.remove(owner);
+            cooling.add(owner);
+            worker.schedule(() -> {
+                synchronized (this) {
+                    cooling.remove(owner);
+                    request(owner, false);
+                }
+            }, 15, TimeUnit.SECONDS);
+        }
+
+        synchronized void stop() {
+            worker.shutdownNow();
+        }
     }
 
-    private void indexBatch(String owner) {
-        var notes = db.sql("SELECT id, title, content, ocr_text, photo_description, image_type IS NOT NULL " + PENDING + " ORDER BY id LIMIT 3")
+    private boolean indexBatch(String owner) {
+        var notes = db.sql("SELECT id, title, content, ocr_text, photo_description, image_type IS NOT NULL "
+                + PENDING + " ORDER BY id LIMIT " + BATCH_SIZE)
                 .param("owner", owner).param("model", model)
                 .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getBoolean(6))).list();
+        boolean progressed = false;
         for (var note : notes) {
             var parts = new ArrayList<>(split(note.content()));
             parts.addAll(split(note.ocrText()));
@@ -122,10 +182,10 @@ class NoteIndex {
             if (parts.isEmpty()) parts.add(note.title());
             var vectors = embedPassages(parts.stream().map(p -> note.title() + "\n" + p).toList());
             // Generate outside the lock. Publish only if this exact note still exists.
-            transactions.executeWithoutResult(tx -> {
+            boolean published = Boolean.TRUE.equals(transactions.execute(tx -> {
                 var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? AND ocr_text=? AND photo_description=? FOR UPDATE")
                         .params(note.id(), owner, note.title(), note.content(), note.ocrText(), note.description()).query(Long.class).optional();
-                if (unchanged.isEmpty()) return;
+                if (unchanged.isEmpty()) return false;
                 db.sql("DELETE FROM note_chunks WHERE memory_id=?").param(note.id()).update();
                 for (int i = 0; i < parts.size(); i++) {
                     String excerpt = parts.get(i);
@@ -133,9 +193,13 @@ class NoteIndex {
                     db.sql("INSERT INTO note_chunks (memory_id, ordinal, model, excerpt, embedding, answer_lines) VALUES (?,?,?,?,CAST(? AS vector),?)")
                             .params(note.id(), i, model, excerpt, vector(vectors.get(i)), lines).update();
                 }
-            });
+                return true;
+            }));
+            if (!published) continue;
+            progressed = true;
             if (!note.image()) shortReader.prepare(owner, note.id(), note.title(), note.content());
         }
+        return progressed && notes.size() == BATCH_SIZE;
     }
 
     private List<float[]> embedPassages(List<String> passages) {
@@ -162,7 +226,8 @@ class NoteIndex {
         long acquired = System.nanoTime();
         float[] values;
         try {
-            values = embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + query.text());
+            values = Call.EMBEDDING.trace(() -> embeddings.embed(
+                    "Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + query.text()));
         } finally {
             embeddingSlot.unlock();
         }
@@ -209,14 +274,6 @@ class NoteIndex {
         return List.copyOf(terms);
     }
 
-    String photoReadiness(String owner) {
-        return db.sql("""
-                SELECT CASE WHEN count(*) = 0 THEN 'insufficient'
-                    WHEN count(*) = sum(CASE WHEN analysis_status='pending' THEN 1 ELSE 0 END) THEN 'photoPending'
-                    ELSE 'searchable' END FROM memories WHERE owner_name=? AND image_type IS NOT NULL
-                """).param(owner).query(String.class).single();
-    }
-
     private record Query(String owner, String text) {}
     // This service uses one embedding model for its lifetime. Only question vectors are reusable across note edits.
     private final java.util.Map<Query, String> questionVectors = java.util.Collections.synchronizedMap(
@@ -226,28 +283,28 @@ class NoteIndex {
                 }
             });
 
+    String questionVector(String owner, String question) {
+        return questionVectors.computeIfAbsent(new Query(owner, question),
+                query -> cache.lookup(owner, model, question, () -> embedQuestion(query)));
+    }
+
     List<Hit> retrieve(String owner, String question) {
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
         long start = System.nanoTime();
-        String query = questionVectors.computeIfAbsent(new Query(owner, question), this::embedQuestion);
+        String query = questionVector(owner, question);
         long vectorReady = System.nanoTime();
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
-        // Hints may add overlooked candidates. They never filter the whole-question search.
-        var pattern = PhotoLookup.subject(question).map(KeywordLookup::literal)
-                .or(() -> NameRecall.parse(question).map(NameRecall::categoryPattern))
-                .orElseGet(() -> KeywordLookup.pattern(question));
-        var hits = db.sql("""
+        var hits = Call.SEARCH.trace(() -> db.sql("""
                 WITH scores AS (
                     SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines, m.image_type IS NOT NULL AS has_image,
-                      CASE WHEN :hint = '' THEN false ELSE regexp_like(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), :hint, 'i') END AS hinted,
                       1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
-                      ts_rank_cd(to_tsvector('english', m.title || ' ' || c.excerpt),
+                      ts_rank_cd(to_tsvector('english', concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description)),
                                  websearch_to_tsquery('english', :words)) AS lexical,
                       (SELECT count(*) FROM regexp_split_to_table(:grams, ' ') g
-                       WHERE g <> '' AND strpos(m.title || ' ' || c.excerpt, g) > 0) AS overlap,
-                      strpos(lower(m.title || ' ' || c.excerpt), lower(:question)) > 0 AS exact
+                       WHERE g <> '' AND strpos(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), g) > 0) AS overlap,
+                      strpos(lower(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description)), lower(:question)) > 0 AS exact
                     FROM memories m JOIN note_chunks c ON c.memory_id=m.id
                     WHERE m.owner_name=:owner AND c.model=:model
                 ), ranked AS (
@@ -262,34 +319,44 @@ class NoteIndex {
                 ), other_script AS (
                     SELECT r.id, r.ordinal, r.semantic, max(r.semantic) OVER () AS peak
                     FROM ranked r CROSS JOIN anchors a
-                    WHERE (SELECT count(*) FROM anchors) = 1 AND a.semantic >= 0.50 - :margin
+                    WHERE (SELECT count(*) FROM anchors) = 1 AND a.semantic >= 0.45 - :margin
                       AND (r.excerpt ~ '[㐀-鿿]') <> (a.excerpt ~ '[㐀-鿿]')
                 ), possible_extra AS (
                     SELECT DISTINCT ON (id) * FROM ranked
                     WHERE id NOT IN (SELECT id FROM best)
-                      AND (hinted OR (semantic >= 0.30 - :margin AND EXISTS (SELECT 1 FROM anchors WHERE semantic >= 0.50 - :margin)
+                      AND ((semantic >= 0.30 - :margin AND EXISTS (SELECT 1 FROM anchors WHERE score >= 0.50 - :margin)
                            AND semantic >= (SELECT max(semantic) FROM anchors) - 0.27 - :margin)
                            OR (id,ordinal) IN (SELECT id,ordinal FROM other_script
                                WHERE semantic >= 0.25 AND semantic >= 0.9 * peak))
-                    ORDER BY id, hinted DESC, score DESC, ordinal
+                    ORDER BY id, score DESC, ordinal
                 ), extra AS (
                     SELECT s.* FROM possible_extra s
-                    WHERE s.hinted OR ((SELECT count(*) FROM anchors)=1
+                    WHERE ((SELECT count(*) FROM anchors)=1
                         AND (s.excerpt ~ '[㐀-鿿]') <> (SELECT p.excerpt ~ '[㐀-鿿]' FROM anchors p LIMIT 1))
                     OR EXISTS (
                         SELECT 1 FROM anchors p
                         JOIN note_chunks pc ON pc.memory_id=p.id AND pc.ordinal=p.ordinal AND pc.model=:model
                         JOIN note_chunks sc ON sc.memory_id=s.id AND sc.ordinal=s.ordinal AND sc.model=:model
-                        WHERE p.semantic >= 0.45 - :margin AND (sc.embedding <=> pc.embedding) <= 0.55 + :margin)
+                        -- Lexical evidence can make a note a useful neighbor even if
+                        -- its vector alone falls short. Keep the same semantic safeguards
+                        -- on the added passage and on its distance from this anchor.
+                        WHERE p.score >= 0.45 - :margin AND (sc.embedding <=> pc.embedding) <= 0.55 + :margin)
+                ), nearest AS (
+                    -- Give unfamiliar wording a chance even when no passage clears the normal cutoffs.
+                    SELECT DISTINCT ON (id) * FROM ranked
+                    WHERE NOT EXISTS (SELECT 1 FROM best)
+                      AND semantic >= (SELECT max(semantic) FROM ranked) - 0.04
+                    ORDER BY id, semantic DESC, ordinal
                 ), candidates AS (
                     SELECT *, false AS supplementary FROM best
                     UNION ALL SELECT *, true FROM extra
+                    UNION ALL SELECT *, true FROM nearest
                 )
-                SELECT id,title,excerpt,semantic,answer_lines,has_image,hinted OR supplementary FROM candidates ORDER BY score DESC,id
-                """).param("margin", RECALL_MARGIN).param("hint", pattern == null ? "" : pattern).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                SELECT id,title,excerpt,semantic,answer_lines,has_image,supplementary FROM candidates ORDER BY score DESC,id
+                """).param("margin", RECALL_MARGIN).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
-                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list();
+                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list());
         log.debug("Recall retrieval: embedding={}ms, ranking={}ms, candidates={}",
                 (vectorReady - start) / 1_000_000, (System.nanoTime() - vectorReady) / 1_000_000, hits.size());
         return hits;

@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  type: ClusterIP
+  selector:
+    app: lab-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lab-db
+  labels:
+    app: lab-db
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  containers:
+    - name: postgres
+      image: __DB_IMAGE__
+      imagePullPolicy: Never
+      env:
+        - name: POSTGRES_DB
+          value: lab
+        - name: POSTGRES_USER
+          value: lab
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: lab-login
+              key: password
+      readinessProbe:
+        exec:
+          command: ["pg_isready", "-h", "127.0.0.1", "-U", "lab", "-d", "lab"]
+        periodSeconds: 2
+        timeoutSeconds: 3
+      volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: "1"
+          memory: 384Mi
+  volumes:
+    - name: data
+      emptyDir:
+        sizeLimit: 300Mi

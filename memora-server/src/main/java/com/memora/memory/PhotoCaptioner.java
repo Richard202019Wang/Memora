@@ -27,13 +27,16 @@ class PhotoCaptioner {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final ObjectMapper json;
     private final URI endpoint;
+    private final String translationModel;
     private static final Map<String, Object> CAPTION_SCHEMA = Map.of("type", "object",
             "properties", Map.of("titleEn", Map.of("type", "string"), "descriptionEn", Map.of("type", "string"),
                     "titleZh", Map.of("type", "string"), "descriptionZh", Map.of("type", "string")),
             "additionalProperties", false, "required", List.of("titleEn", "descriptionEn", "titleZh", "descriptionZh"));
 
-    PhotoCaptioner(ObjectMapper json, @Value("${spring.ai.ollama.base-url:http://127.0.0.1:11434}") String base) {
+    PhotoCaptioner(ObjectMapper json, @Value("${spring.ai.ollama.base-url:http://127.0.0.1:11434}") String base,
+                   @Value("${spring.ai.ollama.chat.model:qwen3:4b-instruct}") String translationModel) {
         this.json = json;
+        this.translationModel = translationModel;
         this.endpoint = URI.create(base).resolve("/api/generate");
         if (!List.of("localhost", "127.0.0.1", "[::1]").contains(endpoint.getHost())) {
             throw new IllegalArgumentException("Photo analysis requires a loopback Ollama address.");
@@ -76,7 +79,7 @@ class PhotoCaptioner {
                 + json.writeValueAsString(Map.of("title", title, "description", description));
         var schema = Map.of("type", "object", "properties", Map.of("title", Map.of("type", "string"),
                 "description", Map.of("type", "string")), "required", List.of("title", "description"));
-        var result = json.readTree(generate(Map.of("model", "qwen2.5:3b", "stream", false,
+        var result = json.readTree(generate(Map.of("model", translationModel, "stream", false,
                 "prompt", prompt, "format", schema, "options", Map.of("temperature", 0, "num_thread", 8, "num_predict", 256))));
         String translatedTitle = result.path("title").asString("").strip();
         String translatedDescription = result.path("description").asString("").strip();
