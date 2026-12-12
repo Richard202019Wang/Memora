@@ -145,8 +145,10 @@ function mountFeedback({turns, render, openNote, clearAnswers}) {
     return response.json();
   }
 
-  async function send(method, id, payload) {
-    const response = await write(id ? base + '/' + encodeURIComponent(id) : base, method, payload);
+  async function send(method, id, payload, revision) {
+    let url = id ? base + '/' + encodeURIComponent(id) : base;
+    if (method === 'DELETE') url += '?revision=' + encodeURIComponent(revision);
+    const response = await write(url, method, payload, payload?.kind === 'correction' ? 180000 : 10000);
     if (!response.ok) throw new Error(({400: 'invalid', 404: 'missing', 409: 'conflict', 429: 'later'})[response.status] || 'problem');
     return method === 'DELETE' ? null : response.json();
   }
@@ -199,7 +201,7 @@ function mountFeedback({turns, render, openNote, clearAnswers}) {
           row.replaceChildren(action('edit', t('edit'), () => edit(record), 'edit'),
             action('delete', t('delete'), () => {
               const remove = action('confirm', t('confirm'), () =>
-                persist(() => send('DELETE', record.id), () => {
+                persist(() => send('DELETE', record.id, undefined, record.revision), () => {
                   updateTurns(record, true);
                   showHistory();
                 }));

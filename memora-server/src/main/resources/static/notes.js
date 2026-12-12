@@ -742,7 +742,7 @@ composer.addEventListener('close', () => {
   editor.reset();
 });
 
-async function write(url, method, data) {
+async function write(url, method, data, timeoutMs = 10000) {
   const multipart = data instanceof FormData;
   const form = data instanceof URLSearchParams;
   const response = await fetch(url, {
@@ -752,7 +752,7 @@ async function write(url, method, data) {
       ...(multipart ? {} : {'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json'})
     },
     body: multipart || form ? data : JSON.stringify(data),
-    signal: AbortSignal.timeout(multipart ? 60000 : 10000)
+    signal: AbortSignal.timeout(multipart ? 60000 : timeoutMs)
   });
   if (response.status === 403 || (response.status === 401 && url !== '/api/v1/login')) {
     location.reload();

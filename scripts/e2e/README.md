@@ -1,0 +1,57 @@
+# Phase 9 · Local acceptance checks
+
+These tests create synthetic accounts, notes and corrections. Use a dedicated PostgreSQL test database with the app's Mailpit profile. They intentionally leave only synthetic records in the disposable environment so a failed run can be inspected. Do not use the normal web service or your personal database.
+
+## Setup
+
+1. Start PostgreSQL and Mailpit, then point a separate Memora instance at a newly created empty database on the PostgreSQL server. Set `MEMORA_DB_URL`, `MEMORA_DB_PASSWORD`, `SPRING_PROFILES_ACTIVE=mailpit`, and `SERVER_PORT=18150` in that instance's environment. Run it from an isolated directory without local mail or sign-in settings.
+2. Confirm that Mailpit listens on `127.0.0.1:18025` and the application uses the local Ollama, embedding model, reader and OCR setup. The tests require preview mail mode and reject port 8080.
+3. Install Node 22 or later and Google Chrome. From the repository root, use a temporary directory for the browser library and results.
+
+```sh
+export QA_OUTPUT="$(mktemp -d)"
+npm install --prefix "$QA_OUTPUT" playwright-core@1.65.2 axe-core@4.10.3
+export NODE_PATH="$QA_OUTPUT/node_modules"
+export MEMORA_TEST_URL=http://127.0.0.1:18150
+QA_AXE=1 node scripts/e2e/acceptance.cjs
+TRIAL_OUTPUT="$QA_OUTPUT/trial.json" node scripts/e2e/correction-trial.cjs
+TRIAL_OUTPUT="$QA_OUTPUT/challenge.json" node scripts/e2e/correction-trial.cjs --challenge
+```
+
+Run the commands sequentially. All use real local model calls. Do not run concurrent assistant tests against this server. The three commands together request seven verification codes. The normal per-IP mail throttle applies.
+
+## What to inspect
+
+- `acceptance.cjs` launches a new Chrome process with separate desktop and mobile browser contexts. The script exercises both UI languages, registration, profile editing, answer language preferences, password updates and recovery, UTF-8 imports, notes, PNG upload and OCR, source previews, streaming answers, correction management, account isolation and search beyond page one. It checks horizontal overflow on the tested pages and writes screenshots alongside `summary.json`. Review those screenshots for typography, contrast and visual balance. Mobile runs emulate a viewport and touch input in Chrome. The optional `QA_AXE=1` scans the captured states for automated WCAG 2.0 and 2.1 A/AA findings using axe-core and writes `accessibility.json`. This does not replace manual keyboard or screen reader checks.
+- `correction-trial.cjs` creates two separate accounts with identical synthetic notes and saves four corrections to one of them. Each receives the same 20 questions. The script checks correction identity, source IDs, and isolation. The eight non-equivalent prompts change roles, time, requested information, identity or scope. Any correction applied to these prompts fails the run. Equivalent phrasing is a measured capability and may vary with the model.
+- The optional `--challenge` split uses two additional notebooks, six corrections and 30 distinct questions. Each correction has a same-language variant and a language-switch variant. Languages describe the questions. User-written corrections retain their original wording.
+- Exact-source matches count an answer as complete only when every expected ID appears and no extra IDs appear. They do not grade the wording of a generated answer. Latency covers one HTTP request per question per account after background indexing. P95 uses the nearest rank. Inspect the JSON for any regressions on questions without applicable corrections. If these examples inform any changes, treat the set as regression coverage and validate again on fresh examples.
+
+After reviewing the results, stop the dedicated test instance and retire its disposable database. Keep generated output outside the repository.
+
+## Recorded Phase 9 run
+
+On December 12, 2026, the V16 preview ran on an M1 Pro with 16 GB of unified memory. The local stack used Qwen3 4B Instruct, Qwen3 Embedding 0.6B and BGE. The web test passed all 19 groups in Chrome 158. It included touch emulation at 390px, a 320px layout check, a 1440px desktop view and generated PNG fixtures. Across 30 captured states, axe-core 4.10.3 reported no automated violations for the configured tags. The packaged build also checked exact per-account image usage and competing correction creates, edits and deletes. Native phone behavior and assistive technology still need manual testing.
+
+### Paired source checks
+
+The two synthetic sets used four accounts and 100 HTTP requests. Two notebooks had saved corrections and two had matching notes without feedback. Each account was indexed before answering. Each prompt ran once in each condition, alternating order. The first trial preceded the final build. Both sets were repeated after the indexing changes, so the final measurements below are regression checks.
+
+| Prompt relationship | Questions | Baseline exact sources | With corrections | Corrections applied |
+| --- | ---: | ---: | ---: | ---: |
+| Identical | 10 | 9 | 10 | 10 |
+| Same meaning | 20 | 19 | 20 | 17 |
+| Different meaning | 20 | 18 | 18 | 0 |
+| Total | 50 | 46 | 48 | 27 |
+
+All six cross-language variants reused the correct record. Three same-language variants found the right sources through ordinary retrieval without a correction match. Two questions concerning the direction of translation still omitted a source in both conditions. The improvement came from two versions of one multi-source request about declined invitations. A larger sample is necessary to estimate error rates across topics.
+
+| Time to a complete JSON reply | Baseline | With corrections |
+| --- | ---: | ---: |
+| Median | 808 ms | 1,010 ms |
+| P95 | 2,888 ms | 3,622 ms |
+| Slowest | 3,561 ms | 4,546 ms |
+
+### Indexing
+
+Run `node scripts/e2e/benchmark-index.cjs` separately to measure a concurrent burst of 18 notes in another disposable account. This uses one more email. Timings include acknowledgement and readiness checks on every note, with a 100 ms polling interval. One before-and-after comparison measured 23.525 s and 1.492 s respectively. This small local measurement does not cover long documents or photo processing.

@@ -103,7 +103,7 @@ class AnswerFeedbackTests {
     void updatingInFlightInvalidatesTheOldDecisionAndDeletingRestoresTheBaseline() throws Exception {
         long id = save();
         var old = feedback.match("alice",QUESTION).orElseThrow();
-        String changed = "{\"question\":\"What did I order?\",\"kind\":\"correction\",\"answer\":\"A helmet\"}";
+        String changed = "{\"revision\":1,\"question\":\"What did I order?\",\"kind\":\"correction\",\"answer\":\"A helmet\"}";
         mvc.perform(put(API+"/"+id).with(csrf()).contentType(APPLICATION_JSON).content(changed))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.sources").isEmpty());
         var baseline = new NotebookAssistant.Answer("insufficient",List.of());
@@ -111,7 +111,7 @@ class AnswerFeedbackTests {
         mvc.perform(post(ASK).with(csrf()).contentType(APPLICATION_JSON).content(QUERY))
                 .andExpect(jsonPath("$.correction.answer").value("A helmet"))
                 .andExpect(jsonPath("$.findings").isEmpty());
-        mvc.perform(delete(API+"/"+id).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete(API+"/"+id).param("revision","2").with(csrf())).andExpect(status().isNoContent());
         mvc.perform(post(ASK).with(csrf()).contentType(APPLICATION_JSON).content(QUERY))
                 .andExpect(jsonPath("$.correction").doesNotExist()).andExpect(jsonPath("$.status").value("insufficient"));
     }
@@ -141,7 +141,9 @@ class AnswerFeedbackTests {
         assertThat(feedback.get("alice",id).stale()).isTrue();
         mvc.perform(post(ASK).with(csrf()).contentType(APPLICATION_JSON).content(QUERY))
                 .andExpect(jsonPath("$.correction").doesNotExist());
-        assertThat(save()).isEqualTo(id);
+        mvc.perform(put(API+"/"+id).with(csrf()).contentType(APPLICATION_JSON)
+                .content(input(linked,rejected).replace("{", "{\"revision\":1,")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stale").value(false));
         notes.delete("alice",linked);
         mvc.perform(get(API)).andExpect(jsonPath("$[0].sources").isEmpty()).andExpect(jsonPath("$[0].stale").value(true));
         mvc.perform(post(ASK).with(csrf()).contentType(APPLICATION_JSON).content(QUERY))
@@ -155,7 +157,7 @@ class AnswerFeedbackTests {
         mvc.perform(get(API+"/"+id).with(user("bob"))).andExpect(status().isNotFound());
         mvc.perform(put(API+"/"+id).with(user("bob")).with(csrf()).contentType(APPLICATION_JSON)
                 .content(input(linked,rejected))).andExpect(status().isNotFound());
-        mvc.perform(delete(API+"/"+id).with(user("bob")).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete(API+"/"+id).param("revision","1").with(user("bob")).with(csrf())).andExpect(status().isNotFound());
         mvc.perform(get(API+"/notes").param("q","%")).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(linked)).andExpect(jsonPath("$[0].hasImage").value(false));
         mvc.perform(post(API).with(csrf()).contentType(APPLICATION_JSON).content(input(linked,privateNote)))
@@ -171,6 +173,19 @@ class AnswerFeedbackTests {
                     .andExpect(status().isBadRequest());
         }
         assertThat(feedback.list("alice")).isEmpty();
+    }
+
+    @Test
+    void twoNewEditorsCannotOverwriteEachOtherOrDeleteANewerRevision() throws Exception {
+        long id = save();
+        String other = input(linked,rejected).replace("A red bike", "Another answer");
+        mvc.perform(post(API).with(csrf()).contentType(APPLICATION_JSON).content(other))
+                .andExpect(status().isConflict());
+        mvc.perform(put(API+"/"+id).with(csrf()).contentType(APPLICATION_JSON).content(other))
+                .andExpect(status().isConflict());
+        mvc.perform(delete(API+"/"+id).param("revision","2").with(csrf()))
+                .andExpect(status().isConflict());
+        assertThat(feedback.get("alice",id).answer()).isEqualTo("A red bike");
     }
 
     @Test

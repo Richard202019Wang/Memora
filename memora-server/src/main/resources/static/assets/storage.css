@@ -7,3 +7,5 @@
 #image-storage meter::-webkit-meter-optimum-value { background: var(--leaf); }
 #image-storage [role=status]:not(:empty) { font-size: 14px; margin: 5px 0 0; color: var(--muted); }
 #image-storage button { min-height: 40px; color: var(--leaf); }
+#image-storage [role=status].error { color: var(--clay); }
+#image-storage:has(.error) meter::-webkit-meter-optimum-value { background: var(--clay); }

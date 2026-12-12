@@ -65,12 +65,15 @@ class AnswerFeedback {
             long revision = db.sql("SELECT revision FROM answer_feedback WHERE id=? AND owner_name=? FOR UPDATE")
                     .params(id, owner).query(Long.class).optional()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            if (input.revision() != null && input.revision() != revision) throw new ResponseStatusException(HttpStatus.CONFLICT);
+            if (input.revision() == null || input.revision() != revision) throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         var previous = db.sql("SELECT id,kind FROM answer_feedback WHERE owner_name=? AND question=? FOR UPDATE")
                 .params(owner, question).query((r,n) -> {
-                    if (id != null && id != r.getLong(1) || r.getString(2).equals("correction")
-                            && !input.kind().equals("correction")) throw new ResponseStatusException(HttpStatus.CONFLICT);
+                    boolean protectedCorrection = r.getString(2).equals("correction")
+                            && (id == null || !input.kind().equals("correction"));
+                    if (protectedCorrection || (id != null && id != r.getLong(1))) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT);
+                    }
                     return r.getLong(1);
                 }).optional().orElse(id);
 
@@ -116,9 +119,13 @@ class AnswerFeedback {
     }
 
     @Transactional
-    void delete(String owner, long id) {
-        if (db.sql("DELETE FROM answer_feedback WHERE owner_name=? AND id=?").params(owner, id).update() == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    void delete(String owner, long id, long revision) {
+        int count = db.sql("DELETE FROM answer_feedback WHERE owner_name=? AND id=? AND revision=?")
+                .params(owner, id, revision).update();
+        if (count == 0) {
+            boolean exists = db.sql("SELECT COUNT(*) FROM answer_feedback WHERE owner_name=? AND id=?")
+                    .params(owner, id).query(Long.class).single() > 0;
+            throw new ResponseStatusException(exists ? HttpStatus.CONFLICT : HttpStatus.NOT_FOUND);
         }
     }
 
