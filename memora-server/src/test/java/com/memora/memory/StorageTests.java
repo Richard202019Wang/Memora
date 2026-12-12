@@ -92,11 +92,14 @@ class StorageTests {
     void concurrentWritesCannotBothClaimTheLastBytes() throws Exception {
         var ready = new CountDownLatch(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.atomic.AtomicInteger marker = new java.util.concurrent.atomic.AtomicInteger();
             java.util.concurrent.Callable<Integer> attempt = () -> {
                 ready.countDown();
                 assertTrue(ready.await(5, TimeUnit.SECONDS));
                 try {
-                    service.create("first", note, image(5));
+                    var image = image(5);
+                    image.bytes()[0] = (byte) marker.incrementAndGet();
+                    service.create("first", note, image);
                     return 201;
                 } catch (ResponseStatusException e) {
                     return e.getStatusCode().value();
@@ -118,5 +121,55 @@ class StorageTests {
         assertEquals(12, service.imageUsage("first").usedBytes());
         assertThrows(ResponseStatusException.class, () -> service.update("first", saved.id(), note, image(13)));
         assertEquals(12, service.imageUsage("first").usedBytes());
+    }
+
+    @Test
+    void anOriginalIsSharedOnlyWithinOneAccountUntilItsLastReferenceGoesAway() {
+        var a = service.create("first", note, image(8));
+        var b = service.create("first", note, image(8));
+        var c = service.create("second", note, image(8));
+        assertNotEquals(a.id(), b.id());
+        assertEquals(8, service.imageUsage("first").usedBytes());
+        assertEquals(1, service.imageUsage("first").imageCount());
+        assertEquals(8, service.imageUsage("second").usedBytes());
+        assertTrue(service.original("second", a.id()).isEmpty());
+        assertThrows(ResponseStatusException.class, () -> service.update("first", a.id(), note, image(1)));
+        assertArrayEquals(image(8).bytes(), service.original("first", a.id()).orElseThrow().bytes());
+        service.delete("first", a.id());
+        assertEquals(8, service.imageUsage("first").usedBytes());
+        assertArrayEquals(image(8).bytes(), service.original("first", b.id()).orElseThrow().bytes());
+        service.delete("first", b.id());
+        assertEquals(0, service.imageUsage("first").usedBytes());
+        assertArrayEquals(image(8).bytes(), service.original("second", c.id()).orElseThrow().bytes());
+    }
+
+    @Test
+    void concurrentDuplicateUploadsCanShareTheLastBytes() throws Exception {
+        var ready = new CountDownLatch(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Memory> attempt = () -> {
+                ready.countDown();
+                assertTrue(ready.await(5, TimeUnit.SECONDS));
+                return service.create("first", note, image(8));
+            };
+            var first = pool.submit(attempt);
+            var second = pool.submit(attempt);
+            assertNotEquals(first.get(10, TimeUnit.SECONDS).id(), second.get(10, TimeUnit.SECONDS).id());
+        }
+        assertEquals(8, service.imageUsage("first").usedBytes());
+        assertEquals(1, service.imageUsage("first").imageCount());
+    }
+
+    @Test
+    void replacingWithExistingBytesReleasesOnlyTheOldUniqueOriginal() {
+        var x = service.create("first", note, image(3));
+        service.create("first", note, image(5));
+        service.update("first", x.id(), note, image(5));
+        assertEquals(5, service.imageUsage("first").usedBytes());
+        service.update("first", x.id(), note, image(5));
+        assertEquals(5, service.imageUsage("first").usedBytes());
+        assertEquals(1, service.imageUsage("first").imageCount());
+        var text = service.create("first", new CreateMemoryRequest("Text only", "Hello"));
+        assertTrue(service.delete("first", text.id()));
     }
 }

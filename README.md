@@ -17,7 +17,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
 | 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media | Private HTTPS, paired mobile web app, local file and voice import. Physical device validation pending. | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
-| 6 · Cache and storage limits (in progress) | Image quotas, local snapshots and restore checks. Redis and deduplication deferred. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
+| 6 · Cache and storage limits | Bounded Redis question vectors, image deduplication, quotas and encrypted recovery. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing (in progress) | Local index worker and database backlog. Distributed workers deferred. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring (in progress) | GitHub Actions, local health check and Prometheus text snapshots. Cluster and tracing deferred. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
 | 9 · Release validation (in progress) | Local acceptance, a two-account stability check, a small ingestion burst and recovery checks. Sustained load and physical device tests pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
@@ -65,9 +65,9 @@ Keep `.env` with this installation. The Docker volume `memora_memora-data` conta
 
 ### Phase 6 · Storage and recovery
 
-The profile shows the number and total size of original attachments for the current account. Text, database overhead, model weights and backups are outside this measure. Set `MEMORA_IMAGE_QUOTA_BYTES` to a positive byte count before startup to apply a per-account image limit. The default is zero (unlimited). Existing uploads remain readable when limits change. A replacement that does not increase usage can still be saved. An over-limit upload returns HTTP 507 and leaves the draft intact.
+The profile shows distinct originals and total bytes for the current account. [Storage and cache](docs/cache.md) covers exact-byte sharing and the optional five-minute Redis vector cache. Text, database overhead, model weights and backups are outside this measure. Set `MEMORA_IMAGE_QUOTA_BYTES` to a positive byte count before startup to apply a per-account image limit. The default is zero (unlimited). The startup script accepts both the quota and Redis password from the private .env file. Existing uploads remain readable when limits change. A replacement that does not increase usage can still be saved. An over-limit upload returns HTTP 507 and leaves the draft intact.
 
-See [local backups and restore checks](docs/backup.md) for owner-only manual snapshots and an isolated restore drill. Backups include every account and are unencrypted. Store them on an encrypted volume outside the repository.
+See [local backups and restore checks](docs/backup.md) for owner-only manual snapshots and an isolated restore drill. Backups include every account. Use the encrypted snapshot commands for private backups. The older manual dump is plaintext.
 
 ## Email verification
 

@@ -45,11 +45,13 @@ class NoteIndex {
     private final ReentrantLock embeddingSlot = new ReentrantLock(true);
     private final ShortNoteReader shortReader;
     private final String model;
+    private final RedisVectorCache cache;
     private final tools.jackson.databind.ObjectMapper json;
 
     NoteIndex(JdbcClient db, TransactionTemplate transactions, EmbeddingModel embeddings, ShortNoteReader shortReader,
-              tools.jackson.databind.ObjectMapper json,
+              tools.jackson.databind.ObjectMapper json, RedisVectorCache cache,
               @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model) {
+        this.cache = cache;
         this.shortReader = shortReader;
         this.json = json;
         this.db = db;
@@ -280,7 +282,8 @@ class NoteIndex {
             });
 
     String questionVector(String owner, String question) {
-        return questionVectors.computeIfAbsent(new Query(owner, question), this::embedQuestion);
+        return questionVectors.computeIfAbsent(new Query(owner, question),
+                query -> cache.lookup(owner, model, question, () -> embedQuestion(query)));
     }
 
     List<Hit> retrieve(String owner, String question) {

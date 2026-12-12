@@ -22,7 +22,7 @@ public class MemoryService {
     private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description";
 
     private final JdbcClient db;
-    private final long imageQuotaBytes;
+    private final ImageStore images;
 
     public record Saved(String owner) {}
     public record CollectionOpened(String owner, List<Memory> notes) {}
@@ -31,7 +31,7 @@ public class MemoryService {
     public MemoryService(JdbcClient db, org.springframework.context.ApplicationEventPublisher events,
                          @Value("${memora.storage.image-quota-bytes:0}") long imageQuotaBytes) {
         if (imageQuotaBytes < 0) throw new IllegalArgumentException("Image quota cannot be negative");
-        this.imageQuotaBytes = imageQuotaBytes;
+        this.images = new ImageStore(db, imageQuotaBytes);
         this.events = events;
         this.db = db;
     }
@@ -39,26 +39,7 @@ public class MemoryService {
     record ImageUsage(long usedBytes, long imageCount, long quotaBytes) {}
 
     ImageUsage imageUsage(String owner) {
-        return db.sql("""
-                SELECT COALESCE(SUM(OCTET_LENGTH(image_bytes)), 0), COUNT(*)
-                FROM memories WHERE owner_name=? AND image_type IS NOT NULL
-                """).param(owner).query((rs, i) -> new ImageUsage(rs.getLong(1), rs.getLong(2), imageQuotaBytes)).single();
-    }
-
-    // Serialize competing uploads before either transaction inserts or locks a note.
-    private void lockForUpload(String owner, LocalOcr.Image image) {
-        if (image != null && imageQuotaBytes > 0) {
-            db.sql("SELECT username FROM accounts WHERE username=? FOR UPDATE").param(owner).query(String.class).single();
-        }
-    }
-
-    private void requireSpace(String owner, LocalOcr.Image image, long previousBytes) {
-        if (image == null || imageQuotaBytes == 0) return;
-        long growth = image.bytes().length - previousBytes;
-        // If the administrator lowered the limit, allow users to reduce usage.
-        if (growth > 0 && imageUsage(owner).usedBytes() > imageQuotaBytes - growth) {
-            throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Image quota exceeded");
-        }
+        return images.usage(owner);
     }
 
     @Transactional
@@ -69,14 +50,13 @@ public class MemoryService {
     @Transactional
     public Memory create(String owner, CreateMemoryRequest request, LocalOcr.Image image) {
         requireBodyOrImage(request, image != null);
-        lockForUpload(owner, image);
-        requireSpace(owner, image, 0);
+        if (image != null) images.lock(owner);
         var key = new GeneratedKeyHolder();
         db.sql("INSERT INTO memories (owner_name, title, content) VALUES (?, ?, ?)")
                 .params(owner, request.title().strip(), request.content().strip())
                 .update(key, "id");
         long id = key.getKey().longValue();
-        if (image != null) saveImage(owner, id, image);
+        if (image != null) saveImage(owner, id, image, null);
         events.publishEvent(new Saved(owner));
         return find(owner, id).orElseThrow();
     }
@@ -125,16 +105,15 @@ public class MemoryService {
 
     @Transactional
     public Optional<Memory> update(String owner, long id, CreateMemoryRequest input, LocalOcr.Image image) {
-        lockForUpload(owner, image);
-        record Attachment(boolean present, long size) {}
+        if (image != null) images.lock(owner);
+        record Attachment(byte[] digest) {}
         var current = db.sql("""
-                SELECT image_type IS NOT NULL, OCTET_LENGTH(image_bytes)
+                SELECT image_digest
                 FROM memories WHERE owner_name=? AND id=? FOR UPDATE
-                """).params(owner, id).query((rs, n) -> new Attachment(rs.getBoolean(1), rs.getLong(2))).optional();
+                """).params(owner, id).query((rs, n) -> new Attachment(rs.getBytes(1))).optional();
         if (current.isEmpty()) return Optional.empty();
-        requireBodyOrImage(input, image != null || current.get().present());
-        requireSpace(owner, image, current.get().size());
-        if (image != null) saveImage(owner, id, image);
+        requireBodyOrImage(input, image != null || current.get().digest() != null);
+        if (image != null) saveImage(owner, id, image, current.get().digest());
         int count = db.sql("UPDATE memories SET content_revision=content_revision+1, alternate_title=CASE WHEN title=? THEN alternate_title ELSE '' END, title = ?, content = ? WHERE owner_name = ? AND id = ?")
                 .params(input.title().strip(), input.title().strip(), input.content().strip(), owner, id).update();
         if (count == 0) return Optional.empty();
@@ -148,15 +127,17 @@ public class MemoryService {
         }
     }
 
-    private void saveImage(String owner, long id, LocalOcr.Image image) {
+    private void saveImage(String owner, long id, LocalOcr.Image image, byte[] previous) {
+        byte[] digest = images.store(owner, image.bytes(), previous);
         boolean queued = image.language() != null;
         db.sql("""
-                UPDATE memories SET image_type=?, image_bytes=?, ocr_text=?, photo_description='',
+                UPDATE memories SET image_type=?, image_digest=?, ocr_text=?, photo_description='',
                 alternate_language='', alternate_title='', alternate_description='', translate_caption=FALSE,
                 analysis_status=?, analysis_token=?, analysis_language=?, analysis_due=CURRENT_TIMESTAMP,
                 analysis_attempts=0 WHERE owner_name=? AND id=?
-                """).params(image.type(), image.bytes(), image.text(), queued ? "pending" : "ready",
+                """).params(image.type(), digest, image.text(), queued ? "pending" : "ready",
                 java.util.UUID.randomUUID().toString(), queued ? image.language() : "", owner, id).update();
+        images.release(owner, previous);
     }
 
     boolean retryAnalysis(String owner, long id) {
@@ -169,12 +150,21 @@ public class MemoryService {
     public record Original(String type, byte[] bytes) {}
 
     public Optional<Original> original(String owner, long id) {
-        return db.sql("SELECT image_type,image_bytes FROM memories WHERE id=? AND owner_name=? AND image_type IS NOT NULL")
+        return db.sql("""
+                SELECT m.image_type, o.image_bytes FROM memories m JOIN image_originals o
+                ON m.owner_name=o.owner_name AND m.image_digest=o.digest
+                WHERE m.id=? AND m.owner_name=?
+                """)
                 .params(id, owner).query((rs, i) -> new Original(rs.getString(1), rs.getBytes(2))).optional();
     }
 
+    @Transactional
     public boolean delete(String owner, long id) {
-        return db.sql("DELETE FROM memories WHERE owner_name = ? AND id = ?")
-                .params(owner, id).update() == 1;
+        images.lock(owner);
+        byte[] previous = db.sql("SELECT image_digest FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
+                .params(owner, id).query(byte[].class).optional().orElse(null);
+        int count = db.sql("DELETE FROM memories WHERE owner_name=? AND id=?").params(owner, id).update();
+        images.release(owner, previous);
+        return count == 1;
     }
 }

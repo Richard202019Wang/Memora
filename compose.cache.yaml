@@ -1,0 +1,27 @@
+# Optional, ephemeral second-level cache. Keep the password in the ignored local .env.
+services:
+  cache:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:56379:6379"
+    environment:
+      REDISCLI_AUTH: ${MEMORA_CACHE_PASSWORD:?Set a random MEMORA_CACHE_PASSWORD in .env}
+    user: redis
+    tmpfs:
+      - /tmp
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        case "$$REDISCLI_AUTH" in
+          *[!A-Za-z0-9_-]*|'') echo "Use an alphanumeric cache password" >&2; exit 1 ;;
+        esac
+        test "$${#REDISCLI_AUTH}" -ge 32 || { echo "Use at least 32 random characters" >&2; exit 1; }
+        umask 077
+        printf 'requirepass %s\n' "$$REDISCLI_AUTH" > /tmp/cache.conf
+        exec redis-server /tmp/cache.conf --save "" --appendonly no --maxmemory 32mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

@@ -27,3 +27,16 @@ The drill uses the PostgreSQL image named in `compose.yaml`. Docker must have th
 The script creates a fresh PostgreSQL cluster inside a disposable container with networking disabled and no host directories mounted. It streams the archive into one transaction, checks the application tables and prints aggregate account, note, migration and feedback counts. Compare those counts with what you expect for the snapshot date. The container and its temporary database are removed on exit. A verification run never replaces live data.
 
 A successful drill verifies database restoration. It cannot prove that a future application version can open every note or that the saved data is the version you intended. For a real recovery, keep the original volume intact, restore into a separate deployment and verify sign-in, notes, images and feedback before switching the app to it. Live replacement requires a separate, deliberate operation.
+
+## Encrypted snapshots
+
+Use Python 3.10+ and OpenSSL 3. The following commands create a private recovery key on first use, encrypt a new database dump with OpenSSL CMS and rehearse recovery without changing the live database.
+
+```sh
+archive=$(python3 scripts/private-backup.py create)
+python3 scripts/private-backup.py verify "$archive"
+```
+
+Keep the complete timestamped folder under `~/.memora/backups`. Protect a separate copy of `~/.memora/recovery` offline. Losing that key makes recovery impossible. The key itself is an owner-only file on the Mac without a passphrase. A party with the key and the snapshot can read the backup. Use a protected disk. Old snapshots from the manual command remain unencrypted. Only verify trusted snapshots. Encryption alone does not identify who created an archive.
+
+The script uses a temporary private folder under `~/.memora` for the raw dump and removes it on normal exit. Allow enough space for the temporary plaintext and encrypted copy. Use `python3 scripts/private-backup.py extract "$archive"` to verify and retain a private plaintext copy in a new directory for manual restoration. The command prints its location and never replaces a running database. Set `MEMORA_BACKUP_HOME` to a dedicated location outside the checkout for disposable tests.

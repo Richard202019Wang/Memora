@@ -13,6 +13,10 @@ if [ ! -f .env ]; then
 fi
 MEMORA_DB_PASSWORD=$(sed -n 's/^MEMORA_DB_PASSWORD=//p' .env)
 export MEMORA_DB_PASSWORD
+MEMORA_CACHE_PASSWORD=${MEMORA_CACHE_PASSWORD:-$(sed -n 's/^MEMORA_CACHE_PASSWORD=//p' .env)}
+MEMORA_IMAGE_QUOTA_BYTES=${MEMORA_IMAGE_QUOTA_BYTES:-$(sed -n 's/^MEMORA_IMAGE_QUOTA_BYTES=//p' .env)}
+export MEMORA_CACHE_PASSWORD
+export MEMORA_IMAGE_QUOTA_BYTES="${MEMORA_IMAGE_QUOTA_BYTES:-0}"
 : "${MEMORA_DB_PASSWORD:?Missing MEMORA_DB_PASSWORD in .env}"
 if [ "${1:-}" = "--mailpit" ]; then
     if [ -f .memora.properties ] && grep -q '^spring.mail.host=' .memora.properties; then
@@ -23,6 +27,9 @@ if [ "${1:-}" = "--mailpit" ]; then
     docker compose --profile mailpit up -d --wait
 else
     docker compose up -d --wait
+fi
+if [ -n "$MEMORA_CACHE_PASSWORD" ]; then
+    docker compose -f compose.yaml -f compose.cache.yaml up -d --wait cache || echo "Redis unavailable. Using local embeddings."
 fi
 export TESSDATA_PREFIX="$PWD/.tessdata"
 ./scripts/setup-ocr.sh
