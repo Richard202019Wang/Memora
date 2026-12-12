@@ -35,7 +35,13 @@ async function check() {
     const errors=[];
     page.on('response',r=>{if(r.status()>=400) console.log(r.status(),new URL(r.url()).pathname);});
     page.on('pageerror',e=>errors.push(e.message));
+    async function preview(name){
+      if(!process.env.QA_OUTPUT) return;
+      fs.mkdirSync(process.env.QA_OUTPUT,{recursive:true});
+      await page.screenshot({path:path.join(process.env.QA_OUTPUT,name+'.png'),animations:'disabled'});
+    }
     await page.goto(url);
+    await preview('pair');
     const submit=()=>page.click('form button');
     await page.fill('[name=code]',code[0]==='1'?'2'.repeat(12):'1'.repeat(12));
     await submit();
@@ -48,12 +54,22 @@ async function check() {
     await page.fill('#credentials [name=password]',account.password);
     await page.click('#submit-auth');
     await page.click('#mobile-create');
+    await preview('editor');
     await page.fill('#editor [name=title]','Seaside');
     await page.fill('#editor [name=content]','海边散步 at 4 pm.');
     await page.click('#save');
     const card=page.locator('.collection-card').filter({hasText:'Seaside'});
     await card.waitFor();
     await page.reload();
+    await page.click('#language');
+    await preview('collection');
+    await page.click('#batch-open');
+    await page.locator('#batch-dialog input[type=file]').setInputFiles(['书单','展览','旅途'].map(name=>({
+      name:name+'.md', mimeType:'text/plain', buffer:Buffer.from('Synthetic note')
+    })));
+    await page.locator('#batch-list li').last().waitFor();
+    await preview('batch');
+    await page.keyboard.press('Escape');
     await card.click();
     assert.equal(await page.locator('#reader-body').innerText(),'海边散步 at 4 pm.');
     await page.keyboard.press('Escape');
@@ -70,6 +86,7 @@ async function check() {
     await page.reload();
     await page.waitForSelector('#notice');
     assert.equal(await page.evaluate(() => caches.keys().then(keys => keys.length)),0);
+    await preview('offline');
     await page.fill('textarea','Draft for later');
     const [download]=await Promise.all([page.waitForEvent('download'),page.click('#save')]);
     assert.equal(fs.readFileSync(await download.path(),'utf8'),'Draft for later');

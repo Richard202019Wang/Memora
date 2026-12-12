@@ -8,7 +8,7 @@ Memora is a self-hosted personal knowledge app. The goal is to save a note, scre
 
 ## Development roadmap
 
-Each phase has a result you can verify. The current preview uses plain HTML, CSS, and JavaScript served by Spring Boot.
+Each phase has a result you can verify. The client uses plain HTML, CSS, and JavaScript served by Spring Boot. The [mobile release checklist](docs/mobile-release.md) records what was tested and which steps require a real phone.
 
 | Phase | Scope | Completion criteria |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 6 · Cache and storage limits | Bounded Redis question vectors, image deduplication, quotas and encrypted recovery. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing | Worker pool, durable imports, retry receipts and background indexing. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring | GitHub Actions, request timing, private Prometheus and a local Kubernetes scaling test. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
-| 9 · Release validation (in progress) | Local acceptance, a two-account stability check, a small ingestion burst and recovery checks. Sustained load and physical device tests pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
+| 9 · Release validation | Bilingual acceptance, mixed load, worker restarts, TLS pairing and recovery. Physical phone check pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
 
 A later extension could extract places from saved items and show them on a private map.
 
@@ -281,7 +281,7 @@ Run `python3 scripts/health.py` to check the local session endpoint, Compose Pos
 
 ## Phase 9 · Release validation
 
-The [acceptance guide](scripts/e2e/README.md) covers disposable accounts, local Mailpit, Chrome, optional axe checks, correction reuse and burst indexing. The local release passed 123 Java tests and 19 browser and API groups. In a paired 50-question exercise, exact source sets improved from 46 to 48, with 17 of 20 equivalent phrasings matched. Median API latency rose from 808 ms to 1,010 ms. These figures measure source selection on a small synthetic set. They cannot guarantee answer quality on another notebook.
+The [acceptance guide](scripts/e2e/README.md) covers disposable accounts, local Mailpit, Chrome, optional axe checks, correction reuse and burst indexing. The mobile release passed 140 Java tests. The [mixed use check](docs/soak.md) runs collection operations during assistant requests. In a paired 50-question exercise, exact source sets improved from 46 to 48, with 17 of 20 equivalent phrasings matched. Median API latency rose from 808 ms to 1,010 ms. These figures measure source selection on a small synthetic set. They cannot guarantee answer quality on another notebook.
 
 ## Current API
 

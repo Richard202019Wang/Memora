@@ -67,3 +67,14 @@ Two correct source sets still came with contradictory model text. With a written
 Run `node scripts/e2e/resilience.cjs` with the Playwright dependency above. It serves static assets inside the browser and simulates a stuck index, a missing source and a failed save. The test uses a virtual clock to check the 60-second indexing deadline. It also tests stopping a search, retrying, preserving drafts and visible keyboard focus in English at 1160 px and Simplified Chinese at 320 px. It requires no accounts, running server or network.
 
 For a real local service check, run `node scripts/e2e/stability.cjs` with the disposable preview above. It creates two more accounts and writes ten notes to each. The 200 measured requests cover paired creates, edits, collection pages, direct reads and literal search. A successful run checks for stale text and accidental access to another account's notes. It deliberately spaces pairs by at least 1.18 seconds. The recorded per-request times exclude setup and this delay. This is a small, low-rate stability check. It does not measure the AI reader or maximum server capacity.
+
+### Mobile release validation
+
+Use the same isolated database and preview constraints. Run the groups separately to avoid affecting AI latency. The preview requires the local tools in the [media guide](../../docs/media.md) and the dedicated [phone bridge](../../docs/phone.md) for the respective checks. Do not disable the normal rate limits.
+
+- `node scripts/e2e/phone.cjs` checks TLS, pairing and login, a bilingual note, offline drafting and reconnection. Set `QA_OUTPUT` for screenshots of the test account.
+- `node scripts/e2e/media.cjs` uses a generated PDF and synthetic speech on macOS.
+- `node scripts/e2e/storage.cjs` tests distinct references, final cleanup and owner isolation.
+- `node scripts/e2e/batches.cjs` checks phone import. See [worker recovery](../../docs/batches.md) before using its separate worker mode.
+- `node scripts/e2e/trace.cjs` prints the request ID for a test prompt. Look for the same ID in the preview log.
+- `SOAK_SECONDS=300 node scripts/e2e/soak.cjs` runs the [mixed-use schedule](../../docs/soak.md). Give it exclusive use of the preview.
