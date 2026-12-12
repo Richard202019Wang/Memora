@@ -42,6 +42,26 @@ class MemoryApiTests {
     }
 
     @Test
+    void browseSearchesOlderNotesLiterallyAndRespectsAccountAndMedia() throws Exception {
+        var original = service.create("alice", new CreateMemoryRequest("100%_Match", "文档"));
+        service.create("bob", new CreateMemoryRequest("100%_Match", "文档"));
+        for (int i = 0; i < 20; i++) service.create("alice", new CreateMemoryRequest("100A Match", "body"));
+        var photo = service.create("alice", new CreateMemoryRequest("Camera", ""),
+                new LocalOcr.Image("image/png", new byte[]{1}, "识别内容", null));
+        var first = service.browse("alice", "", "all", null);
+        assertEquals(20, first.notes().size());
+        assertEquals(true, first.more());
+        assertEquals(2, service.browse("alice", "", "all", first.notes().getLast().id()).notes().size());
+        mvc.perform(get("/api/v1/memories/browse").param("q", "%_match").param("type", "text"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notes.length()").value(1))
+                .andExpect(jsonPath("$.notes[0].id").value(original.id()));
+        mvc.perform(get("/api/v1/memories/browse").param("q", "识别").param("type", "photos"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notes[0].id").value(photo.id()));
+        mvc.perform(get("/api/v1/memories/browse").param("type", "other")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/memories/browse").param("before", "0")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void omittedPhotoFieldsQueueAnalysisAndKeepTheOriginal(@Autowired JdbcClient db,
             @Autowired org.springframework.transaction.support.TransactionTemplate transactions) throws Exception {
         var accounts = mock(Accounts.class);

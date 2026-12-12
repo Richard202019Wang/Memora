@@ -54,6 +54,31 @@ public class MemoryService {
         return notes;
     }
 
+    public record Page(List<Memory> notes, boolean more) {}
+
+    // Keyset pagination keeps page boundaries stable when another device adds notes.
+    public Page browse(String owner, String query, String type, Long before) {
+        String filter = switch (type) {
+            case "photos" -> " AND image_type IS NOT NULL";
+            case "text" -> " AND image_type IS NULL";
+            default -> "";
+        };
+        if (!query.isEmpty()) {
+            filter += " AND POSITION(LOWER(CAST(? AS VARCHAR)) IN LOWER(CONCAT_WS(CHR(10), title, content, "
+                    + "ocr_text, photo_description, alternate_title, alternate_description))) > 0";
+        }
+        var request = db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? AND id < ?"
+                + filter + " ORDER BY id DESC LIMIT 21")
+                .params(owner, before == null ? Long.MAX_VALUE : before);
+        if (!query.isEmpty()) request = request.param(query);
+        var result = request.query(ROW).list();
+        var notes = List.copyOf(result.subList(0, Math.min(result.size(), 20)));
+        if (before == null && query.isEmpty() && type.equals("all")) {
+            events.publishEvent(new CollectionOpened(owner, notes));
+        }
+        return new Page(notes, result.size() > 20);
+    }
+
     public Optional<Memory> find(String owner, long id) {
         return db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? AND id = ?")
                 .params(owner, id).query(ROW).optional();
