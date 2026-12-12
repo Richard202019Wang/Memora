@@ -33,7 +33,17 @@ if [ -n "$MEMORA_CACHE_PASSWORD" ]; then
     docker compose -f compose.yaml -f compose.cache.yaml up -d --wait cache || echo "Redis unavailable. Using local embeddings."
 fi
 if [ -n "$MEMORA_METRICS_TOKEN" ]; then
-    docker compose -f compose.yaml -f compose.monitor.yaml up -d --wait prometheus || echo "Prometheus unavailable. Continuing without metric collection."
+    if docker compose -f compose.yaml -f compose.monitor.yaml up -d --wait prometheus; then
+        MEMORA_GRAFANA_ENABLED=${MEMORA_GRAFANA_ENABLED:-$(sed -n 's/^MEMORA_GRAFANA_ENABLED=//p' .env)}
+        if [ "${MEMORA_GRAFANA_ENABLED:-true}" = true ]; then
+            # Pull the optional dashboard in parallel with application startup.
+            (docker compose -f compose.yaml -f compose.monitor.yaml up -d --no-deps --wait grafana &&
+              echo "Grafana is ready at http://127.0.0.1:13000/d/memora-overview/memora" ||
+              echo "Grafana unavailable. Prometheus is still collecting metrics." >&2) &
+        fi
+    else
+        echo "Prometheus unavailable. Continuing without metric collection." >&2
+    fi
 fi
 export TESSDATA_PREFIX="$PWD/.tessdata"
 ./scripts/setup-ocr.sh

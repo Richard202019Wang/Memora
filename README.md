@@ -30,6 +30,10 @@ The [typed client](web/README.md) keeps the yellow board, editor, photo and medi
 
 The [native preview](mobile/README.md) connects to the same notebook through the private HTTPS gateway. It supports search, favorites, photo capture, editing and answers with citations. To try it on an iPhone, follow the [pairing instructions](docs/phone.md), then open `mobile/Open on iPhone.command` on the Mac. Physical device validation and distribution are pending. The web client remains available for correction editing and advanced imports.
 
+### Phase 14 · Local Grafana
+
+[Open the dashboard](http://127.0.0.1:13000/d/memora-overview/memora) on the Mac to see API latency, response codes, Java heap and how much time the assistant spends on retrieval, ranking and reading. See the [setup and interpretation guide](docs/grafana.md). The dashboard uses the existing Prometheus collector. It is optional and has a 384 MiB container memory limit. Offline synchronization in Phase 13 remains deferred.
+
 ## Quick start
 
 Use JDK 21, Maven 3.9.x, Node.js 24 with npm, Docker Compose v2, Python 3, curl, OpenSSL, shasum, and Tesseract OCR (on macOS, run `brew install tesseract`). Start Docker Desktop, then run this command from the repository root on macOS or Linux.
