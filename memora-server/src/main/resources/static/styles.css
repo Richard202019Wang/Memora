@@ -182,6 +182,7 @@ dialog .actions{margin-top:22px;padding:20px 0 0;border:0;border-top:1px solid v
 #editor input[name=title],#editor textarea{border:0;background:transparent;box-shadow:none;padding:0;border-radius:0}
 #editor input[name=title]{font:500 29px/1.5 var(--serif);letter-spacing:-.02em;margin:22px 0 10px}
 #editor textarea{line-height:1.72;min-height:150px}
+#editor input[name=title]:focus-visible,#editor textarea:focus-visible{outline:2px solid var(--focus);outline-offset:4px;border-radius:4px}
 .photo-picker{margin-top:22px;position:relative;cursor:pointer;display:flex;gap:14px;align-items:center;border:1px dashed #a8baab;padding:18px;border-radius:14px;background:#f3f5ee}
 .photo-picker:hover,.photo-picker.drag-over{background:var(--wash);border-color:var(--leaf)}
 .photo-picker:focus-within{outline:3px solid var(--focus)}

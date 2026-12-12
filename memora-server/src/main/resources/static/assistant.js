@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const dialog = document.querySelector('#source-dialog');
   const status = document.querySelector('#ask-status');
   const button = form.querySelector('[type=submit]');
+  const stop = form.querySelector('#stop-search');
   const turns = [];
   const clearAnswers = document.querySelector('#clear-answers');
   const corrections = mountFeedback({turns, render, openNote, clearAnswers});
@@ -75,8 +76,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const request = ++openRequest;
     const image = dialog.querySelector("#source-image");
     image.replaceChildren();
-    dialog.querySelector('h2').textContent = '';
-    dialog.querySelector('p').textContent = text('loading');
+    dialog.querySelector('h2').textContent = text('loading');
+    dialog.querySelector('p').textContent = '';
     dialog.showModal();
     try {
       const response = await fetch('/api/v1/memories/' + encodeURIComponent(id), {cache: 'no-store'});
@@ -88,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
       dialog.querySelector('h2').textContent = photoTitle(note);
       dialog.querySelector('p').textContent = note.content;
     } catch {
-      if (request === openRequest) dialog.querySelector('p').textContent = text('sourceMissing');
+      if (request === openRequest) dialog.querySelector('h2').textContent = text('sourceMissing');
     }
   }
 
@@ -103,14 +104,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const choice = document.querySelector('#answer-language').value;
     const lang = choice === 'auto' ? (/\p{Script=Han}/u.test(question) ? 'zh' : 'en') : choice;
     const scanAll = form.elements.scanAll.checked;
-    button.disabled = true;
+    const submittedWithButton = document.activeElement === button;
+    button.disabled = button.hidden = true;
+    stop.hidden = false;
+    if (submittedWithButton) stop.focus({preventScroll: true});
     state = 'thinking';
     render();
     const controller = new AbortController();
-    let timer;
+    let timer, indexingLimit, resume;
+    function abort(reason) {
+      controller.abort(reason);
+      resume?.();
+    }
+    stop.onclick = () => abort();
     function resetTimeout() {
       clearTimeout(timer);
-      timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), 180000);
+      timer = setTimeout(() => abort(new DOMException('Timed out', 'TimeoutError')), 180000);
     }
     try {
       let result;
@@ -146,11 +155,19 @@ document.addEventListener('DOMContentLoaded', () => {
             if (message.event === 'finding' && !pending.answer.findings.some(f => f.source.id === message.data.source.id)) { pending.answer.findings.push(message.data); render(); }
           }
         }
+        controller.signal.throwIfAborted();
         if (!result) throw new Error('Incomplete answer');
         if (result.status === 'indexing') {
+          // Each retry yields data, so the stream idle timeout alone cannot bound this loop.
+          indexingLimit ??= setTimeout(() => abort(new DOMException('Indexing', 'TimeoutError')), 60000);
           state = 'indexing';
           render();
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          await new Promise(resolve => {
+            resume = resolve;
+            setTimeout(resolve, 1000);
+          });
+          resume = null;
+          controller.signal.throwIfAborted();
           if (location.hash !== '#ask') { state = ''; return; }
         }
       } while (result.status === 'indexing');
@@ -159,11 +176,19 @@ document.addEventListener('DOMContentLoaded', () => {
       if (questionField.value.trim() === question) questionField.value = '';
       state = '';
     } catch (error) {
-      state = error.name === 'TimeoutError' ? 'askTimeout' : 'aiUnavailable';
+      const reason = controller.signal.reason ?? error;
+      if (reason.name === 'AbortError') state = 'searchStopped';
+      else if (reason.name === 'TimeoutError') state = indexingLimit ? 'indexWait' : 'askTimeout';
+      else state = 'aiUnavailable';
     } finally {
       clearTimeout(timer);
+      clearTimeout(indexingLimit);
       pending = null;
-      button.disabled = false;
+      const restoreFocus = document.activeElement === stop;
+      stop.onclick = null;
+      stop.hidden = true;
+      button.disabled = button.hidden = false;
+      if (restoreFocus) (state ? questionField : button).focus({preventScroll: true});
       render();
     }
   };
