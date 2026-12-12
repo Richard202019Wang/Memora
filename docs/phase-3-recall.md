@@ -30,6 +30,8 @@ The group path fits up to ten short, single-statement text notes within a 2,400-
 
 ## The 162-question decision
 
+[Inspect case-level selections and reproduce the score table](evaluation/README.md) with Node 24.
+
 The comparison used 81 English and 81 Chinese synthetic questions. Each reader saw the same candidates. Timings cover selection from those candidates. They exclude indexing, retrieval, reranking and delivery to the browser.
 
 | Reader | Complete | Required sources cited | Multi-source complete | Answered without support | Median | Ollama allocation including embeddings |

@@ -1,3 +1,4 @@
+import { asset } from './assets';
 import { useEffect, useState, useRef, type FormEvent } from 'react';
 import { Brand, Dialog, Icon, useCopy, type SymbolName } from './ui';
 import {
@@ -181,7 +182,7 @@ function Ask({ notes, edited, open }: { notes: Entry[]; edited: boolean; open: (
             {picked.map((note) => (
               <button className="evidence" key={note.id} onClick={() => open(note)}>
                 {note.image ? (
-                  <img src={'photos/' + note.image + '.webp'} alt="" />
+                  <img src={asset('photos/' + note.image + '.webp')} alt="" />
                 ) : (
                   <Icon name="note" size={22} />
                 )}
@@ -280,7 +281,7 @@ function Details({
             {t('Demo notebook', '演示笔记本')} · {note.date}
           </p>
           {note.image && (
-            <img className="fullImage" src={'photos/' + note.image + '.webp'} alt={note.title} />
+            <img className="fullImage" src={asset('photos/' + note.image + '.webp')} alt={note.title} />
           )}
           <p className="copy">{note.body}</p>
           <div className="modalActions">
@@ -367,7 +368,7 @@ function Board({
               onClick={() => open(n)}
             >
               {n.image ? (
-                <img src={'photos/' + n.image + '.webp'} alt="" />
+                <img src={asset('photos/' + n.image + '.webp')} alt="" />
               ) : (
                 <small>
                   <Icon name={icon} size={16} />

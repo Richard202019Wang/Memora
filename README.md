@@ -2,15 +2,45 @@
 
 [![Verify Memora](https://github.com/Richard202019Wang/Memora/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Richard202019Wang/Memora/actions/workflows/verify.yml)
 
-Memora is a self-hosted notebook for English and Simplified Chinese. Save a photo, a thought or a document excerpt. Ask a question in either language and open the original note behind each answer. The models run on your computer.
+**A private AI notebook for English and Simplified Chinese.** Save a photo, a voice memo or a thought. Ask in your own words, open the source and correct a missed citation. The private notebook runs on your computer.
 
-[Quick start](#quick-start) · [User guide](docs/using-memora.md) · [Mobile](mobile/README.md) · [API](docs/api.md) · [Roadmap](#development-roadmap) · [Changes](CHANGELOG.md)
+Built by [Richard Wang](https://github.com/Richard202019Wang) · [Try the demo](#try-the-demo) · [Engineering](#engineering) · [Reader results](docs/evaluation/README.md) · [Run the notebook](#quick-start) · [Roadmap](#development-roadmap)
+
+[![Memora homepage with a photo, checklist and an answer linking to two source notes](docs/images/showcase.png)](web/showcase/README.md)
+
+## Try the demo
+
+From this checkout, build the [independent product tour](web/showcase/README.md) with Node 24 and npm. The tour needs no account, database or GPU.
+
+```sh
+cd web
+npm ci --ignore-scripts
+npm run site
+open target/Memora.html
+```
+
+On other platforms, open `web/target/Memora.html` in a browser. The file contains its own photos, fonts, scripts and sample notebook. Click **Try the demo**, choose the Tokyo question and open both sources. Edit a fictional note or switch languages. **Reset** restores the 13 samples. Edits stay in the tab and disappear on exit or refresh.
+
+![An illustrative question with two clickable sources in the guest notebook](docs/images/guest.png)
+
+The single file offers labeled examples and text search. To ask free-form questions with a local model, start Ollama with `qwen3:4b-instruct` installed, run `npm run preview -- --ai` in `web/` after building, then open [the local demo](http://127.0.0.1:4173/#demo) on that computer. The preview quotes selected sample notes. See [how the two modes differ](web/showcase/README.md#phase-22--guest-notebook) and [photo credits](web/showcase/credits.txt).
+
+## Engineering
+
+| Area | Question to explore | Implementation |
+| --- | --- | --- |
+| Frontend | How does a streamed answer become a citation you can open and edit? | [React and TypeScript](web/README.md) · [Stream](web/src/assistant/stream.ts) · [Corrections](web/src/assistant/CorrectionEditor.tsx) |
+| Java backend | Can two notes share one original and still have independent histories? | [Spring Boot](memora-server/src/main/java/com/memora/memory/MemoryService.java) · [Image store](memora-server/src/main/java/com/memora/memory/ImageStore.java) · [PostgreSQL keys](memora-server/src/main/resources/db/postgresql/V17__shared_image_originals.sql) |
+| AI and retrieval | If search finds both sources, why can an answer still omit one? | [Retrieval](memora-server/src/main/java/com/memora/assistant/NoteIndex.java) · [Group reader](memora-server/src/main/java/com/memora/assistant/ShortNoteReader.java) · [Failure cases](docs/evaluation/README.md#read-the-failures) |
+| Infrastructure | Where did 3.30 seconds go, and how do two workers share an import queue? | [Trace in Grafana](docs/tracing.md#worked-example) · [Worker](memora-server/src/main/java/com/memora/batch/BatchWorker.java) · [Kubernetes lab](docs/cluster.md) |
+
+The [architecture guide](docs/architecture.md) maps the runtime, data relationships and one question from request to citation. The [162-question replay](docs/evaluation/README.md) compares three readers using identical synthetic candidates. The default 4B reader matched **149 of 162** exact source sets, including **62 of 72** multi-source cases. Its median evidence selection time was **1.075 s** on a 16 GB M1 Pro. End-to-end latency includes additional work. [Recompute the tables](docs/evaluation/README.md#how-to-audit-the-result) without downloading models.
+
+## The private notebook
+
+[User guide](docs/using-memora.md) · [Mobile](mobile/README.md) · [API](docs/api.md) · [Changes](CHANGELOG.md)
 
 ![Memora board with sample notes, favorites, voice transcripts and checklists](docs/images/board.png)
-
-## Try the product tour
-
-Build the independent bilingual [product site](web/showcase/README.md) with `cd web && npm ci --ignore-scripts && npm run site`. Open `web/target/site/index.html` in a browser. The tour uses fictional examples and local assets. The notebook runs separately. Select **Try the demo** for an editable guest notebook. [Run the local demo reader](web/showcase/README.md#phase-22--guest-notebook) for free-form AI questions.
 
 ## Quick start
 
@@ -51,7 +81,7 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 
 ## Development roadmap
 
-| Phase | Status in this release |
+| Phase | Status in this checkout |
 | --- | --- |
 | 1–4 · Notebook, accounts, AI and web | Available. Includes email verification, [Google sign-in](docs/using-memora.md#google-sign-in-for-local-development), bilingual photo captions and source corrections. |
 | 5–7 · Mobile web, media, storage and imports | Available. [Private pairing](docs/phone.md), [media setup](docs/media.md), storage limits, recovery checks and restartable imports. |
@@ -66,6 +96,9 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 20 · Release | Release candidate. See [validation and limitations](CHANGELOG.md). |
 | 21 · Product site | Independent bilingual website with a product tour and links to the source. |
 | 22 · Guest demo | Temporary edits and cited examples. An optional loopback-only reader selects evidence from sample notes. |
+| 23 · Engineering portfolio | [System and data diagrams](docs/architecture.md), interactive reader comparison, recorded failures and a self-contained demo export. |
+
+The tour and guest notebook can be built locally. Public hosting, a custom domain and remote access to the private notebook remain separate decisions.
 
 ## Verification
 

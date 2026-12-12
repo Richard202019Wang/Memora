@@ -1,3 +1,4 @@
+import { asset } from './assets';
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 export const repo = 'https://github.com/Richard202019Wang/Memora';
 export const Locale = createContext(false);
@@ -56,7 +57,7 @@ export function Icon({ name, size = 19 }: { name: SymbolName; size?: number }) {
 export function Brand() {
   return (
     <a className="brand" href="#home">
-      <img width="40" height="40" alt="" src="./mark.svg" />
+      <img width="40" height="40" alt="" src={asset('mark.svg')} />
       Memora
     </a>
   );

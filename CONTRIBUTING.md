@@ -9,6 +9,9 @@ Use the [quick start prerequisites](README.md#quick-start) and Go 1.24 or later.
 ```sh
 ./web/build.sh
 npm test --prefix web
+npm run site --prefix web
+node --experimental-strip-types scripts/reader-report.mjs
+node --experimental-strip-types scripts/e2e/guest-reader.mjs
 ./scripts/check-client.sh
 ./scripts/check-stack.sh
 (cd phone && go test ./...)
@@ -21,6 +24,8 @@ Maven builds the web client and packages `memora-server/target/memora-server.jar
 ## Test a change
 
 Use the [isolated browser setup](scripts/e2e/README.md) for PostgreSQL, Ollama, Chrome and Mailpit checks. A regression report should describe the case, expected result and observed behavior. For retrieval changes, compare source IDs as well as answer quality on fresh paraphrases. For diagnostics, test disabled tracing and a missing collector as well as the [local trace viewer](docs/tracing.md).
+
+For [product site changes](web/showcase/README.md), check both the standalone HTML and a fresh loopback preview in English and Simplified Chinese. Use fictional data for screenshots. Keep reader evaluation fixtures out of the application prompts, retrieval logic and guest selection code.
 
 ## Before opening a pull request
 

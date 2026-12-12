@@ -1,6 +1,6 @@
 # Phase 21 · Product website
 
-From `web/` run `npm ci --ignore-scripts` and `npm run site` with Node 24. Open `target/site/index.html`, or serve just `target/site` on an independent origin. All assets are relative, including the font licenses and [photo credits](credits.txt). No remote script, font, analytics provider or private API is needed. Source links open GitHub.
+From `web/` run `npm ci --ignore-scripts` and `npm run site` with Node 24. Open `target/Memora.html` for a single-file copy, or serve just `target/site` on an independent origin. All assets are relative, including the font licenses and [photo credits](credits.txt). No remote script, font, analytics provider or private API is needed. Source links open GitHub.
 
 The public build offers a quick start. The local preview at 127.0.0.1 can open the existing private notebook on port 8080. There is no automatic connection between the two sites. Keep the notebook, development tools and diagnostics private.
 
@@ -19,7 +19,13 @@ The preview binds to loopback and forwards just the question and numbered text t
 
 The live preview allows 10 completed requests per anonymous browser cookie per UTC day, 60 total across cookies, and one active request. Limits are process-local. A server restart clears counters. Resetting notes does not reset the quota. A collection above the 3,300-byte prompt budget, a busy model, an expired budget or an offline runtime triggers a visible fallback. Static assets alone never enable live AI. Keep the preview on loopback. A public live service would need independent deployment controls, durable abuse limits and a privacy review.
 
-### Verification
+## Phase 23 · Engineering and evaluation
+
+Use `#engineering` to explore the frontend, Java backend, local AI and infrastructure. Each panel links to the implementation and a worked example or guide. The [architecture diagrams](../../docs/architecture.md) cover the running application, storage and retrieval. Open `#benchmarks` to switch between the full replay and each language. The four case studies always refer to the full set. [Recompute the results](../../docs/evaluation/README.md#how-to-audit-the-result) from the recorded source numbers.
+
+The standalone `target/Memora.html` includes the static demo, evaluation data, assets and credits. It works from a file without a running server. Only external links such as GitHub require connectivity. The folder build also supports the local reader. Neither artifact bundles private notes, credentials or model weights.
+
+## Verification
 
 From the repository root, run `npm test --prefix web`. With Chrome and the [browser test tools](../../scripts/e2e/README.md) installed, run `node scripts/e2e/showcase.cjs` for file access and `QA_AXE=1 node scripts/e2e/showcase.cjs` for accessibility over a temporary local server. Neither needs the private app.
 
