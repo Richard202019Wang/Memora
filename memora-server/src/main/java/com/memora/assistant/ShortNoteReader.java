@@ -1,5 +1,6 @@
 package com.memora.assistant;
 
+import com.memora.ops.LocalTracing.Call;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -12,6 +13,7 @@ import com.memora.memory.MemoryService;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.beans.factory.annotation.Value;
@@ -142,6 +144,10 @@ class ShortNoteReader {
         preload = null;
     }
 
+    private ChatResponse call(Prompt prompt) {
+        return Call.CHAT.trace(() -> chat.call(prompt));
+    }
+
     private Prompt prompt(String entries, String question, int tokens, boolean pair) {
         var choices = pair ? List.of("A", "B", "AB", "NONE") : List.of("A", "NONE");
         return new Prompt(List.of(new SystemMessage(pair ? INSTRUCTIONS : SINGLE_ENTRY), new UserMessage(entries + "\nQuestion: " + question)),
@@ -157,7 +163,7 @@ class ShortNoteReader {
             entries.append(i == 0 ? "A. " : "B. ").append(hit.title()).append("\n").append(hit.excerpt());
         }
         long start = System.nanoTime();
-        var response = chat.call(prompt(entries.toString(), question, 8, hits.size() == 2));
+        var response = call(prompt(entries.toString(), question, 8, hits.size() == 2));
         log.debug("Short evidence selection: notes={}, wall={}ms", hits.size(), (System.nanoTime() - start) / 1_000_000);
         try {
             var raw = response.getResult().getOutput().getText();
@@ -212,7 +218,7 @@ class ShortNoteReader {
         var options = OllamaChatOptions.builder().model(model).temperature(0.0).numThread(8).numCtx(4096)
                 .format(format).numPredict(64).build();
         long start = System.nanoTime();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
+        var response = call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
         log.debug("Group selection: view={}, notes={}, wall={}ms", view, labels.size(), (System.nanoTime() - start) / 1_000_000);
         String raw = response.getResult().getOutput().getText();
         if (raw == null) return Optional.empty();
@@ -245,7 +251,7 @@ class ShortNoteReader {
         var options = OllamaChatOptions.builder().model(model).format(Map.of("type", "string"))
                 .temperature(0.0).numThread(8).numCtx(4096).numPredict(96).build();
         long start = System.nanoTime();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
+        var response = call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
         log.debug("Additional source evidence: wall={}ms", (System.nanoTime() - start) / 1_000_000);
         String raw = response.getResult().getOutput().getText();
         try {
@@ -304,7 +310,7 @@ class ShortNoteReader {
         var options = OllamaChatOptions.builder().model(model).temperature(0.0).numThread(8).numCtx(4096)
                 .format(format).numPredict(96).build();
         long start = System.nanoTime();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())), options));
+        var response = call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())), options));
         log.debug("Review scope: wall={}ms, notes={}, questionFirst={}",
                 (System.nanoTime() - start) / 1_000_000, hits.size(), questionFirst);
         String raw = response.getResult().getOutput().getText();
@@ -394,7 +400,7 @@ class ShortNoteReader {
         var options = OllamaChatOptions.builder().model(model).temperature(0.0).numThread(8).numCtx(4096)
                 .format(format).numPredict(96).build();
         long start = System.nanoTime();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())), options));
+        var response = call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())), options));
         log.debug("Context review: mode={}, wall={}ms", review, (System.nanoTime() - start) / 1_000_000);
         String raw = response.getResult().getOutput().getText();
         if (raw == null) return Draft.INVALID;
@@ -456,7 +462,7 @@ class ShortNoteReader {
         var options = OllamaChatOptions.builder().model(model).temperature(0.0).numThread(8).numCtx(4096)
                 .format(format).numPredict(96).build();
         long start = System.nanoTime();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
+        var response = call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
         log.debug("Evidence contrast: wall={}ms", (System.nanoTime() - start) / 1_000_000);
         String raw = response.getResult().getOutput().getText();
         if (raw == null) return Set.of();
@@ -489,7 +495,7 @@ class ShortNoteReader {
                 .format(Map.of("type", "string")).numPredict(64).build();
         String input = "Question: " + question + "\nNote: " + hit.title() + "\n" + hit.excerpt();
         long start = System.nanoTime();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
+        var response = call(new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input)), options));
         log.debug("Review witness: wall={}ms", (System.nanoTime() - start) / 1_000_000);
         String raw = response.getResult().getOutput().getText();
         if (raw == null) return false;
@@ -508,7 +514,7 @@ class ShortNoteReader {
         String input = "Question: " + question + "\nCandidate title: " + hit.title() + "\nCandidate line 1: " + hit.excerpt();
         var options = OllamaChatOptions.builder().model(model).format(Map.of("type", "integer", "enum", List.of(0, 1)))
                 .temperature(0.0).numThread(8).numCtx(4096).numPredict(5).build();
-        var response = chat.call(new Prompt(List.of(new SystemMessage(SUPPORT), new UserMessage(input)), options));
+        var response = call(new Prompt(List.of(new SystemMessage(SUPPORT), new UserMessage(input)), options));
         var meta = response.getMetadata();
         log.debug("Short evidence review: wall={}ms, prompt={}, generation={}",
                 (System.nanoTime() - start) / 1_000_000, meta.get("prompt-eval-duration"), meta.get("eval-duration"));

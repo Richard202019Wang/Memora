@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -28,10 +29,12 @@ public class RequestMetrics extends OncePerRequestFilter {
     public enum Stage { FEEDBACK, RETRIEVAL, RANKING, READING, FULL_SCAN, VERIFY }
     private static final ThreadLocal<RequestMetrics> CURRENT = new ThreadLocal<>();
     private final byte[] bearer;
+    private final LocalTracing tracing;
     private final Map<String, Timer> timers = new ConcurrentHashMap<>();
     private final LongAdder active = new LongAdder();
 
-    RequestMetrics(@Value("${MEMORA_METRICS_TOKEN:}") String token) {
+    RequestMetrics(@Value("${MEMORA_METRICS_TOKEN:}") String token, LocalTracing tracing) {
+        this.tracing = tracing;
         bearer = token.length() >= 32 ? ("Bearer " + token).getBytes(StandardCharsets.UTF_8) : null;
     }
 
@@ -54,7 +57,16 @@ public class RequestMetrics extends OncePerRequestFilter {
         return "other";
     }
 
-    public static void finish(Stage stage, long start) {
+    public static <T> T stage(Stage stage, Supplier<T> work) {
+        long start = System.nanoTime();
+        try {
+            return LocalTracing.stage(stage, work);
+        } finally {
+            finish(stage, start);
+        }
+    }
+
+    private static void finish(Stage stage, long start) {
         var instance = CURRENT.get();
         if (instance == null) return;
         long duration = System.nanoTime() - start;
@@ -83,19 +95,24 @@ public class RequestMetrics extends OncePerRequestFilter {
             return;
         }
         String route = group(path);
-        String id = UUID.randomUUID().toString();
+        var request = tracing.begin(route);
+        var context = request.root().getSpanContext();
+        String id = context.isValid() ? context.getTraceId() : UUID.randomUUID().toString();
+        if (context.isSampled()) resp.setHeader("X-Memora-Tracing", "enabled");
         resp.setHeader("X-Memora-Trace", id);
         long start = System.nanoTime();
         active.increment();
         boolean completed = false;
-        try (var ignored = MDC.putCloseable("request", id)) {
+        try (var scope = request.activate(); var ignored = MDC.putCloseable("request", id)) {
             CURRENT.set(this);
             chain.doFilter(req, resp);
             completed = true;
         } finally {
             CURRENT.remove();
             active.decrement();
-            int status = completed ? resp.getStatus() / 100 : 5;
+            int code = completed ? resp.getStatus() : 500;
+            request.end(code);
+            int status = code / 100;
             long elapsed = System.nanoTime() - start;
             timers.computeIfAbsent("route=\"" + route + "\",status=\"" + status + "xx\"", k -> new Timer()).record(elapsed);
             if ("ask".equals(route) || status >= 5) {

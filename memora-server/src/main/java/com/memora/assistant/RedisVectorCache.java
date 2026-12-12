@@ -1,5 +1,6 @@
 package com.memora.assistant;
 
+import com.memora.ops.LocalTracing.Call;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -60,7 +61,7 @@ final class RedisVectorCache {
         if (redis == null || System.nanoTime() - resumeAt < 0) return compute.get();
         String id = "memora:qv:1:" + HexFormat.of().formatHex(mac("key\0" + owner + "\0" + model + "\0" + question));
         try {
-            String value = redis.get(id);
+            String value = Call.CACHE_GET.trace(() -> redis.get(id));
             if (value != null && value.length() > 64 && value.length() < 24000) {
                 String vector = value.substring(64);
                 // Bind the value to the full key. A copied or corrupt entry cannot change retrieval.
@@ -72,7 +73,7 @@ final class RedisVectorCache {
         }
         String vector = compute.get();
         try {
-            redis.setex(id, 300, HexFormat.of().formatHex(mac(id + vector)) + vector);
+            Call.CACHE_SET.trace(() -> redis.setex(id, 300, HexFormat.of().formatHex(mac(id + vector)) + vector));
         } catch (RuntimeException unavailable) {
             pause();
         }

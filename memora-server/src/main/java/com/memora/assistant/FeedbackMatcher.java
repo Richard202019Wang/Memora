@@ -1,5 +1,6 @@
 package com.memora.assistant;
 
+import com.memora.ops.LocalTracing.Call;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -93,7 +94,7 @@ class FeedbackMatcher {
         try {
             String pair = json.writeValueAsString(List.of(original, current));
             var prompt = new Prompt(List.of(new SystemMessage(instruction), new UserMessage(pair)), options);
-            var result = chat.call(prompt).getResult().getOutput().getText();
+            var result = Call.CHAT.trace(() -> chat.call(prompt)).getResult().getOutput().getText();
             return result != null && result.strip().equals("\"SAME\"");
         } catch (RuntimeException e) {
             log.warn("Question comparison unavailable ({})", e.getClass().getSimpleName());

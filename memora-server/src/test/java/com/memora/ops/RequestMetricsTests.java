@@ -10,7 +10,7 @@ class RequestMetricsTests {
 
     @Test void hidesMetricsWithoutExplicitSecret() throws Exception {
         for (String token : new String[]{"",TOKEN}) {
-            var filter = new RequestMetrics(token);
+            var filter = new RequestMetrics(token, new LocalTracing(false, ""));
             var r = new MockHttpServletRequest("GET","/internal/metrics");
             r.addHeader("Authorization","Bearer " + "z".repeat(48));
             var out = new MockHttpServletResponse();
@@ -21,13 +21,14 @@ class RequestMetricsTests {
     }
 
     @Test void recordsFixedStagesWithoutLoggingRequestPathsOrContent() throws Exception {
-        var filter = new RequestMetrics(TOKEN);
+        var filter = new RequestMetrics(TOKEN, new LocalTracing(false, ""));
         var query = new MockHttpServletRequest("POST","/api/v1/memories/private-path");
         query.setQueryString("q=private-question");
         var result = new MockHttpServletResponse();
-        filter.doFilter(query, result, (req,res) -> RequestMetrics.finish(RequestMetrics.Stage.READING,System.nanoTime()));
+        filter.doFilter(query, result, (req,res) -> RequestMetrics.stage(RequestMetrics.Stage.READING, () -> 0));
         assertNotNull(result.getHeader("X-Memora-Trace"));
-        RequestMetrics.finish(RequestMetrics.Stage.READING,System.nanoTime());
+        assertNull(result.getHeader("X-Memora-Tracing"));
+        RequestMetrics.stage(RequestMetrics.Stage.READING, () -> 0);
         var get = new MockHttpServletRequest("GET","/internal/metrics");
         get.addHeader("Authorization","Bearer " + TOKEN);
         var out = new MockHttpServletResponse();

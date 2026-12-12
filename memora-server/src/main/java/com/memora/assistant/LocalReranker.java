@@ -1,5 +1,7 @@
 package com.memora.assistant;
 
+import com.memora.ops.LocalTracing.Call;
+import io.opentelemetry.context.Context;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -60,7 +62,8 @@ class LocalReranker {
     }
 
     private static <T> T timed(Callable<T> operation, int seconds) throws IOException, TimeoutException {
-        var task = new FutureTask<>(operation);
+        Callable<T> timed = () -> Call.RERANK.trace(operation::call);
+        var task = new FutureTask<>(Context.current().wrap(timed));
         Thread.startVirtualThread(task);
         try {
             return task.get(seconds, TimeUnit.SECONDS);

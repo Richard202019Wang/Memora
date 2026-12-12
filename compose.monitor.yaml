@@ -54,8 +54,9 @@ services:
       GF_UNIFIED_ALERTING_ENABLED: "false"
       GOMEMLIMIT: "256MiB"
     volumes:
-      - "./docker/monitor/grafana/provisioning:/etc/grafana/provisioning:ro"
-      - "./docker/monitor/grafana/boards:/etc/memora/boards:ro"
+      - "./docker/monitor/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro"
+      - "./docker/monitor/grafana/provisioning/datasources/prometheus.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro"
+      - "./docker/monitor/grafana/boards/overview.json:/etc/memora/boards/overview.json:ro"
     tmpfs:
       - /tmp:size=32m,mode=1777
       - /var/lib/grafana:size=64m,uid=472,gid=0,mode=0700

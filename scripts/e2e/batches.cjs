@@ -14,7 +14,7 @@ async function workers() {
   const db = process.env.MEMORA_DB_URL || '';
   assert.match(db, /^jdbc:postgresql:\/\/127\.0\.0\.1:55432\/memora_[a-z0-9_]+_eval$/);
   assert.ok(process.env.MEMORA_DB_PASSWORD);
-  const artifact = resolve(__dirname, '../../memora-server/target/memora-server-0.2.1-SNAPSHOT.jar');
+  const artifact = resolve(__dirname, '../../memora-server/target/memora-server.jar');
   const run = async arg => {
     const {stdout} = await promisify(execFile)('java', ['-Dloader.main=com.memora.batch.BatchWorker',
       '-cp', artifact, 'org.springframework.boot.loader.launch.PropertiesLauncher', arg], {timeout: 60000});

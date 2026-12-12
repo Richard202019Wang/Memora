@@ -7,7 +7,7 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 
 name=memora-day-lab
 kind_bin=${KIND_BIN:-kind}
-jar=${MEMORA_LAB_JAR:-memora-server/target/memora-server-0.2.1-SNAPSHOT.jar}
+jar=${MEMORA_LAB_JAR:-memora-server/target/memora-server.jar}
 node='kindest/node:v1.32.11@sha256:5fc52d52a7b9574015299724bd68f183702956aa4a2116ae75a63cb574b35af8'
 postgres='postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9'
 [ -s "$jar" ] || fail 'Run mvn verify in memora-server first.'

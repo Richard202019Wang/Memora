@@ -32,12 +32,25 @@ fi
 if [ -n "$MEMORA_CACHE_PASSWORD" ]; then
     docker compose -f compose.yaml -f compose.cache.yaml up -d --wait cache || echo "Redis unavailable. Using local embeddings."
 fi
+tracing=${MEMORA_TRACING_ENABLED:-$(sed -n 's/^MEMORA_TRACING_ENABLED=//p' .env)}
+export MEMORA_TRACING_ENABLED=false
 if [ -n "$MEMORA_METRICS_TOKEN" ]; then
     if docker compose -f compose.yaml -f compose.monitor.yaml up -d --wait prometheus; then
         MEMORA_GRAFANA_ENABLED=${MEMORA_GRAFANA_ENABLED:-$(sed -n 's/^MEMORA_GRAFANA_ENABLED=//p' .env)}
         if [ "${MEMORA_GRAFANA_ENABLED:-true}" = true ]; then
+            set -- -f compose.yaml -f compose.monitor.yaml
+            if [ "$tracing" = true ]; then
+                if docker compose "$@" -f compose.trace.yaml up -d --no-deps tempo &&
+                   python3 scripts/check-tracing.py --wait-tempo; then
+                    set -- "$@" -f compose.trace.yaml
+                    export MEMORA_OTLP_ENDPOINT=http://127.0.0.1:14318/v1/traces
+                    export MEMORA_TRACING_ENABLED=true
+                else
+                    echo "Tempo unavailable. Continuing with the metrics dashboard." >&2
+                fi
+            fi
             # Pull the optional dashboard in parallel with application startup.
-            (docker compose -f compose.yaml -f compose.monitor.yaml up -d --no-deps --wait grafana &&
+            (docker compose "$@" up -d --no-deps --wait grafana &&
               echo "Grafana is ready at http://127.0.0.1:13000/d/memora-overview/memora" ||
               echo "Grafana unavailable. Prometheus is still collecting metrics." >&2) &
         fi
@@ -45,10 +58,13 @@ if [ -n "$MEMORA_METRICS_TOKEN" ]; then
         echo "Prometheus unavailable. Continuing without metric collection." >&2
     fi
 fi
+if [ "$tracing" = true ] && [ "$MEMORA_TRACING_ENABLED" = false ]; then
+    echo "Tracing is off. Check the local metrics token, Prometheus, Grafana settings and Tempo." >&2
+fi
 export TESSDATA_PREFIX="$PWD/.tessdata"
 ./scripts/setup-ocr.sh
 # Notebook access can start while local models are loading or downloading.
 (./start-ai.sh || echo "Local AI startup failed. Run ./start-ai.sh to retry." >&2) &
 cd memora-server
-mvn -B -ntp verify
-exec java -jar target/memora-server-0.2.1-SNAPSHOT.jar
+MEMORA_TRACING_ENABLED=false mvn -B -ntp clean verify
+exec java -jar target/memora-server.jar

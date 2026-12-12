@@ -297,6 +297,17 @@ async function corrections(test, other, entry) {
     const event = events.find(e => e.event === 'result');
     assert.ok(event, 'Expected a final result from the real assistant');
     await page.locator('#ask-form[aria-busy=false]').waitFor({timeout: 120000});
+    const trace = page.locator(top + '.trace-link');
+    const headers = response.headers();
+    if (headers['x-memora-tracing'] === 'enabled') {
+      const id = headers['x-memora-trace'];
+      assert.match(id, /^(?!0{32}$)[a-f0-9]{32}$/);
+      assert.equal(await trace.getAttribute('href'),
+        'http://127.0.0.1:13000/d/memora-trace/memora-trace?var-traceId=' + id);
+      assert.equal(await trace.getAttribute('rel'), 'noopener noreferrer');
+    } else {
+      assert.equal(await trace.count(), 0);
+    }
     return event.data;
   };
   await click('#ask-link');

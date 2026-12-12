@@ -8,7 +8,7 @@ import {
   type Feedback,
   type Turn,
 } from './model.ts';
-import { consumeStream, type Progress } from './stream.ts';
+import { consumeStream, traceLink, type Progress } from './stream.ts';
 
 const feedback: Feedback = {
   id: 81,
@@ -127,4 +127,19 @@ test('an incomplete stream or a throttled request cannot become an answer', asyn
     ),
     /aiBusy/,
   );
+});
+
+test('trace links require an enabled server, a loopback browser and a valid trace ID', () => {
+  const id = 'a3'.repeat(16);
+  const headers = new Headers({ 'X-Memora-Trace': id });
+  assert.equal(traceLink(headers, 'localhost'), undefined);
+  headers.set('X-Memora-Tracing', 'enabled');
+  assert.equal(traceLink(headers, '192.168.0.1'), undefined);
+  assert.equal(traceLink(headers, 'localhost.example.org'), undefined);
+  assert.equal(traceLink(headers, '127.0.0.1'),
+    'http://127.0.0.1:13000/d/memora-trace/memora-trace?var-traceId=' + id);
+  for (const invalid of ['0'.repeat(32), 'uuid', id + '&var-extra=1']) {
+    headers.set('X-Memora-Trace', invalid);
+    assert.equal(traceLink(headers, 'localhost'), undefined);
+  }
 });

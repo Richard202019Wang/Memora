@@ -30,12 +30,14 @@ jobs:
           npm test --prefix web
       - name: Check static resources and scripts
         run: ./scripts/check-client.sh
+      - name: Validate local services and monitoring configuration
+        run: ./scripts/check-stack.sh
       - name: Test the private phone gateway
         working-directory: phone
         run: go test ./...
       - name: Test and package the application
         working-directory: memora-server
-        run: mvn --batch-mode --no-transfer-progress verify
+        run: mvn --batch-mode --no-transfer-progress clean verify
   mobile:
     runs-on: ubuntu-latest
     timeout-minutes: 15

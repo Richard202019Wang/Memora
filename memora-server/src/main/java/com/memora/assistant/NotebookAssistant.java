@@ -2,6 +2,7 @@ package com.memora.assistant;
 
 import com.memora.ops.RequestMetrics;
 import com.memora.ops.RequestMetrics.Stage;
+import com.memora.ops.LocalTracing.Call;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -124,9 +125,8 @@ class NotebookAssistant {
         try {
             shortReader.foreground(true);
             if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
-            long matching = System.nanoTime();
-            var match = feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question);
-            RequestMetrics.finish(Stage.FEEDBACK, matching);
+            var match = RequestMetrics.stage(Stage.FEEDBACK, () ->
+                    feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question));
             // Avoid streaming a provisional rejected answer. Corrections never enter the baseline cache.
             Progress preview = match.isEmpty() || progress == null ? progress : new Progress() {
                 public void finding(Finding finding) {}
@@ -136,12 +136,7 @@ class NotebookAssistant {
             };
             Answer answer = baseline(owner, question, language, preview, scanAll);
             if (match.isEmpty()) return answer;
-            long verifying = System.nanoTime();
-            try {
-                return feedback.apply(owner, match.get(), answer);
-            } finally {
-                RequestMetrics.finish(Stage.VERIFY, verifying);
-            }
+            return RequestMetrics.stage(Stage.VERIFY, () -> feedback.apply(owner, match.get(), answer));
         } catch (org.springframework.ai.retry.NonTransientAiException | org.springframework.web.client.RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local model unavailable", e);
         } finally {
@@ -151,25 +146,13 @@ class NotebookAssistant {
     }
 
     private Answer baseline(String owner, String question, String language, Progress progress, boolean scanAll) {
-        long stage = System.nanoTime();
-        if (scanAll) {
-            try {
-                return scanAll(owner, question, language, progress);
-            } finally {
-                RequestMetrics.finish(Stage.FULL_SCAN, stage);
-            }
-        }
-        var hits = index.retrieve(owner, question);
-        RequestMetrics.finish(Stage.RETRIEVAL, stage);
+        if (scanAll) return RequestMetrics.stage(Stage.FULL_SCAN, () -> scanAll(owner, question, language, progress));
+        var hits = RequestMetrics.stage(Stage.RETRIEVAL, () -> index.retrieve(owner, question));
         var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
         var cached = key == null ? null : recentAnswers.get(key);
         if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
-        stage = System.nanoTime();
-        var ranked = reranker == null ? hits : reranker.rank(question, hits);
-        RequestMetrics.finish(Stage.RANKING, stage);
-        stage = System.nanoTime();
-        var answer = read(owner, question, language, ranked, progress);
-        RequestMetrics.finish(Stage.READING, stage);
+        var ranked = RequestMetrics.stage(Stage.RANKING, () -> reranker == null ? hits : reranker.rank(question, hits));
+        var answer = RequestMetrics.stage(Stage.READING, () -> read(owner, question, language, ranked, progress));
         if (key != null && !answer.findings().isEmpty()) {
             recentAnswers.put(key, answer);
         }
@@ -762,7 +745,7 @@ class NotebookAssistant {
 
     private String readCompletion(Prompt prompt, String stage) {
         long start = System.nanoTime();
-        var response = chat.call(prompt);
+        var response = Call.CHAT.trace(() -> chat.call(prompt));
         logCompletion(stage, start, response);
         return response.getResult().getOutput().getText();
     }
@@ -810,6 +793,12 @@ class NotebookAssistant {
                 OllamaChatOptions.builder().model(chatModel).numThread(8).format(format)
                         .temperature(0.0).numCtx(4096).numPredict(384).build());
         if (progress == null) return verify(owner, hits, readCompletion(prompt, "candidates"), question, reviews);
+        String raw = Call.CHAT.trace(() -> streamCandidates(prompt, owner, hits, progress, reviews));
+        return verify(owner, hits, raw, question, reviews);
+    }
+
+    private String streamCandidates(Prompt prompt, String owner, List<NoteIndex.Hit> hits,
+                                    Progress progress, CandidateReviews reviews) {
         var raw = new StringBuilder();
         var emitted = new HashSet<Long>();
         long start = System.nanoTime();
@@ -828,7 +817,7 @@ class NotebookAssistant {
             }
         }
         logCompletion("streamed-candidates", start, last);
-        return verify(owner, hits, raw.toString(), question, reviews);
+        return raw.toString();
     }
 
     private static final Pattern NUMBER = Pattern.compile("[0-9]+");

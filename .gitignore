@@ -27,3 +27,11 @@ __pycache__/
 # Local phone pairing and offline transcription
 .memora-phone/
 .memora-media/
+
+# Local certificates, signing materials and encrypted exports
+*.cer
+*.key
+*.pem
+*.p12
+*.mobileprovision
+*.cms

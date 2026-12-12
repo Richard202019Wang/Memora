@@ -1,6 +1,7 @@
 package com.memora.assistant;
 
 import com.memora.account.Accounts;
+import com.memora.ops.LocalTracing;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -75,6 +76,7 @@ class AssistantController {
             }, Boolean.TRUE.equals(input.scanAll()));
             send.accept("result", reply(owner, input.question(), answer));
         } catch (org.springframework.web.server.ResponseStatusException e) {
+            LocalTracing.streamError(e.getStatusCode().value());
             send.accept("error", e.getStatusCode().value());
         }
     }

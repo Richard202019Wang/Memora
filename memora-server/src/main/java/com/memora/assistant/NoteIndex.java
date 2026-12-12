@@ -1,5 +1,6 @@
 package com.memora.assistant;
 
+import com.memora.ops.LocalTracing.Call;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -225,7 +226,8 @@ class NoteIndex {
         long acquired = System.nanoTime();
         float[] values;
         try {
-            values = embeddings.embed("Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + query.text());
+            values = Call.EMBEDDING.trace(() -> embeddings.embed(
+                    "Instruct: Given a question, retrieve personal notes that answer it.\nQuery: " + query.text()));
         } finally {
             embeddingSlot.unlock();
         }
@@ -294,7 +296,7 @@ class NoteIndex {
         long vectorReady = System.nanoTime();
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
-        var hits = db.sql("""
+        var hits = Call.SEARCH.trace(() -> db.sql("""
                 WITH scores AS (
                     SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines, m.image_type IS NOT NULL AS has_image,
                       1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
@@ -354,7 +356,7 @@ class NoteIndex {
                 """).param("margin", RECALL_MARGIN).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
-                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list();
+                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list());
         log.debug("Recall retrieval: embedding={}ms, ranking={}ms, candidates={}",
                 (vectorReady - start) / 1_000_000, (System.nanoTime() - vectorReady) / 1_000_000, hits.size());
         return hits;
