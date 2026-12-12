@@ -47,6 +47,16 @@ public class MemoryController {
         return service.recent(accounts.requireUsername(user));
     }
 
+    @GetMapping("/browse")
+    public MemoryService.Page browse(Authentication user, @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "all") String type, @RequestParam(required = false) Long before) {
+        if (q.length() > 200 || !List.of("all", "photos", "text").contains(type)
+                || (before != null && before < 1) || q.indexOf(0) >= 0) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        return service.browse(accounts.requireUsername(user), q.strip(), type, before);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<Memory> find(Authentication user, @PathVariable long id) {
         return ResponseEntity.of(service.find(accounts.requireUsername(user), id));

@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Phase 3 · Local AI and retrieval.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
+**Phase 4 · Bilingual web app.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -15,7 +15,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 1 · Notes API ✓ | Java 21, Spring Boot, Maven | Create, list, read, edit, and delete notes. Test validation and missing IDs. |
 | 2 · Persistence and accounts ✓ | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
 | 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
-| 4 · Web app | React, TypeScript, internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
+| 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media | React Native, Expo, local file storage | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits | Redis, file deduplication, quotas, backups | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing | Kafka, transactional outbox, independent workers | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
@@ -35,6 +35,10 @@ Use JDK 21, Maven 3.9.x, Docker Compose v2, Python 3, curl, OpenSSL, shasum, and
 On macOS you can also double-click `Start Memora.command` in Finder. Keep its Terminal window open while using the app. Model setup runs in the background so the web server can start during AI warm-up.
 
 The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 with pgvector on loopback port 55432 and prepares Ollama on loopback port 11434. The first run downloads the models (about 4.5 GB in total) and any missing container images. Later runs reuse them. Maven builds and tests the application before starting Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
+
+### The collection
+
+Search across the account's notes, including older entries, OCR and photo captions. Search is a case-insensitive literal substring match. Use **Ask my notes** for semantic questions. Switch between text and photo filters, choose list or grid view and load older entries in pages of 20. English and Simplified Chinese interface and layout choices stay on the device. The interface uses the same Spring Boot origin, with no external fonts or analytics. DM Sans and Fraunces are bundled under their respective Open Font Licenses in the static assets directory.
 
 ### Photos and screenshots
 
@@ -260,6 +264,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Set the optional `scanAll` flag to check every indexed passage. Returns `indexing`, `answered`, `insufficient`, `needSubject`, `multipleNames`, or `photoPending` when all photos are awaiting analysis and none yet matches the lookup. Retry after an indexing batch. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
+| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, text, photos). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
 | POST | `/api/v1/memories/{id}/retry-analysis` | Retry background analysis of a saved photo after its automatic attempts have failed. |
 | PUT | `/api/v1/memories/{id}` | Update the title and content. Multipart requests with an image replace the attachment. |

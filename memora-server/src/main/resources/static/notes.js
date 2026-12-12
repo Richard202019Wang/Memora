@@ -1,5 +1,12 @@
 const strings = {
   en: {
+    motto: 'A place to remember.', promise: 'Your notes, photos and the stories in between.',
+    welcome: 'Welcome back', signInCopy: 'Sign in to your Memora notebook.', signUpCopy: 'Start a private collection of your own.',
+    resetCopy: 'Verify your email to create a new password.', profileIntro: 'Manage your identity and sign-in settings.',
+    searchLibrary: 'Search your collection', allNotes: 'All notes', photos: 'Photos', written: 'Text',
+    gridView: 'Grid view', listView: 'List view', more: 'Load more', noMatches: 'No matching notes',
+    tryAnother: 'Try another search or clear the filters.', clearFilters: 'Clear filters', or: 'or',
+    emptyAction: 'Create your first note', hidePassword: 'Hide password', showPassword: 'Show password',
     navNotes: 'Collection', shortNew: 'New', noNotes: 'Your collection is empty',
     clearAnswers: 'Clear answers', askHeading: 'What are you looking for?', askIntro: 'Find something you saved, then open the original note or photo.',
     foodIdea: 'Find a restaurant', foodQuestion: 'Which restaurants did I save?',
@@ -60,6 +67,13 @@ const strings = {
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
+    motto: '把日子，慢慢收藏。', promise: '写下思绪，留下照片，随时找回生活里的片刻。',
+    welcome: '欢迎回来', signInCopy: '登录你的 Memora 笔记本。', signUpCopy: '创建你的私人收藏。',
+    resetCopy: '验证邮箱后即可设置新密码。', profileIntro: '管理个人资料和登录设置。',
+    searchLibrary: '搜索收藏', allNotes: '全部', photos: '照片', written: '文字',
+    gridView: '网格视图', listView: '列表视图', more: '加载更多', noMatches: '没有匹配的笔记',
+    tryAnother: '试试其他搜索词，或清除筛选条件。', clearFilters: '清除筛选', or: '或',
+    emptyAction: '写下第一条笔记', hidePassword: '隐藏密码', showPassword: '显示密码',
     navNotes: '收藏', shortNew: '新建', noNotes: '收藏还是空的',
     clearAnswers: '清空回答', askHeading: '想找回什么？', askIntro: '问问你收藏过的事，顺着回答翻回那条笔记或原图。',
     foodIdea: '找一家餐厅', foodQuestion: '我之前收藏了哪些餐厅？',
@@ -192,7 +206,7 @@ function renderAuthOptions() {
     google.disabled = true;
     google.append(element('span', text('unavailable')));
   }
-  document.querySelector('#providers').replaceChildren(element('p', text('otherSignIn')), google);
+  document.querySelector('#providers').replaceChildren(...(providers.google ? [element('p', text('or')), google] : []));
   renderSend();
 }
 
@@ -351,7 +365,56 @@ function photoStatus(note) {
   return status;
 }
 
+const searchField = document.querySelector('#library-search');
+const moreNotes = document.querySelector('#more-notes');
+let typeFilter = 'all';
+let hasMore = false;
+let searchTimer;
+let pageSize = 20;
+function setView(view) {
+  notes.dataset.view = view;
+  for (const choice of ['grid', 'list']) {
+    document.getElementById('view-' + choice).setAttribute('aria-pressed', String(view === choice));
+  }
+}
+setView(localStorage.getItem('memora.view') === 'list' ? 'list' : 'grid');
+for (const choice of ['grid', 'list']) {
+  document.getElementById('view-' + choice).onclick = () => {
+    localStorage.setItem('memora.view', choice);
+    setView(choice);
+  };
+}
+function filterType(value) {
+  typeFilter = value;
+  for (const filter of ['all', 'text', 'photos']) {
+    document.getElementById('filter-' + filter).setAttribute('aria-pressed', String(filter === value));
+  }
+  clearTimeout(searchTimer);
+  loadNotes();
+}
+for (const filter of ['all', 'text', 'photos']) {
+  document.getElementById('filter-' + filter).onclick = () => filterType(filter);
+}
+searchField.oninput = () => {
+  clearTimeout(searchTimer);
+  clearTimeout(photoPoll);
+  requestId++;
+  moreNotes.disabled = true;
+  searchTimer = setTimeout(loadNotes, 180);
+};
+moreNotes.onclick = () => loadNotes('more');
+function resetFilters() {
+  searchField.value = '';
+  filterType('all');
+}
+
 function renderNotes() {
+  moreNotes.hidden = Boolean(listMessage) || !hasMore;
+  const filtered = typeFilter !== 'all' || searchField.value.trim();
+  const today = document.querySelector('#today');
+  today.textContent = new Intl.DateTimeFormat(document.documentElement.lang, {
+    weekday: 'long', month: 'long', day: 'numeric'
+  }).format(new Date());
   notes.classList.toggle('empty-library', listMessage === 'empty');
   refresh.hidden = listMessage !== 'loadError';
   if (listMessage === 'empty') {
@@ -359,7 +422,11 @@ function renderNotes() {
     art.className = 'index-cards';
     art.setAttribute('aria-hidden', 'true');
     art.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
-    notes.replaceChildren(art, element('h3', text('noNotes')), element('p', text('empty')));
+    const start = element('button', text(filtered ? 'clearFilters' : 'emptyAction'));
+    start.type = 'button';
+    start.onclick = filtered ? resetFilters : () => openEditor();
+    notes.replaceChildren(art, element('h3', text(filtered ? 'noMatches' : 'noNotes')),
+      element('p', text(filtered ? 'tryAnother' : 'empty')), start);
     return;
   }
   if (listMessage) {
@@ -371,6 +438,7 @@ function renderNotes() {
     const card = element('button', '');
     card.type = 'button';
     card.className = 'collection-card';
+    card.dataset.paper = String(note.id % 4);
     const title = element('strong', photoTitle(note));
     const time = element('time', format.format(new Date(note.createdAt)));
     time.dateTime = note.createdAt;
@@ -486,8 +554,13 @@ document.querySelector('#edit-note').onclick = () => {
 };
 document.querySelector('#delete-note').onclick = async event => {
   const note = reading;
-  if (!confirm(text('confirm'))) return;
-  const button = event.currentTarget;
+  const confirmation = document.querySelector('#delete-dialog');
+  document.querySelector('#delete-target').textContent = photoTitle(note);
+  confirmation.returnValue = '';
+  confirmation.showModal();
+  await new Promise(resolve => confirmation.addEventListener('close', resolve, {once: true}));
+  if (confirmation.returnValue !== 'delete') return;
+  const button = document.querySelector('#delete-note');
   button.disabled = true;
   try {
     const response = await write(endpoint + '/' + note.id, 'DELETE');
@@ -517,7 +590,8 @@ function renderEditorLabels() {
 
 function renderLanguage() {
   renderAuthOptions();
-  document.querySelector('#auth-title').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
+  document.querySelector('#auth-title').textContent = text(resetting ? 'reset' : registering ? 'register' : 'welcome');
+  document.querySelector('#auth-intro').textContent = text(resetting ? 'resetCopy' : registering ? 'signUpCopy' : 'signInCopy');
   document.querySelector('#submit-auth').textContent = text(resetting ? 'reset' : registering ? 'register' : 'login');
   document.querySelector('#switch-auth').textContent = text(resetting ? 'back' : registering ? 'switchLogin' : 'switchRegister');
   document.querySelector('#rules').hidden = !registering && !resetting;
@@ -539,29 +613,46 @@ function renderLanguage() {
 }
 
 let photoPoll;
-async function loadNotes() {
+async function loadNotes(mode = 'first') {
   clearTimeout(photoPoll);
   const id = ++requestId;
-  refresh.disabled = true;
+  const append = mode === 'more' && records.length;
+  if (mode !== 'poll') pageSize = append ? records.length + 20 : 20;
+  refresh.disabled = moreNotes.disabled = true;
+  notes.setAttribute('aria-busy', 'true');
   try {
-    const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
-    if (response.status === 401) return location.reload();
-    if (!response.ok) throw new Error();
-    const result = await response.json();
-    if (id !== requestId) return;
-    if (result.some(note => note.analysisStatus === 'pending')) photoPoll = setTimeout(loadNotes, 5000);
+    const params = new URLSearchParams({q: searchField.value.trim(), type: typeFilter});
+    const result = append ? [...records] : [];
+    do {
+      if (result.length) params.set('before', result.at(-1).id);
+      const response = await fetch(endpoint + '/browse?' + params, {
+        cache: 'no-store', signal: AbortSignal.timeout(10000)
+      });
+      if (response.status === 401) return location.reload();
+      if (!response.ok) throw new Error();
+      const page = await response.json();
+      if (id !== requestId) return;
+      result.push(...page.notes);
+      hasMore = page.more;
+    } while (hasMore && result.length < pageSize);
+    if (result.some(note => note.analysisStatus === 'pending')) {
+      photoPoll = setTimeout(() => loadNotes('poll'), 5000);
+    }
     if (reader.open && reading?.analysisStatus === 'pending') {
       const updated = result.find(note => note.id === reading.id);
       if (updated && updated.analysisStatus !== 'pending') openReader(updated);
     }
-    if (!listMessage && JSON.stringify(records) === JSON.stringify(result)) return;
+    if (mode === 'poll' && !listMessage && JSON.stringify(records) === JSON.stringify(result)) return;
     records = result;
     listMessage = records.length ? '' : 'empty';
   } catch {
     if (id !== requestId) return;
     listMessage = 'loadError';
   } finally {
-    if (id === requestId) refresh.disabled = false;
+    if (id === requestId) {
+      refresh.disabled = moreNotes.disabled = false;
+      notes.removeAttribute('aria-busy');
+    }
   }
   renderNotes();
 }
@@ -592,7 +683,7 @@ editor.addEventListener('submit', async event => {
     }
     composer.close();
     watchReadiness((await response.json()).id);
-    await loadNotes();
+    resetFilters();
   } catch {
     statusLabel.textContent = text('saveError');
   } finally {
@@ -608,6 +699,7 @@ document.querySelector('#language').addEventListener('click', () => {
 });
 refresh.addEventListener('click', loadNotes);
 cancel.addEventListener('click', () => composer.close());
+document.querySelector('#close-editor').onclick = () => { if (!picker.disabled) composer.close(); };
 composer.addEventListener('close', () => {
   existingPhoto = null;
   changeImage(null);
@@ -651,6 +743,7 @@ async function loadSession() {
   onboarding.hidden = !session.needsUsername;
   logout.hidden = !access.hidden;
   accountLink.hidden = !session.username;
+  document.body.classList.toggle('guest', !session.username);
   accountLink.querySelector('.monogram').textContent = session.username?.[0].toUpperCase() || '';
   await showRoute();
   if (session.needsUsername) profile.elements.username.focus();
@@ -876,6 +969,7 @@ function editingProfile(open) {
 async function showRoute() {
   const id = ++profileRequest;
   const signedIn = !accountLink.hidden;
+  window.scrollTo({top: 0, behavior: 'instant'});
   const viewingProfile = signedIn && location.hash === '#profile';
   const asking = signedIn && location.hash === '#ask';
   document.querySelector('#mobile-create').hidden = !signedIn;

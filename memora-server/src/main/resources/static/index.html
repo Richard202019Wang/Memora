@@ -4,21 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Memora</title>
+  <meta name="theme-color" content="#faf9f6">
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script src="/assistant.js" defer></script>
   <script src="/notes.js" defer></script>
 </head>
-<body>
+<body class="guest">
   <header>
     <div class="wrap masthead">
-      <a class="brand" href="#notes" aria-label="Memora">Memora<span class="brand-stamp" aria-hidden="true"></span></a>
+      <a class="brand" href="#notes" aria-label="Memora"><img src="/assets/mark.svg" width="39" height="39" alt="">Memora</a>
       <nav class="notebook-nav">
         <a id="notes-link" hidden href="#notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5Q7 4 12 7q5-3 9-1.5V19q-4-1.4-9 1-5-2.4-9-1z"/><path d="M12 7v13"/></svg><span data-text="navNotes"></span></a>
         <button id="mobile-create" type="button" hidden><span aria-hidden="true">＋</span><span data-text="shortNew"></span></button>
         <a id="ask-link" hidden href="#ask"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span data-text="askNotes"></span></a>
       </nav>
       <div class="account-actions">
-        <button id="language" type="button" data-text="language"></button>
+        <button id="language" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M3 12h18M12 2.5q-8 9.5 0 19 8-9.5 0-19"/></svg><span data-text="language"></span></button>
         <a id="account-link" hidden href="#profile">
           <span class="monogram" aria-hidden="true"></span><span id="identity"></span>
           <span class="sr-only" data-text="myProfile"></span>
@@ -28,8 +32,12 @@
     </div>
   </header>
   <main class="wrap">
+    <aside class="artwork" aria-hidden="true">
+      <div><h2 data-text="motto"></h2><p data-text="promise"></p></div>
+    </aside>
     <section id="access">
       <h1 id="auth-title"></h1>
+      <p id="auth-intro"></p>
       <form id="credentials">
         <label id="login-name"><span data-text="identifier"></span>
           <input name="username" autocomplete="username" required maxlength="254">
@@ -90,6 +98,7 @@
     <section id="account-page" hidden>
       <a href="#notes" class="back-notes"><span aria-hidden="true">←</span> <span data-text="heading"></span></a>
       <h1 data-text="myProfile" tabindex="-1"></h1>
+      <p class="subtitle" data-text="profileIntro"></p>
       <p id="account-message" role="status"></p>
       <button type="button" id="retry-profile" hidden data-text="refresh"></button>
       <div class="account-grid" hidden>
@@ -156,7 +165,7 @@
     </section>
     <section id="ask-page" hidden>
       <div class="ask-intro">
-        <div class="memory-mark" aria-hidden="true"><i class="mini-list"></i><i class="mini-photo"></i><i class="mini-tab"></i></div>
+        <div class="memory-mark" aria-hidden="true"></div>
         <h1 data-text="askHeading"></h1>
         <p data-text="askIntro"></p>
       </div>
@@ -188,11 +197,27 @@
       </dialog>
     </section>
     <section id="workspace" hidden>
-      <div class="collection-heading"><h1 data-text="heading"></h1>
+      <div class="collection-heading">
+        <div class="landscape" aria-hidden="true"></div>
+        <time id="today"></time>
+        <h1 data-text="heading"></h1>
         <button class="primary" id="new-note" type="button"><span aria-hidden="true">＋</span> <span data-text="compose"></span></button>
+      </div>
+      <div class="tools">
+        <div class="filters">
+          <button type="button" id="filter-all" aria-pressed="true" data-text="allNotes"></button>
+          <button type="button" id="filter-text" aria-pressed="false"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l4 4v14H5zM9 10h7M9 14h7M9 18h4"/></svg><span data-text="written"></span></button>
+          <button type="button" id="filter-photos" aria-pressed="false"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/></svg><span data-text="photos"></span></button>
+        </div>
+        <label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 10.4a7.3 7.3 0 1 1-14.6 0 7.3 7.3 0 1 1 14.6 0M16 16l5 5"/></svg><input id="library-search" data-hint="searchLibrary" type="search" autocomplete="off" maxlength="200"></label>
+        <div class="view-switch">
+          <button id="view-grid" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM3 14h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7z"/></svg><span class="sr-only" data-text="gridView"></span></button>
+          <button id="view-list" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg><span class="sr-only" data-text="listView"></span></button>
+        </div>
       </div>
       <p id="collection-status" role="status"></p>
       <div id="notes" aria-live="polite"></div>
+      <button id="more-notes" hidden type="button" data-text="more"></button>
       <button id="refresh" type="button" data-text="refresh" hidden></button>
     </section>
     <dialog id="note-reader" aria-labelledby="reader-title">
@@ -206,8 +231,16 @@
         <button type="button" class="primary" id="edit-note" data-text="edit"></button>
       </div>
     </dialog>
+    <dialog id="delete-dialog" aria-labelledby="delete-heading">
+      <form method="dialog">
+        <h2 id="delete-heading" data-text="confirm"></h2>
+        <p id="delete-target"></p>
+        <div class="actions"><button autofocus value="cancel" data-text="cancel"></button>
+          <button id="confirm-delete" value="delete" data-text="remove"></button></div>
+      </form>
+    </dialog>
     <dialog id="composer" aria-labelledby="editor-heading">
-      <h2 id="editor-heading" data-text="compose"></h2>
+      <div class="reader-top"><h2 id="editor-heading" data-text="compose"></h2><button id="close-editor" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18L18 6"/></svg><span class="sr-only" data-text="closeSource"></span></button></div>
           <form id="editor">
             <input name="title" maxlength="120" data-hint="title">
             <textarea name="content" maxlength="10000" data-hint="body"></textarea>
