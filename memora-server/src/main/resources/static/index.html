@@ -190,6 +190,7 @@
           </label>
           <label class="scan-choice"><input type="checkbox" name="scanAll"> <span data-text="scanAll"></span></label>
           <button type="submit" class="primary"><span data-text="askSubmit"></span><span aria-hidden="true">↑</span></button>
+          <button type="button" id="stop-search" class="primary" hidden><span data-text="stopSearch"></span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
         </div>
       </form>
       <div id="question-ideas">
@@ -200,7 +201,7 @@
       <p id="ask-status" role="status"></p>
       <button id="clear-answers" type="button" hidden data-text="clearAnswers"></button>
       <div id="ask-history" aria-live="polite"></div>
-      <dialog id="source-dialog"><h2></h2><p></p><div id="source-image"></div>
+      <dialog id="source-dialog" aria-labelledby="source-title"><h2 id="source-title"></h2><p></p><div id="source-image"></div>
         <form method="dialog"><button data-text="closeSource"></button></form>
       </dialog>
     </section>

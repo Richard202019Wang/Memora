@@ -61,3 +61,9 @@ Run `node scripts/e2e/benchmark-index.cjs` separately to measure a concurrent bu
 Use the same disposable services and two more preview emails. Run `TRIAL_OUTPUT="$QA_OUTPUT/holdout.json" node scripts/e2e/holdout.cjs`. The 34 synthetic questions included no verbatim repeats. On the first run, exact source sets improved from 29/34 to 32/34 and expected source coverage from 31/35 to 34/35. Corrections matched 15 of 16 paraphrases and none of the 18 changed intents. A direction reversal and a missing due date remained unresolved.
 
 Two correct source sets still came with contradictory model text. With a written correction, the reader now shows direct evidence including any additional sources. The regression run preserved all 34 citation sets and showed quotes on all 15 reuses. These counts measure source selection and reuse. They do not establish factual answer accuracy.
+
+### Slow responses and concurrent edits
+
+Run `node scripts/e2e/resilience.cjs` with the Playwright dependency above. It serves static assets inside the browser and simulates a stuck index, a missing source and a failed save. The test uses a virtual clock to check the 60-second indexing deadline. It also tests stopping a search, retrying, preserving drafts and visible keyboard focus in English at 1160 px and Simplified Chinese at 320 px. It requires no accounts, running server or network.
+
+For a real local service check, run `node scripts/e2e/stability.cjs` with the disposable preview above. It creates two more accounts and writes ten notes to each. The 200 measured requests cover paired creates, edits, collection pages, direct reads and literal search. A successful run checks for stale text and accidental access to another account's notes. It deliberately spaces pairs by at least 1.18 seconds. The recorded per-request times exclude setup and this delay. This is a small, low-rate stability check. It does not measure the AI reader or maximum server capacity.
