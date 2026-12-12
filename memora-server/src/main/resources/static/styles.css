@@ -362,3 +362,20 @@ dd.active{color:var(--leaf)}
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* Keep the original document on the device. Only the editable text enters a note. */
+.import-control{display:inline-flex;align-items:center;position:relative;gap:7px;color:var(--leaf);border-radius:9px;font-size:14px;padding:8px 6px;min-height:40px;margin:6px 0 0 -6px}
+.import-control:hover{background:var(--wash)}
+.import-control:focus-within{outline:3px solid var(--focus)}
+#import-text{position:absolute;inset:0;cursor:pointer;opacity:0;width:100%;height:100%}
+.import-control:not([hidden])+.photo-picker{margin-top:7px}
+@media(min-width:1100px){
+ .landscape{inset-block:-12%;transform:scaleY(.806);background-position:right 45%;mask-image:linear-gradient(to right,transparent,#0004 19%,#000 48%)}
+}
+@media(max-width:760px){
+ :root{scroll-padding-bottom:100px}
+ .collection-heading{min-height:148px}
+ .collection-heading h1{margin-bottom:12px}
+ .filters button,.view-switch button,#language,#logout{min-height:40px}
+ .notebook-nav #mobile-create:hover{color:#fff}
+}

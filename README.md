@@ -16,7 +16,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 2 · Persistence and accounts ✓ | PostgreSQL, Flyway, Docker Compose, Spring Security | Notes survive restarts. Each user can access only their own records. |
 | 3 · Local AI and retrieval ✓ | Spring AI, Ollama, pgvector | Combine keyword and semantic search. Answer in English or Chinese, cite the original notes, and say when evidence is missing. |
 | 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
-| 5 · Mobile and media | React Native, Expo, local file storage | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
+| 5 · Mobile and media (in progress) | Mobile web, file import, native app planned | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits | Redis, file deduplication, quotas, backups | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing | Kafka, transactional outbox, independent workers | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring | Kubernetes, KEDA, Prometheus, Grafana, OpenTelemetry, GitHub Actions | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
@@ -39,6 +39,12 @@ The script generates a random database password in the ignored `.env` file on fi
 ### The collection
 
 Search across the account's notes, including older entries, OCR and photo captions. Search is a case-insensitive literal substring match. Use **Ask my notes** for semantic questions. Switch between text and photo filters, choose list or grid view and load older entries in pages of 20. English and Simplified Chinese interface and layout choices stay on the device. The interface uses the same Spring Boot origin, with no external fonts or analytics. DM Sans and Fraunces are bundled under their respective Open Font Licenses in the static assets directory.
+
+### Phase 5 · Mobile web and text import
+
+The responsive client includes bottom navigation on small screens, a web app manifest, home-screen icons and collection and question shortcuts on supported browsers. There is no offline database or service worker caching private pages. The default server listens on the Mac's loopback interface. Phone access requires a separately configured secure connection to the server. A native app, PDF and voice ingestion remain planned.
+
+In a blank note, select **Import text or Markdown** to preview one UTF-8 `.txt` or `.md` file, up to 10,000 characters. The file is decoded on the device. Only the text and title are saved after confirmation. The editor keeps existing drafts intact and displays Markdown as plain text.
 
 ### Photos and screenshots
 

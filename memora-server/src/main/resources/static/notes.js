@@ -1,5 +1,7 @@
 const strings = {
   en: {
+    importText: 'Import text or Markdown', importError: 'Choose a valid UTF-8 .txt or .md file with up to 10,000 characters.',
+    importBusy: 'Start a blank note to import a file. Your draft is unchanged.',
     motto: 'A place to remember.', promise: 'Your notes, photos and the stories in between.',
     welcome: 'Welcome back', signInCopy: 'Sign in to your Memora notebook.', signUpCopy: 'Start a private collection of your own.',
     resetCopy: 'Verify your email to create a new password.', profileIntro: 'Manage your identity and sign-in settings.',
@@ -67,6 +69,8 @@ const strings = {
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
   zh: {
+    importText: '导入文本或 Markdown', importError: '请选择 UTF-8 编码的 .txt 或 .md 文件，最多 10,000 个字符。',
+    importBusy: '请在空白笔记中导入文件，当前草稿已保留。',
     motto: '把日子，慢慢收藏。', promise: '写下思绪，留下照片，随时找回生活里的片刻。',
     welcome: '欢迎回来', signInCopy: '登录你的 Memora 笔记本。', signUpCopy: '创建你的私人收藏。',
     resetCopy: '验证邮箱后即可设置新密码。', profileIntro: '管理个人资料和登录设置。',
@@ -527,7 +531,36 @@ function openReader(note) {
   if (!reader.open) reader.showModal();
 }
 
+let editorVersion = 0;
+const importText = document.querySelector('#import-text');
+importText.onchange = async () => {
+  const file = importText.files[0];
+  if (!file) return;
+  importText.value = '';
+  const version = ++editorVersion;
+  const draft = editor.elements;
+  try {
+    if (!/\.(txt|md)$/i.test(file.name) || file.size > 50000) throw new Error();
+    const body = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()).replace(/\r\n?/g,'\n');
+    if (editorVersion !== version || !composer.open || picker.disabled) return;
+    if (editingId !== null || draft.content.value || draft.title.value || draftImage) {
+      statusLabel.textContent = text('importBusy');
+      return;
+    }
+    if (!body.trim() || body.length > 10000 || body.includes('\0')) throw new Error();
+    const name = file.name.replace(/\.[^.]+$/, '').trim();
+    draft.title.value = name.length <= 120 ? name : '';
+    draft.content.value = body;
+    statusLabel.textContent = '';
+    draft.title.focus();
+  } catch {
+    if (editorVersion === version && composer.open) statusLabel.textContent = text('importError');
+  }
+};
+
 function openEditor(note = null) {
+  editorVersion++;
+  importText.closest('label').hidden = Boolean(note);
   editor.reset();
   editingId = note?.id ?? null;
   existingPhoto = note?.hasImage ? note : null;
