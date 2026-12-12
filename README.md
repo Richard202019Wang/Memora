@@ -19,7 +19,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 5 · Mobile and media | Private HTTPS, paired mobile web app, local file and voice import. Physical device validation pending. | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits | Bounded Redis question vectors, image deduplication, quotas and encrypted recovery. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing | Worker pool, durable imports, retry receipts and background indexing. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
-| 8 · Deployment and monitoring (in progress) | GitHub Actions, local health check and Prometheus text snapshots. Cluster and tracing deferred. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
+| 8 · Deployment and monitoring | GitHub Actions, request timing, private Prometheus and a local Kubernetes scaling test. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
 | 9 · Release validation (in progress) | Local acceptance, a two-account stability check, a small ingestion burst and recovery checks. Sustained load and physical device tests pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
 
 A later extension could extract places from saved items and show them on a private map.
@@ -47,6 +47,10 @@ The responsive client includes bottom navigation on small screens, a web app man
 In the editor, add a web address or import text from a selectable PDF or voice recording. See [local media setup](docs/media.md) for the optional macOS tools. Review the text before saving. Original audio and PDF files are not retained.
 
 In a blank note, select **Import text or Markdown** to preview one UTF-8 `.txt` or `.md` file, up to 10,000 characters. The file is decoded on the device. Only the text and title are saved after confirmation. The editor keeps existing drafts intact and displays Markdown as plain text.
+
+### Phase 8 · Monitoring and deployment
+
+[Trace a request](docs/monitoring.md) by ID or inspect aggregate stage times in optional local Prometheus. The [temporary Kubernetes exercise](docs/cluster.md) runs a separate database and scales import workers with synthetic data. Daily use keeps one worker inside Spring Boot.
 
 ### Phase 7 · Batch imports
 

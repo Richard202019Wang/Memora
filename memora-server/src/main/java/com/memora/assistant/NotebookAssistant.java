@@ -1,5 +1,8 @@
 package com.memora.assistant;
 
+import com.memora.ops.RequestMetrics;
+import com.memora.ops.RequestMetrics.Stage;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -121,7 +124,9 @@ class NotebookAssistant {
         try {
             shortReader.foreground(true);
             if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
+            long matching = System.nanoTime();
             var match = feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question);
+            RequestMetrics.finish(Stage.FEEDBACK, matching);
             // Avoid streaming a provisional rejected answer. Corrections never enter the baseline cache.
             Progress preview = match.isEmpty() || progress == null ? progress : new Progress() {
                 public void finding(Finding finding) {}
@@ -130,7 +135,13 @@ class NotebookAssistant {
                 public void reviewed(int count) { progress.reviewed(count); }
             };
             Answer answer = baseline(owner, question, language, preview, scanAll);
-            return match.isEmpty() ? answer : feedback.apply(owner, match.get(), answer);
+            if (match.isEmpty()) return answer;
+            long verifying = System.nanoTime();
+            try {
+                return feedback.apply(owner, match.get(), answer);
+            } finally {
+                RequestMetrics.finish(Stage.VERIFY, verifying);
+            }
         } catch (org.springframework.ai.retry.NonTransientAiException | org.springframework.web.client.RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local model unavailable", e);
         } finally {
@@ -140,13 +151,25 @@ class NotebookAssistant {
     }
 
     private Answer baseline(String owner, String question, String language, Progress progress, boolean scanAll) {
-        if (scanAll) return scanAll(owner, question, language, progress);
+        long stage = System.nanoTime();
+        if (scanAll) {
+            try {
+                return scanAll(owner, question, language, progress);
+            } finally {
+                RequestMetrics.finish(Stage.FULL_SCAN, stage);
+            }
+        }
         var hits = index.retrieve(owner, question);
+        RequestMetrics.finish(Stage.RETRIEVAL, stage);
         var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
         var cached = key == null ? null : recentAnswers.get(key);
         if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
+        stage = System.nanoTime();
         var ranked = reranker == null ? hits : reranker.rank(question, hits);
+        RequestMetrics.finish(Stage.RANKING, stage);
+        stage = System.nanoTime();
         var answer = read(owner, question, language, ranked, progress);
+        RequestMetrics.finish(Stage.READING, stage);
         if (key != null && !answer.findings().isEmpty()) {
             recentAnswers.put(key, answer);
         }

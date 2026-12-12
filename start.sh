@@ -16,6 +16,7 @@ export MEMORA_DB_PASSWORD
 MEMORA_CACHE_PASSWORD=${MEMORA_CACHE_PASSWORD:-$(sed -n 's/^MEMORA_CACHE_PASSWORD=//p' .env)}
 MEMORA_IMAGE_QUOTA_BYTES=${MEMORA_IMAGE_QUOTA_BYTES:-$(sed -n 's/^MEMORA_IMAGE_QUOTA_BYTES=//p' .env)}
 export MEMORA_CACHE_PASSWORD
+export MEMORA_METRICS_TOKEN="${MEMORA_METRICS_TOKEN:-$(sed -n 's/^MEMORA_METRICS_TOKEN=//p' .env)}"
 export MEMORA_IMAGE_QUOTA_BYTES="${MEMORA_IMAGE_QUOTA_BYTES:-0}"
 : "${MEMORA_DB_PASSWORD:?Missing MEMORA_DB_PASSWORD in .env}"
 if [ "${1:-}" = "--mailpit" ]; then
@@ -30,6 +31,9 @@ else
 fi
 if [ -n "$MEMORA_CACHE_PASSWORD" ]; then
     docker compose -f compose.yaml -f compose.cache.yaml up -d --wait cache || echo "Redis unavailable. Using local embeddings."
+fi
+if [ -n "$MEMORA_METRICS_TOKEN" ]; then
+    docker compose -f compose.yaml -f compose.monitor.yaml up -d --wait prometheus || echo "Prometheus unavailable. Continuing without metric collection."
 fi
 export TESSDATA_PREFIX="$PWD/.tessdata"
 ./scripts/setup-ocr.sh

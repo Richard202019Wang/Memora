@@ -1,0 +1,26 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    environment:
+      MEMORA_METRICS_TOKEN: ${MEMORA_METRICS_TOKEN:?Set an independent private MEMORA_METRICS_TOKEN in .env}
+    ports:
+      - "127.0.0.1:19090:9090"
+    volumes:
+      - "./docker/monitor/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    mem_limit: 320m
+    read_only: true
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        printf '%s' "$$MEMORA_METRICS_TOKEN" > /tmp/token
+        unset MEMORA_METRICS_TOKEN
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/tmp/series --storage.tsdb.retention.time=1d --storage.tsdb.retention.size=64MB
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/ready >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

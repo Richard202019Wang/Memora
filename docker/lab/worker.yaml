@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: imports
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: imports
+  template:
+    metadata:
+      labels:
+        app: imports
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 8
+      containers:
+        - name: consumer
+          image: __WORKER_IMAGE__
+          imagePullPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: MEMORA_DB_URL
+              value: jdbc:postgresql://db:5432/lab?ApplicationName=$(POD_NAME)
+            - name: MEMORA_DB_USER
+              value: lab
+            - name: MEMORA_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab-login
+                  key: password
+          volumeMounts:
+            - name: scratch
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 96Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+      volumes:
+        - name: scratch
+          emptyDir:
+            sizeLimit: 10Mi
