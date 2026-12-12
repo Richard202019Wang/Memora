@@ -109,6 +109,14 @@ Sign in, save a note, then open **Ask my notes** in the header. For example, sav
 | 3.5 · Answers and sources | The reader checks each selected note against the question. Short lookups can return the full source sentence to preserve units and conditions. For generated numeric answers, the cited text must contain the numbers. The server checks ownership and the current source before returning a quote and link. The result includes each note once. Optional clarification and photo processing messages follow source selection. |
 | 3.6 · Verification | Run unit tests with `mvn verify`. The real-model integration check uses a separate disposable PostgreSQL database and the Mailpit profile. It checks English/Chinese answers, ownership, source freshness and missing evidence. Run `python3 scripts/check-paraphrases.py` against the same disposable setup to check conversational rewrites, closely related distractors and time to the first passage. Run `python3 scripts/check-recall-coverage.py` on the disposable instance to exercise both modes with twelve matching restaurants, five distractors and a second account. |
 
+### Correcting a source
+
+After an answer, open its source and check the original text or photo. **Correct answer** lets you remove a wrong citation, add an omitted note, write your answer and leave an explanation. The corrected answer is labeled separately. Use **My feedback** to inspect, update or delete it. Clearing the visible conversation leaves saved feedback intact.
+
+A direct vote records a rating. Only an explicit correction can supply an answer or change citations. The server checks the account, source versions and correction revision. For a new phrasing it compares embeddings against this account's corrections. A clear candidate still needs the local reader to confirm that both questions ask for the same information. A changed role, scope or time can change the answer. **Not a match** records an exception for the current phrasing. The underlying model weights stay fixed.
+
+Unreviewed notes still go through the ordinary reader. Edited or deleted references make the old correction stale. A free-standing correction without linked sources stays valid until the owner changes it. Feedback can contain personal details and remains in PostgreSQL until deleted. User-written answers keep their original language. Matching can miss a paraphrase or apply an incorrect correction.
+
 ### Default group reader
 
 Run `./start.sh` to use Qwen3 4B Instruct for answers and caption translation. The startup script downloads missing models. To use the earlier Qwen2.5 3B reader for one launch, run `MEMORA_GROUP_READER=false ./start.sh` with no explicit chat model override. Both configurations use the same embedding model and stored notes. Changing the reader does not require reindexing.
@@ -264,6 +272,9 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Set the optional `scanAll` flag to check every indexed passage. Returns `indexing`, `answered`, `insufficient`, `needSubject`, `multipleNames`, or `photoPending` when all photos are awaiting analysis and none yet matches the lookup. Retry after an indexing batch. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
+| GET, POST | `/api/v1/assistant/feedback` | List your feedback or submit a rating or correction with source IDs. |
+| GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the last revision on edits. |
+| GET | `/api/v1/assistant/feedback/notes` | Search your notebook for supporting sources by `q`, up to 50 at a time. |
 | GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, text, photos). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
 | POST | `/api/v1/memories/{id}/retry-analysis` | Retry background analysis of a saved photo after its automatic attempts have failed. |

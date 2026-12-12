@@ -96,7 +96,7 @@ public class MemoryService {
         if (current.isEmpty()) return Optional.empty();
         requireBodyOrImage(input, image != null || current.get());
         if (image != null) saveImage(owner, id, image);
-        int count = db.sql("UPDATE memories SET alternate_title=CASE WHEN title=? THEN alternate_title ELSE '' END, title = ?, content = ? WHERE owner_name = ? AND id = ?")
+        int count = db.sql("UPDATE memories SET content_revision=content_revision+1, alternate_title=CASE WHEN title=? THEN alternate_title ELSE '' END, title = ?, content = ? WHERE owner_name = ? AND id = ?")
                 .params(input.title().strip(), input.title().strip(), input.content().strip(), owner, id).update();
         if (count == 0) return Optional.empty();
         events.publishEvent(new Saved(owner));
