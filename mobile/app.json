@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Memora",
+    "slug": "memora-mobile",
+    "version": "1.0.0",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "icon": "./assets/icon.png",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.memora.notebook",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Connect to the Memora notebook on your Mac over private Wi-Fi."
+      }
+    },
+    "android": {
+      "package": "com.memora.notebook",
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.ACCESS_LOCAL_NETWORK"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Add a photo or screenshot to a note.",
+          "cameraPermission": "Take a photo for a note.",
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/withMemoraBridge.cjs",
+      "expo-asset"
+    ]
+  }
+}

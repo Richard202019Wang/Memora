@@ -47,3 +47,39 @@ func TestGate(t *testing.T) {
 		}
 	}
 }
+
+func TestPairResponse(t *testing.T) {
+	_, network, _ := net.ParseCIDR("192.168.1.0/24")
+	host := "192.168.1.4:8443"
+	g := gate{allowed: network, hosts: []string{host}, token: "tag", code: "001122334455"}
+	for _, tc := range []struct {
+		accept, code string
+		expected     int
+	}{
+		{"application/json", "000000000000", 403},
+		{"application/json", g.code, 204},
+		{"text/html", g.code, 303},
+	} {
+		r := httptest.NewRequest("POST", "/pair", strings.NewReader("code="+tc.code))
+		r.RemoteAddr = "192.168.1.5:4000"
+		r.Host = host
+		r.Header.Set("Origin", "https://"+host)
+		r.Header.Set("Accept", tc.accept)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != tc.expected {
+			t.Fatal(w.Code)
+		}
+		cookies := w.Result().Cookies()
+		if tc.expected == 403 {
+			if len(cookies) != 0 {
+				t.Fatal("Issued a cookie for an invalid code")
+			}
+			continue
+		}
+		if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].Value != g.token || cookies[0].SameSite != http.SameSiteStrictMode {
+			t.Fatal("Invalid cookie")
+		}
+	}
+}

@@ -2,7 +2,7 @@
 
 Memora is a self-hosted personal knowledge app. The goal is to save a note, screenshot, link, or document once and find it later in your own words. For example, you could save two restaurant screenshots in Chinese, ask in English which places you bookmarked, and open the original screenshots from the answer.
 
-**Local release · Bilingual web app.** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
+**Local release · Bilingual web app and [native preview](mobile/README.md).** The [local web app](http://127.0.0.1:8080/) lets you ask questions about your private notes in English or Simplified Chinese. Each citation opens the original note, including its photo or screenshot when attached. Google and email sign-in, profiles, and note editing are available.
 
 [Quick start](#quick-start) · [API](#current-api) · [Roadmap](#development-roadmap) · [Design decisions](#design-decisions)
 
@@ -26,7 +26,9 @@ Each phase has a result you can verify. Spring Boot serves a same-origin [React 
 
 The [typed client](web/README.md) keeps the yellow board, editor, photo and media imports, account screens, streaming answers and feedback on one Spring Boot origin. Maven builds the client before packaging the JAR. The first build needs access to the npm registry. The installed application has no separate Node service. The proposed Phase 10 domain and external access remain deferred.
 
-A later extension could extract places from saved items and show them on a private map.
+### Phase 12 · React Native and Expo
+
+The [native preview](mobile/README.md) connects to the same notebook through the private HTTPS gateway. It supports search, favorites, photo capture, editing and answers with citations. To try it on an iPhone, follow the [pairing instructions](docs/phone.md), then open `mobile/Open on iPhone.command` on the Mac. Physical device validation and distribution are pending. The web client remains available for correction editing and advanced imports.
 
 ## Quick start
 

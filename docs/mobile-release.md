@@ -1,5 +1,7 @@
 # Mobile release checklist · Phases 5–9
 
+See the [Phase 12 native preview](../mobile/README.md) for the separate React Native client.
+
 This release serves the same account on a Mac and a paired phone. The Mac hosts the database, search, image processing and voice transcription. The phone runs the responsive web app and can add it to the home screen. A native store app, remote hosting and offline synchronization are outside this release.
 
 ## Before upgrading
