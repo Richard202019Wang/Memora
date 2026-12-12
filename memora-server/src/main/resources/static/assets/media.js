@@ -133,6 +133,7 @@
       }
       form.elements.title.value = title.length <= 120 ? title : '';
       form.elements.content.value = content;
+      form.dataset.importKind = kind;
       form.elements.title.focus();
       statusLabel.textContent = '';
     }

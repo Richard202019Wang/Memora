@@ -82,6 +82,10 @@ async function run() {
     await click('#save');
     await el('.collection-card').filter({hasText:'Meeting'}).waitFor();
     assert.equal((await user.api('memories/browse')).notes.length, 3);
+    await click('#filter-voice');
+    await el('#notes:not([aria-busy]) .collection-card.voice').filter({hasText: 'Meeting'}).waitFor();
+    assert.equal(await el('.collection-card').count(), 1);
+    assert.equal(await el('.collection-card audio').count(), 0);
     assert.deepEqual(errors, []);
     console.log('PASS synthetic voice preview, local transcription and three saved notes');
   } finally {

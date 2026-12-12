@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Memora</title>
-  <meta name="theme-color" content="#faf9f6">
+  <meta name="theme-color" content="#f8f7f3">
   <link rel="manifest" href="/assets/app.webmanifest">
   <link rel="apple-touch-icon" href="/assets/memora-192.png">
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/assets/account.css">
+  <link rel="stylesheet" href="/assets/board.css">
+  <link rel="stylesheet" href="/assets/ask.css">
   <link rel="stylesheet" href="/assets/media.css">
   <link rel="stylesheet" href="/assets/corrections.css">
   <script src="/assets/corrections.js" defer></script>
@@ -21,6 +23,7 @@
   <script src="/assets/storage.js" defer></script>
   <link rel="stylesheet" href="/assets/batch.css">
   <script src="/assets/batch.js" defer></script>
+  <script src="/assets/board.js" defer></script>
   <script src="/notes.js" defer></script>
   <script src="/assets/media.js" defer></script>
 </head>
@@ -29,11 +32,13 @@
     <div class="wrap masthead">
       <a class="brand" href="#notes" aria-label="Memora"><img src="/assets/mark.svg" width="39" height="39" alt="">Memora</a>
       <nav class="notebook-nav">
-        <a id="notes-link" hidden href="#notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5Q7 4 12 7q5-3 9-1.5V19q-4-1.4-9 1-5-2.4-9-1z"/><path d="M12 7v13"/></svg><span data-text="navNotes"></span></a>
-        <button id="mobile-create" type="button" hidden><span aria-hidden="true">＋</span><span data-text="shortNew"></span></button>
-        <a id="ask-link" hidden href="#ask"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span data-text="askNotes"></span></a>
+        <a id="notes-link" hidden href="#notes"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4h6.2v6.2H3.5zM14 4h6.2v6.2H14zM3.5 14h6.2v6.2H3.5zM14 14h6.2v6.2H14z"/><path d="M12 7v13"/></svg><span data-text="navNotes"></span></a>
+        <button id="mobile-create" type="button" hidden><span aria-hidden="true">＋</span><span class="sr-only" data-text="shortNew"></span></button>
+        <a id="ask-link" hidden href="#ask"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17.5a8.5 8.5 0 1 1 4 2.5l-5.5 1L5 17.5ZM8.5 12h.2m3.5 0h.2m3.5 0h.2"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span data-text="askNotes"></span></a>
       </nav>
       <div class="account-actions">
+        <label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 10.4a7.3 7.3 0 1 1-14.6 0 7.3 7.3 0 1 1 14.6 0M16 16l5 5"/></svg><input id="library-search" data-hint="searchLibrary" type="search" autocomplete="off" maxlength="200"></label>
+        <button class="primary" id="new-note" type="button"><span aria-hidden="true">＋</span> <span data-text="compose"></span></button>
         <button id="language" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M3 12h18M12 2.5q-8 9.5 0 19 8-9.5 0-19"/></svg><span data-text="language"></span></button>
         <a id="account-link" hidden href="#profile">
           <span class="monogram" aria-hidden="true"></span><span id="identity"></span>
@@ -210,24 +215,23 @@
       </dialog>
     </section>
     <section id="workspace" hidden>
-      <div class="collection-heading">
-        <div class="landscape" aria-hidden="true"></div>
-        <time id="today"></time>
-        <h1 data-text="heading"></h1>
-        <button class="primary" id="new-note" type="button"><span aria-hidden="true">＋</span> <span data-text="compose"></span></button>
-      </div>
-      <div class="tools">
+      <div class="board-heading">
+        <h1><span data-text="heading"></span><svg aria-hidden="true" viewBox="0 0 145 15" fill="none">
+          <path d="M2 12Q50 0 140 5Q92 4 37 13" stroke="#fa9339" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></h1>
         <div class="filters">
           <button type="button" id="filter-all" aria-pressed="true" data-text="allNotes"></button>
-          <button type="button" id="filter-text" aria-pressed="false"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l4 4v14H5zM9 10h7M9 14h7M9 18h4"/></svg><span data-text="written"></span></button>
-          <button type="button" id="filter-photos" aria-pressed="false"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/></svg><span data-text="photos"></span></button>
+          <button type="button" id="filter-favorites" aria-pressed="false" data-text="favorites"></button>
+          <button type="button" id="filter-photos" aria-pressed="false" data-text="photos"></button>
+          <button type="button" id="filter-text" aria-pressed="false" data-text="written"></button>
+          <button type="button" id="filter-voice" aria-pressed="false" data-text="voiceFilter"></button>
         </div>
-        <label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 10.4a7.3 7.3 0 1 1-14.6 0 7.3 7.3 0 1 1 14.6 0M16 16l5 5"/></svg><input id="library-search" data-hint="searchLibrary" type="search" autocomplete="off" maxlength="200"></label>
         <div class="view-switch">
           <button id="view-grid" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM3 14h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7z"/></svg><span class="sr-only" data-text="gridView"></span></button>
           <button id="view-list" type="button"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg><span class="sr-only" data-text="listView"></span></button>
         </div>
       </div>
+      <p id="favorite-error" role="alert"></p>
       <p id="collection-status" role="status"></p>
       <div id="notes" aria-live="polite"></div>
       <button id="more-notes" hidden type="button" data-text="more"></button>

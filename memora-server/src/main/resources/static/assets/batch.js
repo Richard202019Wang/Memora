@@ -27,7 +27,7 @@
       retry: '重试', more: '继续导入', resume: '继续', stop: '停止导入', confirm: '丢弃剩余文件？',
       progress: '可关闭窗口，搜索索引会在后台更新。',
       stopping: '已保存的笔记会保留，未完成的文件将被丢弃。',
-      ready: '已保存的笔记可在收藏中查看。搜索索引会在后台更新。',
+      ready: '已保存的笔记可在灵感板中查看。搜索索引会在后台更新。',
       advice: '已保存的笔记不会丢失，点击继续可重试剩余文件。', cancel: '保留任务', conflict: '另一个导入任务正在进行。',
       offline: '查看进度', preview: '请确认文件名后开始导入。',
     }
@@ -37,9 +37,7 @@
   wrapping.innerHTML = `<button type="button" id="batch-open"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span></span></button>`;
-  const newNote = document.querySelector('#new-note');
-  newNote.before(wrapping);
-  wrapping.prepend(newNote);
+  document.querySelector('.board-heading').append(wrapping);
   const dialog = document.createElement('dialog');
   dialog.id = 'batch-dialog';
   dialog.setAttribute('aria-labelledby', 'batch-title');
@@ -63,6 +61,7 @@
   const active = () => ['pending', 'paused'].includes(receipt?.state);
   function render() {
     const stage = receipt?.state;
+    launch.classList.toggle('in-progress', Boolean(active()));
     launch.querySelector('span').textContent = active() ? receipt.saved + '/' + receipt.total : t('open');
     launch.setAttribute('aria-label', active() ? t(stage) + ' ' + receipt.saved + '/' + receipt.total : t('open'));
     find('#batch-title').textContent = t(confirming ? 'confirm' : stage || (draft ? 'review' : 'title'));

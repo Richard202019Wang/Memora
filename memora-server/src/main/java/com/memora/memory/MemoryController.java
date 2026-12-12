@@ -11,6 +11,10 @@ import org.springframework.security.core.Authentication;
 import java.util.List;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import tools.jackson.databind.JsonNode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -36,9 +40,13 @@ public class MemoryController {
         this.service = service;
     }
 
+    public record NewNote(@NotBlank @Size(max = 120) String title,
+                          @NotNull @Size(max = 10000) String content, Boolean voice) {}
+
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Memory> create(Authentication user, @Valid @RequestBody CreateMemoryRequest request) {
-        Memory memory = service.create(accounts.requireUsername(user), request);
+    public ResponseEntity<Memory> create(Authentication user, @Valid @RequestBody NewNote request) {
+        var input = new CreateMemoryRequest(request.title(), request.content());
+        Memory memory = service.create(accounts.requireUsername(user), input, null, Boolean.TRUE.equals(request.voice()));
         return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
     }
 
@@ -50,7 +58,7 @@ public class MemoryController {
     @GetMapping("/browse")
     public MemoryService.Page browse(Authentication user, @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "all") String type, @RequestParam(required = false) Long before) {
-        if (q.length() > 200 || !List.of("all", "photos", "text").contains(type)
+        if (q.length() > 200 || !List.of("all", "photos", "text", "favorites", "voice").contains(type)
                 || (before != null && before < 1) || q.indexOf(0) >= 0) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
         }
@@ -70,10 +78,11 @@ public class MemoryController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Memory> createWithImage(Authentication user, @Valid @ModelAttribute PhotoFields fields,
-                                                   @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language) {
+            @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language,
+            @RequestParam(defaultValue = "false") boolean voice) {
         String owner = accounts.requireUsername(user);
         var photo = prepare(fields, image, language);
-        var memory = service.create(owner, photo.input(), photo.image());
+        var memory = service.create(owner, photo.input(), photo.image(), voice);
         return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
     }
 
@@ -86,8 +95,8 @@ public class MemoryController {
         return ResponseEntity.of(service.update(owner, id, photo.input(), photo.image()));
     }
 
-    public record PhotoFields(@jakarta.validation.constraints.Size(max=120) String title,
-                             @jakarta.validation.constraints.Size(max=10000) String content) {}
+    public record PhotoFields(@Size(max=120) String title,
+                             @Size(max=10000) String content) {}
     private record Prepared(CreateMemoryRequest input, LocalOcr.Image image) {}
 
     private Prepared prepare(PhotoFields fields, MultipartFile file, String language) {
@@ -97,6 +106,14 @@ public class MemoryController {
         var image = ocr.read(file, autoTitle ? locale : "");
         if (autoTitle) title = "zh".equals(locale) ? "照片" : "Photo";
         return new Prepared(new CreateMemoryRequest(title, fields.content() == null ? "" : fields.content()), image);
+    }
+
+    @PutMapping(path = "/{id}/favorite", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> favorite(Authentication user, @PathVariable long id, @RequestBody JsonNode request) {
+        var value = request.path("favorite");
+        if (!value.isBoolean()) return ResponseEntity.badRequest().build();
+        return service.setFavorite(accounts.requireUsername(user), id, value.booleanValue())
+                ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 
     @PostMapping("/{id}/retry-analysis")

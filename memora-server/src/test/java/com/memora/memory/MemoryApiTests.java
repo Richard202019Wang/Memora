@@ -74,7 +74,7 @@ class MemoryApiTests {
         var vision = mock(PhotoCaptioner.class);
         when(vision.describe(image.bytes(), "zh")).thenReturn(new PhotoCaptioner.Caption("窗边的猫", "Photo: A cat at a window.", "Window cat", "A cat at the window."));
         var controller = new MemoryController(service, accounts, ocr);
-        var saved = controller.createWithImage(user, new MemoryController.PhotoFields(null, null), file, "zh").getBody();
+        var saved = controller.createWithImage(user, new MemoryController.PhotoFields(null, null), file, "zh", false).getBody();
         assertEquals("pending", saved.analysisStatus());
         verifyNoInteractions(vision);
         when(ocr.recognize(image.bytes())).thenReturn("");

@@ -17,9 +17,10 @@ public class MemoryService {
     private static final RowMapper<Memory> ROW = (row, index) -> new Memory(
             row.getLong("id"), row.getString("title"), row.getString("content"),
             row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"), row.getString("analysis_status"),
-            row.getString("alternate_language"), row.getString("alternate_title"), row.getString("alternate_description"));
+            row.getString("alternate_language"), row.getString("alternate_title"), row.getString("alternate_description"),
+            row.getBoolean("favorite"), row.getBoolean("voice"));
 
-    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description";
+    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description, favorite, voice";
 
     private final JdbcClient db;
     private final ImageStore images;
@@ -49,11 +50,16 @@ public class MemoryService {
 
     @Transactional
     public Memory create(String owner, CreateMemoryRequest request, LocalOcr.Image image) {
+        return create(owner, request, image, false);
+    }
+
+    @Transactional
+    public Memory create(String owner, CreateMemoryRequest request, LocalOcr.Image image, boolean voice) {
         requireBodyOrImage(request, image != null);
         if (image != null) images.lock(owner);
         var key = new GeneratedKeyHolder();
-        db.sql("INSERT INTO memories (owner_name, title, content) VALUES (?, ?, ?)")
-                .params(owner, request.title().strip(), request.content().strip())
+        db.sql("INSERT INTO memories (owner_name, title, content, voice) VALUES (?, ?, ?, ?)")
+                .params(owner, request.title().strip(), request.content().strip(), voice)
                 .update(key, "id");
         long id = key.getKey().longValue();
         if (image != null) saveImage(owner, id, image, null);
@@ -74,7 +80,9 @@ public class MemoryService {
     public Page browse(String owner, String query, String type, Long before) {
         String filter = switch (type) {
             case "photos" -> " AND image_type IS NOT NULL";
-            case "text" -> " AND image_type IS NULL";
+            case "text" -> " AND image_type IS NULL AND voice = FALSE";
+            case "voice" -> " AND voice = TRUE";
+            case "favorites" -> " AND favorite = TRUE";
             default -> "";
         };
         if (!query.isEmpty()) {
@@ -138,6 +146,12 @@ public class MemoryService {
                 """).params(image.type(), digest, image.text(), queued ? "pending" : "ready",
                 java.util.UUID.randomUUID().toString(), queued ? image.language() : "", owner, id).update();
         images.release(owner, previous);
+    }
+
+    // A preference change leaves the content revision, corrections and index intact.
+    boolean setFavorite(String owner, long id, boolean favorite) {
+        return db.sql("UPDATE memories SET favorite=? WHERE owner_name=? AND id=?")
+                .params(favorite, owner, id).update() == 1;
     }
 
     boolean retryAnalysis(String owner, long id) {

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 398" fill="none">
+  <title>Snapshot of a sunlit harbor with a handwritten Memora sticker</title>
+  <defs>
+    <filter id="paper" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#413225" flood-opacity=".10"/>
+      <feDropShadow dx="1" dy="10" stdDeviation="8" flood-color="#413225" flood-opacity=".09"/>
+    </filter>
+    <clipPath id="frame"><rect width="286" height="213" rx="2"/></clipPath>
+    <path id="home" d="M0 16 15 0l15 16v34H0Z"/>
+    <g id="windows">
+      <path fill="#61464e" d="M5 21h4v7H5zm15 0h5v7h-5zM5 33h4v7H5zm15 0h5v7h-5z"/>
+      <path d="M-2 16 15-1l17 17" stroke="#b8492c" stroke-width="4"/>
+    </g>
+  </defs>
+  <g transform="translate(304 39) rotate(12 89 121)">
+    <rect width="177" height="231" rx="4" fill="#ddd5ff" filter="url(#paper)"/>
+    <path d="M21 42h91M21 65h133M21 88h126M21 111h125" stroke="#a69aca" stroke-width="2.5" stroke-linecap="round"/>
+    <g transform="translate(143 29) rotate(7)" stroke="#433a54" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M-10-11C6-39 29-7 10-5 37-1 28 22 9 9 17 34-16 34-9 10-31 21-38-7-14-6-40-22-14-44-10-11Z" fill="#ff9773"/>
+      <circle r="7" fill="#ffe653"/>
+    </g>
+  </g>
+  <g transform="translate(84 63) rotate(-8 156 140)">
+    <rect x="-1" y="-1" width="318" height="278" rx="4" fill="white" filter="url(#paper)"/>
+    <g transform="translate(15 15)" clip-path="url(#frame)">
+      <rect width="286" height="213" fill="#ffdbac"/>
+      <circle cx="196" cy="76" r="46" fill="#fff4c7"/>
+      <path d="M36 88h55l8-5 11 1 16-9 18 8 15 1 24 11h-83Zm175-33h93V37l-27 8-14-1-11 6-33 2Z" fill="#ffeed6"/>
+      <path d="m75 131 91-42 30 9 14-3 23 7 53-33v78H75Z" fill="#c79491"/>
+      <path d="m108 140 55-38 43 15 24-7 31-18 25-1v63Z" fill="#a888a2"/>
+      <path d="m193 138 19-14 12-1 23-17 6-8 20-8 13-13v61Z" fill="#695f87"/>
+      <path d="M0 130h286v83H0Z" fill="#788eb6"/>
+      <path d="M139 134h120m-94 5h49m-19 3h32m-81 2h39m0 4h30m-14 4h22m-68 2h36m-8 6h27m-5 6h7m-67 8h37m-10 7h21m-33 12h18m8 3h17" stroke="#fff0bf" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M269 139h14m-45 6h25m-40 17h25m17 8h18m-78 9h22m-111 5h33m-45 8h21m88 11h26m-103-4h24m106-5h30" stroke="#bdc9e0" stroke-linecap="round" stroke-width="2.4"/>
+      <path d="M0 40q31 11 53 41l39 13 27 27 44 16 4 4H0Z" fill="#875c68"/>
+      <g fill="#fff0d1">
+        <use href="#home" x="59" y="74"/><use href="#windows" x="59" y="74"/>
+        <use href="#home" x="88" y="91" fill="#f59557"/><use href="#windows" x="88" y="91"/>
+        <use href="#home" x="116" y="99"/><use href="#windows" x="116" y="99"/>
+        <use href="#home" x="32" y="56" fill="#f59369"/><use href="#windows" x="32" y="56"/>
+        <use href="#home" x="43" y="94"/><use href="#windows" x="43" y="94"/>
+        <use href="#home" x="71" y="100" fill="#e56347"/><use href="#windows" x="71" y="100"/>
+      </g>
+      <path d="M0 70q19 10 29 40l33 6 19 17 42 1 37 14-40 3-20 12-36 8-10 23-48 19H0Z" fill="#5d4a5d"/>
+      <path d="m9 103 38 16 20 20 52-1 13 6-50 4-19 10-35-4-28 15V93Z" fill="#875d60"/>
+      <path d="m-1 87 27 9 8 40-35 14Zm88 42 14-4 30 2 13 9Z" fill="#4e4253"/>
+      <path d="M0 114q12-25 36-14 7-12 20-6-3 12-12 17 19-5 23 6 8-3 20 14l-47 2-18 43-22 8Zm17 61q16-21 53-13l36 22-25 29H0Z" fill="#393346"/>
+      <path d="M0 212v-50q10-4 12-18 15-8 23 7 13-17 23-2 20-12 31 7l-6 12 37 4 11 14-17 10-25-5-16 21Z" fill="#ca5035"/>
+      <path d="M8 156q16-4 22 5 14-14 21-7 6 4 0 13l29-6 34 16-31 3-28-5-35 17-20-7Z" fill="#ff8459"/>
+      <path d="M0 179q14-13 28-5 12-17 26-3 14-5 27 8 12-6 33 5 24 15 27 29H0Z" fill="#554057"/>
+      <g transform="translate(233 125)">
+        <path d="m0 37-24-1L0 0zm5-29 13 28H5Z" fill="#fff7dc"/>
+        <path d="M-25 39h48l-10 7h-28Z" fill="#473847"/>
+        <path d="M-17 49h31" stroke="#c1cfdf" stroke-width="2"/>
+      </g>
+      <path d="M116 42q8-2 13 6 1-8 9-11m11-10q6-1 8 5 3-6 8-6" stroke="#413a3e" stroke-linecap="round" stroke-width="2.2"/>
+    </g>
+    <g stroke="#292726" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7">
+      <path d="M46 252q48-6 99-3t32 4l-75 4m80-6 19-2m7 1 14-2"/>
+      <path d="M242 243q-18-17-17-3 1 8 21 20 17-27 4-26Z" fill="#fb805c"/>
+    </g>
+    <path d="m93-17 131 2-3 8 4 7-5 7 3 10-129 1 2-8-4-7 5-12Z" fill="#e3cfaa" opacity=".88" transform="rotate(-3 154 0)"/>
+  </g>
+  <g transform="translate(332 179) rotate(9 85 86)">
+    <rect width="162" height="163" rx="4" fill="#fff299" filter="url(#paper)"/>
+    <g transform="translate(21 21) scale(1.5)">
+      <path fill="#ffda3e" d="M40 1C70 1 79 10 79 40S70 79 40 79 1 70 1 40 10 1 40 1Z"/>
+      <g transform="rotate(-9 40 40)" stroke="#1c1c20" stroke-linecap="round" stroke-linejoin="round" stroke-width="8.6">
+        <path d="M16 48q6-32 13-22c3 4 .5 23 4 20 5-5 10-26 15-20 4 4-2 24 2 20 5-5 12-24 15-19 3 4 0 17-2 24"/>
+        <path d="M31 56q9 9 20 .5" stroke-width="4.5"/>
+      </g>
+    </g>
+    <path d="M39-12h83l-3 6 4 4-3 4 2 10-83 1 2-7-2-4 3-6Z" fill="#ffae8c" opacity=".88" transform="rotate(-6 76 2)"/>
+  </g>
+  <g stroke="#34312c" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
+    <path d="m56 93-25-9m17 33-30 5m44 8-16 17m468 21 13-13m-5 30 20-4"/>
+    <path d="M42 239q2 17 17 19-17 3-18 22-4-19-17-19 15-6 18-22Zm471-148q0 19 17 23-20 4-19 20-4-17-17-19 16-5 19-24Z" fill="#ffda3e"/>
+    <path d="M312 367c18 6 53 13 70-2 12-12-7-17-8-7-2 18 41 18 67 6m-13-3 17 2-10 9" stroke-width="2.5"/>
+  </g>
+</svg>

@@ -22,7 +22,7 @@ class ImageMigrationTests {
                         .params(owner, "Title", "Body", image).update();
             }
             jdbc.sql("INSERT INTO memories(owner_name,title,content) VALUES ('b','Title','Body')").update();
-            config.target("17").load().migrate();
+            config.target("19").load().migrate();
             var service = new MemoryService(jdbc, event -> {}, 0);
             assertEquals(2, service.recent("a").size());
             assertEquals(2, service.recent("b").size());
@@ -30,6 +30,8 @@ class ImageMigrationTests {
                 assertEquals(image.length, service.imageUsage(owner).usedBytes());
                 for (Memory note : service.recent(owner)) {
                     assertEquals("Body", note.content());
+                    assertFalse(note.voice());
+                    assertFalse(note.favorite());
                     if (note.hasImage()) assertArrayEquals(image, service.original(owner, note.id()).orElseThrow().bytes());
                 }
             }

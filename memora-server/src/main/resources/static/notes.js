@@ -6,16 +6,17 @@ const strings = {
     motto: 'A place to remember.', promise: 'Your notes, photos and the stories in between.',
     welcome: 'Welcome back', signInCopy: 'Sign in to your Memora notebook.', signUpCopy: 'Start a private collection of your own.',
     resetCopy: 'Verify your email to create a new password.', profileIntro: 'Manage your identity and sign-in settings.',
-    searchLibrary: 'Search your collection', allNotes: 'All notes', photos: 'Photos', written: 'Text',
+    favorites: 'Favorites', voiceFilter: 'Voice', favoriteError: 'Could not update favorites. Please try again.',
+    favoriteLabel: 'Favorite', searchLibrary: 'Search notes', allNotes: 'All notes', photos: 'Photos', written: 'Text',
     gridView: 'Grid view', listView: 'List view', more: 'Load more', noMatches: 'No matching notes',
     tryAnother: 'Try another search or clear the filters.', clearFilters: 'Clear filters', or: 'or',
     emptyAction: 'Create your first note', hidePassword: 'Hide password', showPassword: 'Show password',
-    navNotes: 'Collection', shortNew: 'New', noNotes: 'Your collection is empty',
+    navNotes: 'Board', shortNew: 'New', noNotes: 'Your board is ready',
     clearAnswers: 'Clear answers', askHeading: 'What are you looking for?', askIntro: 'Find something you saved, then open the original note or photo.',
     foodIdea: 'Find a restaurant', foodQuestion: 'Which restaurants did I save?',
     bookIdea: 'Revisit my reading list', bookQuestion: 'Which books did I want to read?',
     tripIdea: 'Recall a trip', tripQuestion: 'Which places did I save for my trip?',
-    askNotes: 'Ask my notes', askLabel: 'What would you like to find?', askHint: 'Which Japanese restaurants did I save?',
+    askNotes: 'Ask Memora', askLabel: 'What would you like to find?', askHint: 'Which Japanese restaurants did I save?',
     passagesReviewed: 'Checked {count} passages…', scanAll: 'Check every note (slower)', answerLanguage: 'Answer language', autoLanguage: 'Match my question', askSubmit: 'Ask', closeSource: 'Close',
     checkingPassage: 'Related passage · checking your question…', thinking: 'Searching your notes…', indexing: 'Preparing more notes for search…', insufficient: 'I couldn’t find enough evidence in your notes.',
     aiUnavailable: 'The local assistant is unavailable. Check that Ollama is running and both models are installed.',
@@ -40,7 +41,7 @@ const strings = {
     wrongCurrent: 'Check your current Memora password or verify by email.',
     passwordRules: 'Choose a stronger passphrase of 15–128 characters.',
     differentPassword: 'Choose a different password. If you used a code, request a new one.',
-    language: '简体中文', heading: 'My collection', compose: 'New note', recent: 'Recent notes',
+    language: '简体中文', heading: 'My board', compose: 'New note', recent: 'Recent notes',
     identifier: 'Username or email', forgot: 'Forgot password?', reset: 'Reset password', back: 'Back to sign in',
     newPassword: 'New password', resetSent: 'If this email belongs to an account, a reset code will arrive shortly.',
     resetRules: 'Use 15–128 characters. This sets a Memora password and signs you out on all devices. Your Google password stays unchanged.',
@@ -67,7 +68,7 @@ const strings = {
     confirm: 'Permanently delete this note?', change: 'Edit note', update: 'Save changes', cancel: 'Cancel',
     failure: 'Could not complete the action. Refresh and try again.',
     title: 'Note title', body: 'What would you like to remember?', save: 'Save note',
-    refresh: 'Refresh', loading: 'Loading…', empty: 'Write a note or save a screenshot to start your collection.',
+    refresh: 'Refresh', loading: 'Loading…', empty: 'Write something down or paste a photo you love.',
     saved: 'Note saved', savedPreparing: 'Saved · Preparing for questions', savedReady: 'Saved · Ready for questions', required: 'Enter a title and add some text or an image.',
     loadError: 'Could not load notes. Try refreshing.', saveError: 'Save failed. Your draft is still here.'
   },
@@ -78,11 +79,12 @@ const strings = {
     motto: '把日子，慢慢收藏。', promise: '写下思绪，留下照片，随时找回生活里的片刻。',
     welcome: '欢迎回来', signInCopy: '登录你的 Memora 笔记本。', signUpCopy: '创建你的私人收藏。',
     resetCopy: '验证邮箱后即可设置新密码。', profileIntro: '管理个人资料和登录设置。',
-    searchLibrary: '搜索收藏', allNotes: '全部', photos: '照片', written: '文字',
+    favorites: '收藏', voiceFilter: '语音', favoriteError: '更新收藏失败，请重试。',
+    favoriteLabel: '收藏', searchLibrary: '搜索笔记', allNotes: '全部', photos: '照片', written: '文字',
     gridView: '网格视图', listView: '列表视图', more: '加载更多', noMatches: '没有匹配的笔记',
     tryAnother: '试试其他搜索词，或清除筛选条件。', clearFilters: '清除筛选', or: '或',
     emptyAction: '写下第一条笔记', hidePassword: '隐藏密码', showPassword: '显示密码',
-    navNotes: '收藏', shortNew: '新建', noNotes: '收藏还是空的',
+    navNotes: '灵感板', shortNew: '新建', noNotes: '从第一条笔记开始',
     clearAnswers: '清空回答', askHeading: '想找回什么？', askIntro: '问问你收藏过的事，顺着回答翻回那条笔记或原图。',
     foodIdea: '找一家餐厅', foodQuestion: '我之前收藏了哪些餐厅？',
     bookIdea: '翻翻我的书单', bookQuestion: '我记下了哪些想读的书？',
@@ -110,7 +112,7 @@ const strings = {
     passwordSaved: '密码已保存，可使用用户名或邮箱登录。其他设备已退出登录。',
     wrongCurrent: '当前 Memora 密码不正确，请重试或改用邮箱验证码。',
     passwordRules: '请设置更安全的 15–128 位密码。', differentPassword: '请设置不同的新密码。如已使用验证码，请重新获取。',
-    language: 'English', heading: '我的收藏', compose: '新建笔记', recent: '最近的笔记',
+    language: 'English', heading: '灵感板', compose: '新建笔记', recent: '最近的笔记',
     identifier: '用户名或邮箱', forgot: '忘记密码？', reset: '重置密码', back: '返回登录',
     newPassword: '新密码', resetSent: '如果此邮箱已注册，你将收到密码重置验证码。',
     resetRules: '请使用 15–128 位密码。设置 Memora 密码后，所有设备都会退出登录。Google 密码不受影响。',
@@ -137,7 +139,7 @@ const strings = {
     confirm: '确定永久删除这条笔记吗？', change: '编辑笔记', update: '保存修改', cancel: '取消',
     failure: '操作失败，请刷新重试。',
     title: '标题', body: '有什么想记下来的？', save: '保存笔记',
-    refresh: '刷新', loading: '正在加载…', empty: '写下第一条笔记，或保存一张值得留住的截图。',
+    refresh: '刷新', loading: '正在加载…', empty: '写点什么，或贴一张喜欢的照片。',
     saved: '笔记已保存', savedPreparing: '已保存 · 正在后台整理', savedReady: '已保存 · 可以提问了', required: '请填写标题，并添加正文或图片。',
     loadError: '笔记加载失败，请刷新重试。', saveError: '保存失败，草稿已保留。'
   }
@@ -377,12 +379,14 @@ function photoStatus(note) {
 
 const searchField = document.querySelector('#library-search');
 const moreNotes = document.querySelector('#more-notes');
+const boardFilters = ['all', 'favorites', 'photos', 'text', 'voice'];
 let typeFilter = 'all';
 let hasMore = false;
 let searchTimer;
 let pageSize = 20;
 function setView(view) {
   notes.dataset.view = view;
+  board.layout();
   for (const choice of ['grid', 'list']) {
     document.getElementById('view-' + choice).setAttribute('aria-pressed', String(view === choice));
   }
@@ -396,15 +400,26 @@ for (const choice of ['grid', 'list']) {
 }
 function filterType(value) {
   typeFilter = value;
-  for (const filter of ['all', 'text', 'photos']) {
+  for (const filter of boardFilters) {
     document.getElementById('filter-' + filter).setAttribute('aria-pressed', String(filter === value));
   }
   clearTimeout(searchTimer);
   loadNotes();
 }
-for (const filter of ['all', 'text', 'photos']) {
+for (const filter of boardFilters) {
   document.getElementById('filter-' + filter).onclick = () => filterType(filter);
 }
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
+      && !workspace.hidden && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    searchField.focus();
+    searchField.select();
+  }
+});
+searchField.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !searchField.value) searchField.blur();
+});
 searchField.oninput = () => {
   clearTimeout(searchTimer);
   clearTimeout(photoPoll);
@@ -421,10 +436,7 @@ function resetFilters() {
 function renderNotes() {
   moreNotes.hidden = Boolean(listMessage) || !hasMore;
   const filtered = typeFilter !== 'all' || searchField.value.trim();
-  const today = document.querySelector('#today');
-  today.textContent = new Intl.DateTimeFormat(document.documentElement.lang, {
-    weekday: 'long', month: 'long', day: 'numeric'
-  }).format(new Date());
+  board.reset();
   notes.classList.toggle('empty-library', listMessage === 'empty');
   refresh.hidden = listMessage !== 'loadError';
   if (listMessage === 'empty') {
@@ -443,49 +455,7 @@ function renderNotes() {
     notes.replaceChildren(element('p', text(listMessage)));
     return;
   }
-  const format = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: 'medium'});
-  notes.replaceChildren(...records.map(note => {
-    const card = element('button', '');
-    card.type = 'button';
-    card.className = 'collection-card';
-    card.dataset.paper = String(note.id % 4);
-    const title = element('strong', photoTitle(note));
-    const time = element('time', format.format(new Date(note.createdAt)));
-    time.dateTime = note.createdAt;
-    const showExcerpt = () => {
-      card.classList.remove('photo-card');
-      card.classList.add('text-note');
-      const excerpt = element('span', note.content.trim().slice(0, 350));
-      excerpt.className = 'text-excerpt';
-      card.replaceChildren(title, excerpt, time);
-    };
-    if (note.hasImage) {
-      const cover = element('span', '');
-      cover.className = 'card-cover';
-      const img = new Image();
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.onerror = showExcerpt;
-      img.src = endpoint + '/' + note.id + '/image';
-      cover.append(img);
-      card.classList.add('photo-card');
-      const caption = element('span', '');
-      caption.className = 'photo-caption';
-      const meta = element('span', '');
-      meta.className = 'photo-meta';
-      meta.append(time);
-      const pendingTitle = note.analysisStatus !== 'ready' && ['Photo', '照片'].includes(note.title);
-      if (!pendingTitle) caption.append(title);
-      if (note.analysisStatus === 'pending' || note.analysisStatus === 'failed') meta.append(photoStatus(note));
-      caption.append(meta);
-      card.append(cover, caption);
-    } else {
-      showExcerpt();
-    }
-    card.onclick = () => openReader(note);
-    return card;
-  }));
+  board.show(records);
 }
 
 const composer = document.querySelector('#composer');
@@ -557,6 +527,7 @@ importText.onchange = async () => {
     const name = file.name.replace(/\.[^.]+$/, '').trim();
     draft.title.value = name.length <= 120 ? name : '';
     draft.content.value = body;
+    editor.dataset.importKind = 'text';
     statusLabel.textContent = '';
     draft.title.focus();
   } catch {
@@ -568,6 +539,7 @@ function openEditor(note = null) {
   editorVersion++;
   importText.closest('label').hidden = Boolean(note);
   editor.reset();
+  delete editor.dataset.importKind;
   editingId = note?.id ?? null;
   existingPhoto = note?.hasImage ? note : null;
   changeImage(null);
@@ -581,7 +553,10 @@ function openEditor(note = null) {
   editor.elements.title.focus();
 }
 
-document.querySelector('#new-note').onclick = () => openEditor();
+document.querySelector('#new-note').onclick = () => {
+  location.hash = '#notes';
+  openEditor();
+};
 document.querySelector('#mobile-create').onclick = () => {
   location.hash = '#notes';
   openEditor();
@@ -707,6 +682,10 @@ editor.addEventListener('submit', async event => {
   statusLabel.textContent = draftImage ? text('uploading') : '';
   if (!draftImage && existingPhoto && data.title === photoTitle(existingPhoto)) data.title = existingPhoto.title;
   const payload = draftImage ? new FormData(editor) : data;
+  if (editingId === null && editor.dataset.importKind === 'voice') {
+    if (draftImage) payload.set('voice', 'true');
+    else payload.voice = true;
+  }
   if (draftImage) {
     payload.set('image', draftImage);
     payload.set('language', language);
@@ -747,6 +726,7 @@ composer.addEventListener('close', () => {
   existingPhoto = null;
   changeImage(null);
   editor.reset();
+  delete editor.dataset.importKind;
 });
 
 async function write(url, method, data, timeoutMs = 10000) {

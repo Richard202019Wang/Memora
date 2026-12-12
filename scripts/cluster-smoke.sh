@@ -88,7 +88,7 @@ db=memora-server/src/main/resources/db
 # Only the worker's schema is needed. PostgreSQL-only vector triggers are intentionally excluded.
 cat "$db"/migration/V1__*.sql "$db"/migration/V2__*.sql "$db"/migration/V3__*.sql \
     "$db"/migration/V4__*.sql "$db"/migration/V6__*.sql "$db"/migration/V8__*.sql \
-    "$db"/migration/V1[0-6]__*.sql "$db"/postgresql/V17__*.sql "$db"/migration/V18__*.sql \
+    "$db"/migration/V1[0-6]__*.sql "$db"/postgresql/V17__*.sql "$db"/migration/V18__*.sql "$db"/migration/V19__*.sql \
     docker/lab/seed.sql | lab_sql --single-transaction -f -
 sed "s|__WORKER_IMAGE__|$worker_image|" docker/lab/worker.yaml | local_kube apply -f -
 local_kube rollout status deployment/imports --timeout=90s

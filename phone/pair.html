@@ -1,11 +1,71 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pair this phone · Memora</title>
+<meta name="theme-color" content="#f8f7f3">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;color:#183e31;background:linear-gradient(155deg,#f7eed9 0%,#f9f8f2 52%,#dcebe1);font:16px/1.55 system-ui}
-main{width:min(100%,380px)}h1,b{font:500 38px/1.15 Georgia,serif;letter-spacing:-.04em}b{font-size:24px}svg{vertical-align:middle;margin-right:10px}p{color:#49665c}input,button{display:block;width:100%;font:inherit;border-radius:14px;padding:15px;border:1px solid #b4c7bd}input{font-size:20px;letter-spacing:.12em;text-align:center;margin:8px 0 16px}button{background:#195943;color:white;border:none;font-weight:650}p[role]{color:#983922}:focus-visible{outline:3px solid #48866e;outline-offset:3px}
+* { box-sizing: border-box; }
+body {
+  min-height: 100svh;
+  margin: 0;
+  padding: 32px 16px;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0,1fr);
+  background: radial-gradient(circle,#dedcd5 .7px,transparent 1px) 0 0/19px 19px,#f8f7f3;
+  font: 16px/1.55 "DM Sans",-apple-system,BlinkMacSystemFont,system-ui,"PingFang SC",sans-serif;
+  color: #252521;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  position: relative;
+  border: 1px solid #e6e2da;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 3px 4px #40352608,0 10px 30px #4738180a;
+}
+main::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  right: 11%;
+  width: 82px;
+  height: 27px;
+  transform: rotate(5deg);
+  background: #ffda46da;
+  clip-path: polygon(1% 0,100% 1%,98% 20%,100% 44%,98% 67%,100% 98%,0 100%,2% 76%,0 48%,2% 23%);
+}
+.brand { display: flex; align-items: center; gap: 9px; font-size: 27px; font-weight: 800; letter-spacing: -.065em; line-height: 1.1; }
+p, small { color: #68665f; }
+:focus-visible { outline: 3px solid #895114; outline-offset: 3px; }
+::selection { color: #252521; background: #ffdc42; }
+button { font: inherit; font-weight: 600; color: white; background: #242422; border: none; padding: 13px 19px; border-radius: 28px; cursor: pointer; }
+button:hover { background: #3c3a36; }
+main { width: min(100%,425px); padding: clamp(22px,6vw,36px); }
+h1 { font-size: clamp(28px,7.9vw,36px); line-height: 1.12; letter-spacing: -.05em; margin: 30px 0 12px; }
+p { margin: 0 0 9px; font-size: 15px; }
+p[role] { color: #a53520; }
+form { margin-top: 24px; }
+label { font-size: 14px; font-weight: 600; }
+input, button { width: 100%; display: block; }
+input {
+  margin: 8px 0 17px;
+  padding: 13px 4px;
+  border: 1px solid #deddd8;
+  border-radius: 11px;
+  color: inherit;
+  text-align: center;
+  font: 500 clamp(17px,4.8vw,21px)/1.4 ui-monospace,monospace;
+  letter-spacing: .12em;
+}
+input::placeholder { color: #74716a; opacity: 1; }
 </style>
-<main><b><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#195943"/><circle cx="17" cy="8" r="3" fill="#fbb25f"/><path d="M6 11 Q12 11 16 16 V27 Q12 23 6 23 M28 11 Q22 11 18 16 V27 Q22 23 28 23" fill="#faf4dc"/></svg>Memora</b>
+<main><b class="brand"><svg width="38" height="38" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <path fill="#ffda3e" d="M40 1C70 1 79 10 79 40S70 79 40 79 1 70 1 40 10 1 40 1Z"/>
+  <g transform="rotate(-9 40 40)" stroke="#1c1c20" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path stroke-width="8.6" d="M16 48q6-32 13-22c3 4 .5 23 4 20 5-5 10-26 15-20 4 4-2 24 2 20 5-5 12-24 15-19 3 4 0 17-2 24"/>
+    <path stroke-width="4.5" d="M31 56q9 9 20 .5"/>
+  </g>
+</svg>Memora</b>
 <h1>Pair this phone</h1>
 <p>Enter the code shown on your Mac. You’ll sign in to your notebook next.</p>
 <p lang="zh-CN">输入 Mac 上显示的配对码，再登录你的笔记账号。</p>

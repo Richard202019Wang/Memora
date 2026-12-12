@@ -68,7 +68,7 @@ async function run(browser, zh) {
     await page.getByRole('dialog', {name: zh ? /已无法打开/ : /no longer available/}).waitFor();
     await page.keyboard.press('Escape');
     await el('#notes-link').click();
-    await el('#new-note').click();
+    await el(zh ? '#mobile-create' : '#new-note').click();
     for (const field of ['title', 'content']) {
       const target = el('#editor [name=' + field + ']');
       await target.focus();

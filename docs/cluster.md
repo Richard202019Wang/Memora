@@ -19,7 +19,7 @@ If kind is outside your PATH, set `KIND_BIN` to its absolute executable path. Fo
 
 - The script checks for a local Docker socket and refuses an existing cluster or node named `memora-day-lab`. It creates a private temporary kubeconfig. Every kubectl operation uses this file, and cluster requests use an explicit kind context and validated 127.0.0.1 API endpoint.
 - The worker image gets the packaged application only. Its Java entry point runs the [Phase 7 batch consumer](batches.md) with a 128 MiB maximum heap, a read-only root filesystem, one PostgreSQL connection and no application HTTP listener.
-- PostgreSQL runs on a cluster-only service with a fresh random test password and ephemeral pod storage. No database port or project directory is published. The SQL setup applies the text import schema including V18. It omits the pgvector triggers and seeds synthetic jobs directly. The separate browser checks cover submission through the authenticated API.
+- PostgreSQL runs on a cluster-only service with a fresh random test password and ephemeral pod storage. No database port or project directory is published. The SQL setup applies the text import schema including V19. It omits the pgvector triggers and seeds synthetic jobs directly. The separate browser checks cover submission through the authenticated API.
 - The cleanup trap checks the created control-plane container ID before deleting this specific kind lab. It removes the temporary image tags and private working files. Downloaded base images and normal Docker build caches can remain. A forced process kill or Docker outage can interrupt cleanup. The next invocation refuses to overwrite leftovers.
 
 ## What to observe

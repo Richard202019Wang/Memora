@@ -36,9 +36,13 @@ On macOS you can also double-click `Start Memora.command` in Finder. Keep its Te
 
 The script generates a random database password in the ignored `.env` file on first use. It starts PostgreSQL 17 with pgvector on loopback port 55432 and prepares Ollama on loopback port 11434. The first run downloads the models (about 4.5 GB in total) and any missing container images. Later runs reuse them. Maven builds and tests the application before starting Spring Boot. Flyway applies pending [schema migrations](memora-server/src/main/resources/db/migration).
 
-### The collection
+### Phase 4 · The board
 
-Search across the account's notes, including older entries, OCR and photo captions. Search is a case-insensitive literal substring match. Use **Ask my notes** for semantic questions. Switch between text and photo filters, choose list or grid view and load older entries in pages of 20. English and Simplified Chinese interface and layout choices stay on the device. The interface uses the same Spring Boot origin, with no external fonts or analytics. DM Sans and Fraunces are bundled under their respective Open Font Licenses in the static assets directory.
+Search across the account's notes, including older entries, OCR and photo captions. Search is a case-insensitive literal substring match. Use **Ask Memora** for semantic questions. Choose **All notes**, **Favorites**, **Photos**, **Text** or **Voice**, switch between the board and a compact list and load older entries in pages of 20. Press Command+K or Ctrl+K to search from the board. English and Simplified Chinese interface and layout choices stay on the device. The interface uses the same Spring Boot origin, with no external fonts or analytics. DM Sans and Caveat are bundled under their respective Open Font Licenses in the static assets directory.
+
+Select the heart on a card to save a favorite across devices on the same account. A favorite changes neither the text nor the content revision, so a citation or correction remains valid. The board previews task lines such as `- [ ] Camera` and `- [x] Film`. Edit the note to change them. It renders user text literally.
+
+Flyway V19 adds two flags to each note. Existing rows start with both flags off. New voice transcripts carry a Voice label and only the text persists. Earlier transcripts remain text notes because their origin was not recorded. A transcript with an attached photo appears under both Voice and Photos.
 
 ### Phase 5 · Mobile web and text import
 
@@ -60,7 +64,7 @@ Select **Import** beside **New note** to preview up to 50 UTF-8 text or Markdown
 
 In **My collection**, choose **New note** (the center action on mobile), choose **Attach a photo or screenshot** or paste a screenshot into the editor. Leave both title and body empty to use local Qwen3-VL 2B to generate English and Simplified Chinese titles and descriptions together. Switching interface language displays the saved version immediately. Older AI captions receive a local translation in the background. Editing a title makes the new wording visible in both languages. The project-managed native and Docker runners use a 64–160 visual-token overview for these captions. Fine details may be missed at this resolution. The generated description is searchable and appears alongside the original. The upload returns once the original is saved. A durable background queue runs OCR and, for untitled photos, visual analysis. The collection shows progress and refreshes when the title is ready. After three failed attempts, open the saved photo and choose **Retry analysis**. A supplied title skips automatic captioning. The vision model adds approximately 1.9 GB to the first download. Each note supports one PNG or JPEG up to 10 MiB and 24 megapixels. Editing lets you replace the picture. A text edit keeps the attachment. Deleting the note also deletes its original and search index.
 
-Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. OCR runs on the original image. The server filters uncertain lines and scattered isolated glyphs before storing or indexing text. Existing machine transcripts are refreshed in the background. The collection uses your attached image as the cover. Text-only notes show the title, opening lines, and date in a compact card. Open a card to read the full note, inspect its image or check the recognized text. Images without readable text can still be saved. **Ask my notes** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
+Memora runs Tesseract locally with the English and Simplified Chinese language packs. The startup script downloads and verifies both packs on first use. OCR runs on the original image. The server filters uncertain lines and scattered isolated glyphs before storing or indexing text. Existing machine transcripts are refreshed in the background. The collection uses your attached image as the cover. Text-only notes show the title, opening lines, and date in a compact card. Open a card to read the full note, inspect its image or check the recognized text. Images without readable text can still be saved. **Ask Memora** searches the extracted words alongside your own writing. Select **Open note** under a cited answer to see the picture and **Open original image** for full resolution.
 
 Choose a [mail delivery mode](#email-verification) before registering. Existing accounts can still sign in with their original credentials.
 
@@ -112,7 +116,7 @@ Google is the only third-party sign-in option. Email registration remains availa
 
 ## Personal profile and security
 
-Choose a default answer language in **My profile**. The default follows your account across sign-ins and devices. The language selector on **Ask my notes** temporarily overrides this preference without changing the saved default. Original notes, quotations and your corrections stay in the language you wrote them in.
+Choose a default answer language in **My profile**. The default follows your account across sign-ins and devices. The language selector on **Ask Memora** temporarily overrides this preference without changing the saved default. Original notes, quotations and your corrections stay in the language you wrote them in.
 
 Open [My profile](http://127.0.0.1:8080/#profile) from the header after signing in. Edit your display name and bio without changing the unique username that owns your notes. Your profile shows your email address, total saved notes, Google connection, and Memora password status. Profiles are private.
 
@@ -122,7 +126,7 @@ Open [My profile](http://127.0.0.1:8080/#profile) from the header after signing 
 
 ## Phase 3 · Ask my notes
 
-Sign in, save a note, then open **Ask my notes** in the header. For example, save “Miku Toronto serves sushi on the waterfront,” then ask “我收藏了哪些日本餐厅？” Choose an answer language or let it follow the question. **Open note** fetches the current original, including notes outside the recent list. The chat view retains the last ten questions in the current page. Each question runs an independent search.
+Sign in, save a note, then open **Ask Memora** in the header. For example, save “Miku Toronto serves sushi on the waterfront,” then ask “我收藏了哪些日本餐厅？” Choose an answer language or let it follow the question. **Open note** fetches the current original, including notes outside the recent list. The chat view retains the last ten questions in the current page. Each question runs an independent search.
 
 | Step | Implementation |
 | --- | --- |
@@ -311,7 +315,8 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET, POST | `/api/v1/assistant/feedback` | List your feedback or submit a rating or correction with source IDs. |
 | GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the current revision in the PUT body or as a DELETE query parameter. Conflicting edits return 409. |
 | GET | `/api/v1/assistant/feedback/notes` | Search your notebook for supporting sources by `q`, up to 50 at a time. |
-| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, text, photos). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
+| PUT | `/api/v1/memories/{id}/favorite` | Set the signed-in owner’s preference using `{"favorite":true}` or `{"favorite":false}`. Returns 204 on success. |
+| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, favorites, photos, text, voice). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
 | POST | `/api/v1/memories/{id}/retry-analysis` | Retry background analysis of a saved photo after its automatic attempts have failed. |
 | PUT | `/api/v1/memories/{id}` | Update the title and content. Multipart requests with an image replace the attachment. |

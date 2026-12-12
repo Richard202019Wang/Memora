@@ -14,14 +14,16 @@ npm install --prefix "$QA_OUTPUT" playwright-core@1.65.2 axe-core@4.10.3
 export NODE_PATH="$QA_OUTPUT/node_modules"
 export MEMORA_TEST_URL=http://127.0.0.1:18150
 QA_AXE=1 node scripts/e2e/acceptance.cjs
+node scripts/e2e/board.cjs
 TRIAL_OUTPUT="$QA_OUTPUT/trial.json" node scripts/e2e/correction-trial.cjs
 TRIAL_OUTPUT="$QA_OUTPUT/challenge.json" node scripts/e2e/correction-trial.cjs --challenge
 ```
 
-Run the commands sequentially. All use real local model calls. Do not run concurrent assistant tests against this server. The three commands together request seven verification codes. The normal per-IP mail throttle applies.
+Run the commands sequentially. All use real local model calls. Do not run concurrent assistant tests against this server. The four commands together request eight verification codes. The normal per-IP mail throttle applies.
 
 ## What to inspect
 
+- `board.cjs` uses one additional temporary account to check the two board views, favorite persistence and removal, voice filtering, literal markup, task snippets and tile positions at phone and desktop widths.
 - `acceptance.cjs` launches a new Chrome process with separate desktop and mobile browser contexts. The script exercises both UI languages, registration, profile editing, answer language preferences, password updates and recovery, UTF-8 imports, notes, PNG upload and OCR, source previews, streaming answers, correction management, account isolation and search beyond page one. It checks horizontal overflow on the tested pages and writes screenshots alongside `summary.json`. Review those screenshots for typography, contrast and visual balance. Mobile runs emulate a viewport and touch input in Chrome. The optional `QA_AXE=1` scans the captured states for automated WCAG 2.0 and 2.1 A/AA findings using axe-core and writes `accessibility.json`. This does not replace manual keyboard or screen reader checks.
 - `correction-trial.cjs` creates two separate accounts with identical synthetic notes and saves four corrections to one of them. Each receives the same 20 questions. The script checks correction identity, source IDs, and isolation. The eight non-equivalent prompts change roles, time, requested information, identity or scope. Any correction applied to these prompts fails the run. Equivalent phrasing is a measured capability and may vary with the model.
 - The optional `--challenge` split uses two additional notebooks, six corrections and 30 distinct questions. Each correction has a same-language variant and a language-switch variant. Languages describe the questions. User-written corrections retain their original wording.
