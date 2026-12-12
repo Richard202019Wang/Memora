@@ -125,7 +125,7 @@ Sign in, save a note, then open **Ask my notes** in the header. For example, sav
 
 ### Correcting a source
 
-After an answer, open its source and check the original text or photo. **Correct answer** lets you remove a wrong citation, add an omitted note, write your answer and leave an explanation. The corrected answer is labeled separately. Use **My feedback** to inspect, update or delete it. Clearing the visible conversation leaves saved feedback intact.
+After an answer, open its source and check the original text or photo. **Correct answer** lets you remove a wrong citation, add an omitted note, write your answer and leave an explanation. The corrected answer is labeled separately. When you supply a written answer, linked findings are shown as source quotations to avoid replaying model claims that relied on missing or rejected notes. Use **My feedback** to inspect, update or delete it. Clearing the visible conversation leaves saved feedback intact.
 
 A direct vote records a rating. Only an explicit correction can supply an answer or change citations. The server checks the account, source versions and correction revision. For a new phrasing it compares embeddings against this account's corrections. A clear candidate still needs the local reader to confirm that both questions ask for the same information. A changed role, scope or time can change the answer. **Not a match** records an exception for the current phrasing. The underlying model weights stay fixed.
 
@@ -271,7 +271,7 @@ Run `python3 scripts/health.py` to check the local session endpoint, Compose Pos
 
 ## Phase 9 · Release validation
 
-The [acceptance guide](scripts/e2e/README.md) covers disposable accounts, local Mailpit, Chrome, optional axe checks, correction reuse and burst indexing. The local release passed 122 Java tests and 19 browser and API groups. In a paired 50-question exercise, exact source sets improved from 46 to 48, with 17 of 20 equivalent phrasings matched. Median API latency rose from 808 ms to 1,010 ms. These figures measure source selection on a small synthetic set. They cannot guarantee answer quality on another notebook.
+The [acceptance guide](scripts/e2e/README.md) covers disposable accounts, local Mailpit, Chrome, optional axe checks, correction reuse and burst indexing. The local release passed 123 Java tests and 19 browser and API groups. In a paired 50-question exercise, exact source sets improved from 46 to 48, with 17 of 20 equivalent phrasings matched. Median API latency rose from 808 ms to 1,010 ms. These figures measure source selection on a small synthetic set. They cannot guarantee answer quality on another notebook.
 
 ## Current API
 

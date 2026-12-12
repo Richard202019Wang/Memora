@@ -135,6 +135,24 @@ class AnswerFeedbackTests {
     }
 
     @Test
+    void aWrittenCorrectionKeepsExtraCitationsButCannotRepeatAnObsoleteDraft() throws Exception {
+        save();
+        var match = feedback.match("alice", QUESTION).orElseThrow();
+        long extra = notes.create("alice", new CreateMemoryRequest("Accessories", "Also a helmet.")).id();
+        var original = new NotebookAssistant.Answer("answered", List.of(
+                new NotebookAssistant.Finding("No bicycle found", new NotebookAssistant.Citation(
+                        linked, "Receipt", "Purchased a red bicycle at 10% off.")),
+                new NotebookAssistant.Finding("Only a helmet", new NotebookAssistant.Citation(
+                        extra, "Accessories", "Also a helmet."))));
+        var result = feedback.apply("alice", match, original);
+        assertThat(result.correction().answer()).isEqualTo("A red bike");
+        assertThat(result.findings()).extracting(NotebookAssistant.Finding::text)
+                .containsExactly("Purchased a red bicycle at 10% off.", "Also a helmet.");
+        assertThat(result.findings()).extracting(f -> f.source().id()).containsExactly(linked, extra);
+        assertThat(original.findings().getFirst().text()).isEqualTo("No bicycle found");
+    }
+
+    @Test
     void editingOrDeletingAnyLinkedNotePreventsStaleReuse() throws Exception {
         long id = save();
         notes.update("alice",rejected,new CreateMemoryRequest("Revised","A new purchase."));

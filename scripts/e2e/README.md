@@ -55,3 +55,9 @@ All six cross-language variants reused the correct record. Three same-language v
 ### Indexing
 
 Run `node scripts/e2e/benchmark-index.cjs` separately to measure a concurrent burst of 18 notes in another disposable account. This uses one more email. Timings include acknowledgement and readiness checks on every note, with a 100 ms polling interval. One before-and-after comparison measured 23.525 s and 1.492 s respectively. This small local measurement does not cover long documents or photo processing.
+
+### Additional holdout with quoted evidence
+
+Use the same disposable services and two more preview emails. Run `TRIAL_OUTPUT="$QA_OUTPUT/holdout.json" node scripts/e2e/holdout.cjs`. The 34 synthetic questions included no verbatim repeats. On the first run, exact source sets improved from 29/34 to 32/34 and expected source coverage from 31/35 to 34/35. Corrections matched 15 of 16 paraphrases and none of the 18 changed intents. A direction reversal and a missing due date remained unresolved.
+
+Two correct source sets still came with contradictory model text. With a written correction, the reader now shows direct evidence including any additional sources. The regression run preserved all 34 citation sets and showed quotes on all 15 reuses. These counts measure source selection and reuse. They do not establish factual answer accuracy.
