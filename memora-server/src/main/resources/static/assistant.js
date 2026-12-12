@@ -4,9 +4,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const history = document.querySelector('#ask-history');
   const dialog = document.querySelector('#source-dialog');
   const status = document.querySelector('#ask-status');
-  const button = form.querySelector('button');
+  const button = form.querySelector('[type=submit]');
   const turns = [];
   const clearAnswers = document.querySelector('#clear-answers');
+  const corrections = mountFeedback({turns, render, openNote, clearAnswers});
   clearAnswers.onclick = () => {
     turns.length = 0;
     state = '';
@@ -34,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     history.replaceChildren(...visible.map(turn => {
       const card = element('article', '');
       card.append(element('h2', turn.question));
+      corrections.provenance(card, turn);
       if (['insufficient', 'photoPending', 'multipleNames', 'needSubject'].includes(turn.answer.status)) {
         card.append(element('p', text(turn.answer.status)));
       }
@@ -56,10 +58,14 @@ document.addEventListener('DOMContentLoaded', () => {
         source.type = 'button';
         source.onclick = () => openNote(finding.source.id);
         const answerText = caption && finding.text === caption.title ? photoTitle(caption, turn.language) : finding.text;
-        group.append(element('p', answerText), source);
+        if (!turn.answer.correction || (answerText !== quote && answerText !== turn.answer.correction.answer)) {
+          group.append(element('p', answerText));
+        }
+        group.append(source);
         card.append(group);
       }
       if (turn.draft) card.append(element('p', turn.draft));
+      if (turn !== pending) corrections.actions(card, turn);
       return card;
     }));
   }
@@ -86,7 +92,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  document.querySelector('#language').addEventListener('click', render);
+  document.querySelector('#language').addEventListener('click', () => {
+    corrections.translate();
+    render();
+  });
   form.onsubmit = async event => {
     event.preventDefault();
     const question = form.elements.question.value.trim();

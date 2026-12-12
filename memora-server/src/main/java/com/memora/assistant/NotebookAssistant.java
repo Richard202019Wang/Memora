@@ -54,13 +54,16 @@ class NotebookAssistant {
             return headingFragment || missingQuantity || NUMBER.matcher(text).matches() ? quote : text;
         }
     }
-    record Answer(String status, List<Finding> findings) {}
+    record Answer(String status, List<Finding> findings, AnswerFeedback.Correction correction) {
+        Answer(String status, List<Finding> findings) { this(status, findings, null); }
+    }
 
     private final NoteIndex index;
     private final ChatModel chat;
     private final ShortNoteReader shortReader;
     private final String chatModel;
     private final LocalReranker reranker;
+    private final AnswerFeedback feedback;
     private final boolean verifyShort;
     private final boolean groupReader;
     private final Semaphore slot = new Semaphore(1);
@@ -70,7 +73,9 @@ class NotebookAssistant {
                       @Value("${spring.ai.ollama.chat.model:qwen3:4b-instruct}") String chatModel,
                       LocalReranker reranker,
                       @Value("${memora.search.verify-short:true}") boolean verifyShort,
-                      @Value("${memora.search.group-reader:true}") boolean groupReader) {
+                      @Value("${memora.search.group-reader:true}") boolean groupReader,
+                      AnswerFeedback feedback) {
+        this.feedback = feedback;
         this.reranker = reranker;
         this.groupReader = groupReader;
         log.info("Local reader configured with model={}, groupReader={}, verifyShort={}", chatModel, groupReader, verifyShort);
@@ -79,6 +84,11 @@ class NotebookAssistant {
         this.index = index;
         this.shortReader = shortReader;
         this.chat = chat;
+    }
+
+    NotebookAssistant(NoteIndex index, ChatModel chat, ShortNoteReader shortReader, String chatModel,
+                      LocalReranker reranker, boolean verifyShort, boolean groupReader) {
+        this(index, chat, shortReader, chatModel, reranker, verifyShort, groupReader, null);
     }
 
     NotebookAssistant(NoteIndex index, ChatModel chat, ShortNoteReader shortReader, String chatModel,
@@ -111,24 +121,36 @@ class NotebookAssistant {
         try {
             shortReader.foreground(true);
             if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
-            if (scanAll) return scanAll(owner, question, language, progress);
-            var hits = index.retrieve(owner, question);
-            var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
-            var cached = key == null ? null : recentAnswers.get(key);
-            if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
-
-            var ranked = reranker == null ? hits : reranker.rank(question, hits);
-            var answer = read(owner, question, language, ranked, progress);
-            if (key != null && !answer.findings().isEmpty()) {
-                recentAnswers.put(key, answer);
-            }
-            return answer;
+            var match = feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question);
+            // Avoid streaming a provisional rejected answer. Corrections never enter the baseline cache.
+            Progress preview = match.isEmpty() || progress == null ? progress : new Progress() {
+                public void finding(Finding finding) {}
+                public void passage(Citation source) {}
+                public void draft(String text) {}
+                public void reviewed(int count) { progress.reviewed(count); }
+            };
+            Answer answer = baseline(owner, question, language, preview, scanAll);
+            return match.isEmpty() ? answer : feedback.apply(owner, match.get(), answer);
         } catch (org.springframework.ai.retry.NonTransientAiException | org.springframework.web.client.RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local model unavailable", e);
         } finally {
             shortReader.foreground(false);
             slot.release();
         }
+    }
+
+    private Answer baseline(String owner, String question, String language, Progress progress, boolean scanAll) {
+        if (scanAll) return scanAll(owner, question, language, progress);
+        var hits = index.retrieve(owner, question);
+        var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
+        var cached = key == null ? null : recentAnswers.get(key);
+        if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
+        var ranked = reranker == null ? hits : reranker.rank(question, hits);
+        var answer = read(owner, question, language, ranked, progress);
+        if (key != null && !answer.findings().isEmpty()) {
+            recentAnswers.put(key, answer);
+        }
+        return answer;
     }
 
     private Answer scanAll(String owner, String question, String language, Progress progress) {

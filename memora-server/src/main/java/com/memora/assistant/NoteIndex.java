@@ -218,11 +218,15 @@ class NoteIndex {
                 }
             });
 
+    String questionVector(String owner, String question) {
+        return questionVectors.computeIfAbsent(new Query(owner, question), this::embedQuestion);
+    }
+
     List<Hit> retrieve(String owner, String question) {
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
         long start = System.nanoTime();
-        String query = questionVectors.computeIfAbsent(new Query(owner, question), this::embedQuestion);
+        String query = questionVector(owner, question);
         long vectorReady = System.nanoTime();
         List<String> terms = keywordTerms(question);
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
