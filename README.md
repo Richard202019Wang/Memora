@@ -18,7 +18,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 4 · Web app ✓ | Responsive HTML, CSS, JavaScript and internationalization | Capture, browse, and search notes. Switch between English and Simplified Chinese without changing saved content. |
 | 5 · Mobile and media | Private HTTPS, paired mobile web app, local file and voice import. Physical device validation pending. | Access the same account from a phone, switch languages, and import screenshots, links, PDFs, and voice notes. |
 | 6 · Cache and storage limits | Bounded Redis question vectors, image deduplication, quotas and encrypted recovery. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
-| 7 · Background processing (in progress) | Local index worker and database backlog. Distributed workers deferred. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
+| 7 · Background processing | Worker pool, durable imports, retry receipts and background indexing. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring (in progress) | GitHub Actions, local health check and Prometheus text snapshots. Cluster and tracing deferred. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
 | 9 · Release validation (in progress) | Local acceptance, a two-account stability check, a small ingestion burst and recovery checks. Sustained load and physical device tests pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
 
@@ -47,6 +47,10 @@ The responsive client includes bottom navigation on small screens, a web app man
 In the editor, add a web address or import text from a selectable PDF or voice recording. See [local media setup](docs/media.md) for the optional macOS tools. Review the text before saving. Original audio and PDF files are not retained.
 
 In a blank note, select **Import text or Markdown** to preview one UTF-8 `.txt` or `.md` file, up to 10,000 characters. The file is decoded on the device. Only the text and title are saved after confirmation. The editor keeps existing drafts intact and displays Markdown as plain text.
+
+### Phase 7 · Batch imports
+
+Select **Import** beside **New note** to preview up to 50 UTF-8 text or Markdown files. Follow the [batch import guide](docs/batches.md) to track progress, stop unfinished imports or run dedicated workers. A client retry with the same request ID returns the original receipt. Progress counts committed notes. Search indexing can continue after an import finishes.
 
 ### Photos and screenshots
 
