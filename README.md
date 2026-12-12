@@ -20,7 +20,7 @@ Each phase has a result you can verify. The current preview uses plain HTML, CSS
 | 6 · Cache and storage limits (in progress) | Image quotas, local snapshots and restore checks. Redis and deduplication deferred. | Verify that edits invalidate old answers, enforce storage limits, and restore a backup. |
 | 7 · Background processing (in progress) | Local index worker and database backlog. Distributed workers deferred. | Import a batch with progress updates. Restart a worker and verify that retries do not duplicate results. |
 | 8 · Deployment and monitoring (in progress) | GitHub Actions, local health check and Prometheus text snapshots. Cluster and tracing deferred. | Automate builds, trace a request, and test worker scaling under load in an optional local cluster. |
-| 9 · Release validation | End-to-end tests, load tests, recovery checks | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
+| 9 · Release validation (in progress) | Local acceptance, a small ingestion burst and recovery checks. Sustained load and physical device tests pending. | Verify bilingual workflows, account isolation, retrieval quality, and resource usage on the target machine. |
 
 A later extension could extract places from saved items and show them on a private map.
 
@@ -269,6 +269,10 @@ Run `./scripts/check-client.sh` with Node, sh and Python 3 to validate client an
 
 Run `python3 scripts/health.py` to check the local session endpoint, Compose PostgreSQL readiness, installed Ollama models and model residency. `--prometheus` prints one text snapshot to standard output. These probes do not run inference, read notes or start a public listener. A ready session and installed models cannot establish answer quality. The checks assume the default single-host installation.
 
+## Phase 9 · Release validation
+
+The [acceptance guide](scripts/e2e/README.md) covers disposable accounts, local Mailpit, Chrome, optional axe checks, correction reuse and burst indexing. The local release passed 122 Java tests and 19 browser and API groups. In a paired 50-question exercise, exact source sets improved from 46 to 48, with 17 of 20 equivalent phrasings matched. Median API latency rose from 808 ms to 1,010 ms. These figures measure source selection on a small synthetic set. They cannot guarantee answer quality on another notebook.
+
 ## Current API
 
 The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` and include it in the `X-CSRF-TOKEN` header for all writes. Fetch a fresh token after login or logout.
@@ -295,7 +299,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET | `/api/v1/profile/storage` | Original photo count, used bytes and the current per-account limit in bytes. |
 | GET, PUT | `/api/v1/profile/preferences` | Read or save the current account's `answerLanguage` (auto, en or zh). |
 | GET, POST | `/api/v1/assistant/feedback` | List your feedback or submit a rating or correction with source IDs. |
-| GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the last revision on edits. |
+| GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the current revision in the PUT body or as a DELETE query parameter. Conflicting edits return 409. |
 | GET | `/api/v1/assistant/feedback/notes` | Search your notebook for supporting sources by `q`, up to 50 at a time. |
 | GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, text, photos). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
 | GET | `/api/v1/memories/{id}` | Read one note. |

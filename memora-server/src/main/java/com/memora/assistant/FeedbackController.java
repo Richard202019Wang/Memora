@@ -77,7 +77,7 @@ class FeedbackController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(Authentication auth, @PathVariable long id) {
-        feedback.delete(accounts.requireUsername(auth), id);
+    void delete(Authentication auth, @PathVariable long id, @RequestParam @Positive long revision) {
+        feedback.delete(accounts.requireUsername(auth), id, revision);
     }
 }
