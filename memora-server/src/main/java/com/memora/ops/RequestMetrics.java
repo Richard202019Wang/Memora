@@ -98,7 +98,6 @@ public class RequestMetrics extends OncePerRequestFilter {
         var request = tracing.begin(route);
         var context = request.root().getSpanContext();
         String id = context.isValid() ? context.getTraceId() : UUID.randomUUID().toString();
-        if (context.isSampled()) resp.setHeader("X-Memora-Tracing", "enabled");
         resp.setHeader("X-Memora-Trace", id);
         long start = System.nanoTime();
         active.increment();

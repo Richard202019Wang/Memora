@@ -97,22 +97,12 @@ function pause(signal: AbortSignal) {
   });
 }
 
-// A mobile browser's loopback address is the phone, not the Mac hosting Grafana.
-export function traceLink(headers: Headers, hostname: string): string | undefined {
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return;
-  if (headers.get('X-Memora-Tracing') !== 'enabled') return;
-  const id = headers.get('X-Memora-Trace');
-  if (!id || !/^[0-9a-f]{32}$/.test(id) || /^0+$/.test(id)) return;
-  return 'http://127.0.0.1:13000/d/memora-trace/memora-trace?var-traceId=' + id;
-}
-
 export async function search(
   input: Question,
   token: string,
   controller: AbortController,
   progress: (value: Progress) => void,
   indexing: () => void,
-  onTrace: (link?: string) => void,
 ) {
   const { signal } = controller;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -124,14 +114,12 @@ export async function search(
   try {
     for (;;) {
       resetTimeout();
-      onTrace();
       const response = await fetch('/api/v1/assistant/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
         body: JSON.stringify(input),
         signal,
       });
-      onTrace(traceLink(response.headers, location.hostname));
       if (response.status === 401 || response.status === 403) location.reload();
       if (!response.ok || !response.body) throw serverFailure(response.status);
       const result = await consumeStream(response.body, progress, resetTimeout);

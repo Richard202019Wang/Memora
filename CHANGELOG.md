@@ -10,7 +10,7 @@ This candidate brings the notebook, phone gateway, background workers and observ
 - Ask questions locally, open the source behind an answer and correct it. Feedback uses per-account revisions and source freshness checks.
 - Import batches, inspect storage usage, share identical images within an account and rehearse encrypted recovery.
 - Pair a phone over private HTTPS. The native Expo preview supports photo capture, favorites, editing, search and cited answers.
-- Inspect trends in Grafana and open individual response timelines with **View trace**. The OpenTelemetry integration is opt-in and exports to local Tempo. See the [worked example](docs/tracing.md#worked-example).
+- Developers can inspect response timelines in Grafana using the request ID from the server log or browser developer tools. The notebook has no diagnostic controls. The OpenTelemetry integration is opt-in and exports to local Tempo. See the [worked example](docs/tracing.md#worked-example).
 
 ### Upgrade
 

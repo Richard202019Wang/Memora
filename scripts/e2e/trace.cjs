@@ -13,10 +13,10 @@ async function run() {
       data:{question:'What time is the workshop?',language:'en'},timeout:90000});
     assert.equal(answer.status(),200);
     const id=answer.headers()['x-memora-trace'];
-    if (answer.headers()['x-memora-tracing'] === 'enabled') {
+    assert.equal(answer.headers()['x-memora-tracing'], undefined);
+    if (process.argv.includes('--require-tracing') || id?.length === 32) {
       assert.match(id, /^(?!0{32}$)[a-f0-9]{32}$/);
     } else {
-      assert.ok(!process.argv.includes('--require-tracing'), 'Enable tracing on the preview server');
       assert.match(id, /^[a-f0-9-]{36}$/);
     }
     assert.deepEqual((await answer.json()).findings.map(x=>x.source.id),[note.id]);

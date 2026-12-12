@@ -5,7 +5,7 @@ import { useDialog } from '../hooks';
 import { Photo } from '../Photo';
 import type { Note } from '../types';
 import { Action, FeedbackLanguage } from './feedbackControls';
-import { TraceLink, FeedbackActions, FeedbackDialog, Provenance, type FeedbackTarget } from './Feedback';
+import { FeedbackActions, FeedbackDialog, Provenance, type FeedbackTarget } from './Feedback';
 import { updateTurns, type Feedback, type Finding, type Question, type Turn } from './model';
 import { search, SearchFailure, type Progress, type SearchStatus } from './stream';
 
@@ -115,7 +115,6 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
   const [sourceId, setSourceId] = useState<number>();
   const [feedback, setFeedback] = useState<FeedbackTarget>();
   const [status, setStatus] = useState<SearchStatus>('');
-  const [failedTrace, setFailedTrace] = useState<string>();
   const [pending, setPending] = useState<Pending>();
   const active = useRef<AbortController | null>(null);
   const serial = useRef(0);
@@ -155,8 +154,6 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
     setPending({ key, input, progress: { findings: [] } });
 
     let finalStatus: SearchStatus = '';
-    let trace: string | undefined;
-    setFailedTrace(undefined);
     try {
       const answer = await search(
         input,
@@ -164,9 +161,8 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
         controller,
         (progress) => setPending({ key, input, progress }),
         () => setStatus('indexing'),
-        (link) => { trace = link; },
       );
-      setTurns((previous) => [{ key, ...input, answer, trace }, ...previous].slice(0, 10));
+      setTurns((previous) => [{ key, ...input, answer }, ...previous].slice(0, 10));
       // Leave any new draft typed while the previous question was running intact.
       if (field.current?.value.trim() === question) field.current.value = '';
     } catch (error) {
@@ -182,14 +178,12 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
       if (document.activeElement === stop.current)
         nextFocus.current = finalStatus ? field.current : submit.current;
       setStatus(finalStatus);
-      if (finalStatus) setFailedTrace(trace);
       setPending(undefined);
     }
   }
 
   function clear() {
     setTurns([]);
-    setFailedTrace(undefined);
     setStatus('');
     field.current?.focus();
   }
@@ -284,7 +278,6 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
       </div>
       <p id="ask-status" role="status">
         {reviewed ? text('passagesReviewed').replace('{count}', String(reviewed)) : status && text(status)}
-        {failedTrace && <TraceLink href={failedTrace} />}
       </p>
       <div className="feedback-tools">
         <Action

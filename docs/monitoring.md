@@ -1,6 +1,6 @@
 # Phase 8 · Request timing and local Prometheus
 
-See the [Phase 14 Grafana dashboard](grafana.md) for visualizations of these metrics. For a single question, enable [Phase 19 tracing](tracing.md), ask on the Mac and choose **View trace**. The link only contains the ID for that response.
+See the [Phase 14 Grafana dashboard](grafana.md) for visualizations of these metrics. Developers can use [Phase 19 tracing](tracing.md) to look up a request ID in the local Grafana dashboard.
 
 Memora assigns an opaque `X-Memora-Trace` response header to each API request. In browser developer tools, open Network, select the `assistant/stream` request and copy that header. Find the ID in the Java console. The entries for the same request show the feedback lookup, candidate retrieval (including embedding), ranking, reading and applying a correction when present. A cache hit can skip stages. Full scans report their combined duration. Times describe the server. A browser can send several requests while it waits for indexing. A streaming request can return HTTP 200 and later send an application error event.
 

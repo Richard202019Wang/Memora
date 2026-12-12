@@ -52,7 +52,7 @@ class LocalTracingTests {
             assertEquals(8, answer);
         });
         String trace = response.getHeader("X-Memora-Trace");
-        assertEquals("enabled", response.getHeader("X-Memora-Tracing"));
+        assertNull(response.getHeader("X-Memora-Tracing"));
         assertTrue(trace.matches("[0-9a-f]{32}"));
         assertNotEquals(external, trace);
         assertNull(MDC.get("request"));
@@ -152,7 +152,7 @@ class LocalTracingTests {
             query.addHeader("Cookie", "JSESSIONID=private-session");
             var response = new MockHttpServletResponse();
             new RequestMetrics("", local).doFilter(query, response, (r, s) -> response.setStatus(200));
-            assertEquals("enabled", response.getHeader("X-Memora-Tracing"));
+            assertNull(response.getHeader("X-Memora-Tracing"));
             String data = received.get(6, TimeUnit.SECONDS);
             assertTrue(data.contains("application/x-protobuf"));
             assertTrue(data.contains("service.name"));

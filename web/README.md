@@ -7,7 +7,7 @@ Run the usual `./start.sh` at the repository root. Node.js 24 with npm is needed
 - [main.tsx](src/main.tsx) selects the hash route. The board and assistant stay mounted while the signed-in user navigates. Logout resets the page and informs the other tabs.
 - [client.ts](src/client.ts) handles the current session and CSRF-protected writes. The app persists only view and language choices and a tab notification marker in local storage. Credentials, full notes, images and transcripts are excluded.
 - [Board](src/Board.tsx) reads server-filtered pages of 20 notes, aborts superseded searches and tracks processing photos. [Editor](src/Editor.tsx) preserves a draft if a write fails. [Media](src/Media.tsx) releases audio devices and object URLs when the preview closes.
-- [Assistant](src/assistant/index.tsx) consumes newline-delimited events. Only the finished result enters local history. The [trace link](../docs/tracing.md) uses the final response ID and only appears on a loopback browser when tracing is enabled. [Correction payloads](src/assistant/model.ts) keep the IDs and revisions of the supporting notes.
+- [Assistant](src/assistant/index.tsx) consumes newline-delimited events. Only the finished result enters local history. Request IDs stay in the response headers for [developer diagnostics](../docs/tracing.md). The web client does not store them or link to monitoring tools. [Correction payloads](src/assistant/model.ts) keep the IDs and revisions of the supporting notes.
 - [Account](src/Account.tsx) shows photo usage and manages local passwords. [Preferences](src/Preferences.tsx) keeps the default answer language separate from both the interface language and a one-time choice in Ask.
 
 ## Check a change

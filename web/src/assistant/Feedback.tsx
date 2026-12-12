@@ -1,5 +1,4 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { text } from '../client';
 import { CorrectionEditor } from './CorrectionEditor';
 import { Action, FeedbackLanguage, Icon, useLabels } from './feedbackControls';
 import { deleteFeedback, failure, listFeedback, saveFeedback, type Label } from './feedbackApi';
@@ -39,14 +38,6 @@ interface ActionsProps {
   turn: Turn;
   update: Update;
   openFeedback: (target: FeedbackTarget) => void;
-}
-
-export function TraceLink({ href }: { href: string }) {
-  return (
-    <a className="trace-link" href={href} target="_blank" rel="noopener noreferrer">
-      {text('viewTrace')} <span aria-hidden="true">↗</span>
-    </a>
-  );
 }
 
 export function FeedbackActions({ turn, update, openFeedback }: ActionsProps) {
@@ -123,7 +114,6 @@ export function FeedbackActions({ turn, update, openFeedback }: ActionsProps) {
           disabled={voting}
           onClick={() => edit(false)}
         />
-        {turn.trace && <TraceLink href={turn.trace} />}
       </div>
       <p className="feedback-status" role="status">
         {notice && labels[notice]}

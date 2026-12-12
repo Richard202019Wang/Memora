@@ -1,12 +1,12 @@
 # Phase 19 · Local OpenTelemetry and Grafana Tempo
 
-For one slow answer, open [Memora](http://127.0.0.1:8080/) on the Mac, ask a question and choose **View trace**. The [trace dashboard](http://127.0.0.1:13000/d/memora-trace/memora-trace) opens in a new tab. It refreshes every ten seconds to allow for asynchronous export. The [metrics dashboard](grafana.md) still shows aggregate trends. Both dashboards are read-only.
+Developers can inspect a request in the [local trace dashboard](http://127.0.0.1:13000/d/memora-trace/memora-trace) on the host. The notebook has no monitoring controls. This separate dashboard and the [metrics dashboard](grafana.md) are read-only.
 
 ## Worked example
 
-This synthetic notebook contains eight notes. The question “When is my pottery workshop?” returns a citation to the ceramics class. Click **View trace** beside the correction controls.
+This synthetic notebook contains eight notes. The question “When is my pottery workshop?” returns a citation to the ceramics class. The notebook shows the answer, its source and feedback controls.
 
-![A cited Memora answer with a View trace link](images/ask.png)
+![A cited answer in the Memora notebook](images/ask.png)
 
 The API request took 3.30 seconds. Retrieval used 366 ms, including 157 ms for embedding. Ranking took 1.60 seconds and reading took 1.31 seconds. In this run the reranker took more time than the model reading the selected notes. The chart shows a single request on a development machine. Different notebooks and model states will produce different results.
 
@@ -38,7 +38,10 @@ python3 scripts/check-tracing.py
 
 ## Inspect an individual request
 
-The Java SDK creates a fresh trace for each API request. When active, the response includes `X-Memora-Tracing: enabled` and a 32-digit hexadecimal `X-Memora-Trace`. The same ID appears in the assistant timing log. For manual lookup, copy it from the browser's Network tab, paste it into **Trace ID** on the trace dashboard, and press Enter. Without an exporter the app keeps a UUID for log correlation. A disabled exporter, remote browser or phone will have no local viewer link.
+1. Open the browser’s developer tools on the Mac and select **Network** before asking the question.
+2. Select the last `POST /api/v1/assistant/stream` for the question. The native client uses `POST /api/v1/assistant`. Copy the `X-Memora-Trace` response header, or find the matching `trace=` value in the assistant timing log.
+3. Paste the 32-character hexadecimal ID into **Trace ID** on the [trace dashboard](http://127.0.0.1:13000/d/memora-trace/memora-trace) and press Enter. Allow a refresh cycle for batched export. A hyphenated UUID indicates log correlation only, with tracing disabled.
+4. Compare the lengths of the rows below. A retry while indexing has its own ID.
 
 | Timeline row | What it measures |
 | --- | --- |

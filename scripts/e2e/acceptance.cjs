@@ -297,17 +297,13 @@ async function corrections(test, other, entry) {
     const event = events.find(e => e.event === 'result');
     assert.ok(event, 'Expected a final result from the real assistant');
     await page.locator('#ask-form[aria-busy=false]').waitFor({timeout: 120000});
-    const trace = page.locator(top + '.trace-link');
-    const headers = response.headers();
-    if (headers['x-memora-tracing'] === 'enabled') {
-      const id = headers['x-memora-trace'];
-      assert.match(id, /^(?!0{32}$)[a-f0-9]{32}$/);
-      assert.equal(await trace.getAttribute('href'),
-        'http://127.0.0.1:13000/d/memora-trace/memora-trace?var-traceId=' + id);
-      assert.equal(await trace.getAttribute('rel'), 'noopener noreferrer');
-    } else {
-      assert.equal(await trace.count(), 0);
-    }
+    const id = response.headers()['x-memora-trace'];
+    assert.ok(id, 'Missing server correlation ID');
+    assert.equal(response.headers()['x-memora-tracing'], undefined);
+    assert.equal(await page.locator('.trace-link, a[href*="memora-trace"], a[href*=":13000"]').count(), 0);
+    const history = await page.locator('#ask-history').innerText();
+    assert.ok(!history.includes(id));
+    assert.doesNotMatch(history, /View trace|查看耗时|Grafana/i);
     return event.data;
   };
   await click('#ask-link');

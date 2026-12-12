@@ -285,10 +285,3 @@
   .answer-source { grid-template-columns: minmax(0,1fr); }
   .source-action { grid-row: 3; }
 }
-
-.trace-link {
-  display: inline-flex; gap: 5px; align-items: center;
-  border-radius: 18px; padding: 7px 9px; min-height: 36px;
-  font: 560 13px/1.35 var(--sans); color: var(--muted); text-decoration: none;
-}
-.trace-link:hover, .trace-link:focus-visible { color: var(--ink); background: var(--wash); }

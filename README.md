@@ -41,7 +41,7 @@ A regular search can miss a relevant note. **Check every note** scans indexed pa
 
 ## Investigate a slow answer
 
-Use [Prometheus](docs/monitoring.md) and the [Grafana overview](docs/grafana.md) for trends. Enable the [local OpenTelemetry and Tempo integration](docs/tracing.md) to inspect individual requests. On the Mac, **View trace** opens a read-only timing chart for that response. A retry while indexing gets its own ID. Nested bars overlap, so adding their durations can double-count work.
+Use [Prometheus](docs/monitoring.md) and the [Grafana overview](docs/grafana.md) for trends. Enable the [local OpenTelemetry and Tempo integration](docs/tracing.md) to inspect individual requests. Developers can copy the response ID from the browser’s Network panel to the separate Grafana dashboard on the host. Diagnostic controls stay out of the notebook. A retry while indexing gets its own ID. Nested bars overlap, so adding their durations can double-count work.
 
 Tracing is off by default. It records fixed operation names, elapsed times and status information. Keep Grafana and Tempo on loopback. Other users of the host can read local diagnostics. Phone access never requires publishing those ports.
 

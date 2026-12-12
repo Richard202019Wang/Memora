@@ -40,7 +40,6 @@ export interface Answer {
 export interface Turn extends Question {
   key: number;
   answer: Answer;
-  trace?: string;
   feedback?: Feedback;
   feedbackNotice?: 'saved' | 'deleted' | 'voted';
   correctionNotice?: 'removed' | 'revised';
