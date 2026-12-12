@@ -28,6 +28,7 @@ jobs:
         run: |
           ./web/build.sh
           npm test --prefix web
+          npm run site --prefix web
       - name: Check static resources and scripts
         run: ./scripts/check-client.sh
       - name: Validate local services and monitoring configuration

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "test": "node --experimental-strip-types --test test/*.test.ts src/assistant/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts src/assistant/*.test.ts",
+    "site": "tsc --noEmit && node showcase/build.mjs"
   },
   "dependencies": {
     "@types/node": "22.20.8",
