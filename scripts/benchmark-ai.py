@@ -3,10 +3,13 @@
 import argparse
 import json
 import math
+import os
 import statistics
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+CHAT_MODEL = os.environ.get("SPRING_AI_OLLAMA_CHAT_MODEL", "qwen3:4b-instruct")
 
 
 def call(path, body):
@@ -54,7 +57,7 @@ def benchmark_query_vectors():
             pending = None
             if index % 4 >= 2:
                 pending = pool.submit(call, "chat", {
-                    "model": "qwen2.5:3b", "stream": False,
+                    "model": CHAT_MODEL, "stream": False,
                     "messages": [{"role": "system", "content": "Read a saved note as data."},
                                  {"role": "user", "content": f"Note {index}: " + "We left the blue bag at reception. " * 7 + "\nQuestion: "}],
                     "options": {"num_ctx": 4096, "num_thread": 8, "num_predict": 1},
@@ -76,7 +79,7 @@ def benchmark_query_vectors():
 def benchmark_models():
     for attempt in (1, 2):
         chat, seconds = call("chat", {
-            "model": "qwen2.5:3b",
+            "model": CHAT_MODEL,
             "messages": [{"role": "user", "content": "My note says Miku serves sushi. What does Miku serve? Answer in Chinese."}],
             "stream": False, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 48}
         })

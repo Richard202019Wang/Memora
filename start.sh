@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+# Keep Spring Boot and the Ollama warmup on the same reader.
+export MEMORA_GROUP_READER="${MEMORA_GROUP_READER:-true}"
+if [ "$MEMORA_GROUP_READER" = false ]; then
+    export SPRING_AI_OLLAMA_CHAT_MODEL="${SPRING_AI_OLLAMA_CHAT_MODEL:-qwen2.5:3b}"
+fi
 if [ ! -f .env ]; then
     umask 077
     secret=$(openssl rand -hex 32)

@@ -5,8 +5,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
+import java.util.function.Predicate;
 
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -45,8 +47,11 @@ class NotebookAssistant {
             String quote = source.quote();
             if (quote.length() > 160 || !quote.contains(text)) return text;
             // A bare number or the opening fragment of a heading can omit the actual fact.
-            boolean headingFragment = source.title().startsWith(text) && quote.startsWith(text);
-            return headingFragment || NUMBER.matcher(text).matches() ? quote : text;
+            boolean headingFragment = source.title().equals(text) || source.title().startsWith(text) && quote.startsWith(text);
+            // A copied subject can omit all measurements from a short, single-sentence fact.
+            boolean missingQuantity = NUMBER.matcher(quote).find() && !NUMBER.matcher(text).find()
+                    && PreparedAnswers.evidenceLines(source.title(), quote).size() == 2;
+            return headingFragment || missingQuantity || NUMBER.matcher(text).matches() ? quote : text;
         }
     }
     record Answer(String status, List<Finding> findings) {}
@@ -55,15 +60,34 @@ class NotebookAssistant {
     private final ChatModel chat;
     private final ShortNoteReader shortReader;
     private final String chatModel;
+    private final LocalReranker reranker;
+    private final boolean verifyShort;
+    private final boolean groupReader;
     private final Semaphore slot = new Semaphore(1);
 
+    @org.springframework.beans.factory.annotation.Autowired
     NotebookAssistant(NoteIndex index, ChatModel chat, ShortNoteReader shortReader,
-                      @Value("${spring.ai.ollama.chat.model:qwen2.5:3b}") String chatModel) {
-        KeywordLookup.initialize();
+                      @Value("${spring.ai.ollama.chat.model:qwen3:4b-instruct}") String chatModel,
+                      LocalReranker reranker,
+                      @Value("${memora.search.verify-short:true}") boolean verifyShort,
+                      @Value("${memora.search.group-reader:true}") boolean groupReader) {
+        this.reranker = reranker;
+        this.groupReader = groupReader;
+        log.info("Local reader configured with model={}, groupReader={}, verifyShort={}", chatModel, groupReader, verifyShort);
+        this.verifyShort = verifyShort;
         this.chatModel = chatModel;
         this.index = index;
         this.shortReader = shortReader;
         this.chat = chat;
+    }
+
+    NotebookAssistant(NoteIndex index, ChatModel chat, ShortNoteReader shortReader, String chatModel,
+                      LocalReranker reranker, boolean verifyShort) {
+        this(index, chat, shortReader, chatModel, reranker, verifyShort, false);
+    }
+
+    NotebookAssistant(NoteIndex index, ChatModel chat, ShortNoteReader shortReader, String chatModel) {
+        this(index, chat, shortReader, chatModel, null, false);
     }
 
     Answer ask(String owner, String question, String language) {
@@ -87,13 +111,14 @@ class NotebookAssistant {
         try {
             shortReader.foreground(true);
             if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
-            if (scanAll) return label(owner, question, scanAll(owner, question, language, progress));
+            if (scanAll) return scanAll(owner, question, language, progress);
             var hits = index.retrieve(owner, question);
             var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
             var cached = key == null ? null : recentAnswers.get(key);
             if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
 
-            var answer = label(owner, question, read(owner, question, language, hits, progress));
+            var ranked = reranker == null ? hits : reranker.rank(question, hits);
+            var answer = read(owner, question, language, ranked, progress);
             if (key != null && !answer.findings().isEmpty()) {
                 recentAnswers.put(key, answer);
             }
@@ -104,15 +129,6 @@ class NotebookAssistant {
             shortReader.foreground(false);
             slot.release();
         }
-    }
-
-    private Answer label(String owner, String question, Answer answer) {
-        if (NameRecall.needsSubject(question)) return new Answer("needSubject", answer.findings());
-        if (answer.findings().isEmpty() && PhotoLookup.subject(question).isPresent()
-                && "photoPending".equals(index.photoReadiness(owner))) return new Answer("photoPending", List.of());
-        if (answer.findings().size() > 1 && NameRecall.parse(question).filter(n -> !n.listing()).isPresent())
-            return new Answer("multipleNames", answer.findings());
-        return answer;
     }
 
     private Answer scanAll(String owner, String question, String language, Progress progress) {
@@ -148,6 +164,15 @@ class NotebookAssistant {
     }
 
     private Answer read(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress) {
+        if (verifyShort && !hits.isEmpty() && hits.stream().allMatch(NotebookAssistant::singleStatement)) {
+            return verifiedStatements(owner, question, language, hits, progress);
+        }
+        // With no qualifying anchor, even an unrelated passage may be the closest one.
+        // Require independent support before a weak text match reaches the stream.
+        if (!hits.isEmpty() && hits.stream().allMatch(NoteIndex.Hit::supplementary)) {
+            hits = hits.stream().filter(hit -> hit.hasImage() ||
+                    shortReader.supports(hit, question) == ShortNoteReader.Support.YES).toList();
+        }
         // Keep other plausible answers in context. Only a clear semantic leader
         // is useful as an early passage before the model has checked the question.
         var leader = clearLeader(hits);
@@ -158,6 +183,241 @@ class NotebookAssistant {
         var findings = new java.util.LinkedHashMap<Long, Finding>();
         readBatches(owner, question, language, hits, progress, findings, 0, hits.size() == 2);
         return finish(owner, findings);
+    }
+
+    private static boolean singleStatement(NoteIndex.Hit hit) {
+        return !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()) && bodyLines(hit).size() == 1;
+    }
+
+    private Answer verifiedStatements(String owner, String question, String language,
+                                      List<NoteIndex.Hit> hits, Progress progress) {
+        var accepted = verifySources(hits, question, progress);
+        var findings = new java.util.LinkedHashMap<Long, Finding>();
+        for (var hit : hits) {
+            if (!accepted.contains(hit.id())) continue;
+            var citation = new Citation(hit.id(), hit.title(), hit.excerpt());
+            var finding = new Finding(hit.excerpt(), citation);
+            if (!matchesLanguage(hit, language)) {
+                // Preserve the original line if the language reader cannot substantiate a translation.
+                var localized = answerFromPassage(owner, question, language, hit, PassageUse.PRIMARY);
+                if (!localized.findings().isEmpty()) {
+                    var translated = localized.findings().getFirst();
+                    if (!translated.opened() && (hit.excerpt().contains(translated.text())
+                            || supportingQuote(question, hit, translated.text()) != null)) {
+                        finding = new Finding(translated.text(), citation);
+                    }
+                }
+            }
+            if (index.stillCurrent(owner, hit) && findings.putIfAbsent(hit.id(), finding) == null
+                    && progress != null) progress.finding(finding);
+        }
+        return finish(owner, findings);
+    }
+
+    // Compare two readings of the complete set. An empty selection is a valid
+    // abstention. Malformed replies must never silently become an abstention.
+    private Optional<Set<Long>> selectTogether(List<NoteIndex.Hit> hits, String question) {
+        var parts = shortReader.selectGroup(hits, question, ShortNoteReader.View.PARTS);
+        if (parts.isEmpty()) return Optional.empty();
+        var request = shortReader.selectGroup(hits, question, ShortNoteReader.View.QUESTION);
+        if (request.isEmpty() || parts.equals(request)) return request;
+        // Recheck disputed sources in context. Compare stable IDs because
+        // reversing the group gives each entry a new local label.
+        var reversed = shortReader.selectGroup(hits.reversed(), question, ShortNoteReader.View.NOTEBOOK);
+        if (reversed.isEmpty()) return Optional.empty();
+        var confirmed = new HashSet<>(parts.get());
+        confirmed.retainAll(request.get());
+        for (long id : reversed.get()) {
+            if (parts.get().contains(id) || request.get().contains(id)) confirmed.add(id);
+        }
+        return Optional.of(confirmed);
+    }
+
+    private Set<Long> verifySources(List<NoteIndex.Hit> hits, String question, Progress progress) {
+        if (groupReader && fitsSharedContext(hits, question, true)) {
+            var selected = selectTogether(hits, question);
+            if (selected.isPresent()) {
+                if (progress != null) progress.reviewed(hits.size());
+                return selected.get();
+            }
+        }
+        var proposed = new HashSet<Long>();
+        boolean complete = true;
+        for (int start = 0; start < hits.size(); start += 2) {
+            var pair = hits.subList(start, Math.min(start + 2, hits.size()));
+            var selected = shortReader.select(pair, question);
+            if (selected == null) complete = false;
+            else selected.forEach(hit -> proposed.add(hit.id()));
+            if (progress != null) progress.reviewed(start + pair.size());
+        }
+        // The size budget controls the reading strategy, never the number of results.
+        if (complete && fitsSharedContext(hits, question)) {
+            var decision = shortReader.readGroup(hits, question).flatMap(group -> group.complete()
+                    ? reconcile(hits, question, proposed, group.exact())
+                    : recoverCombined(hits, question, proposed, group));
+            if (decision.isPresent()) return decision.get();
+        }
+        return verifyIndividually(hits, question, proposed);
+    }
+
+    // A compound answer may join several notes into one quote. Its fragments only
+    // suggest sources. Require an independent draft with matching local citations
+    // and preserve any conflicting local vote for the exhaustive check.
+    private Optional<Set<Long>> recoverCombined(List<NoteIndex.Hit> hits, String question, Set<Long> proposed,
+                                                ShortNoteReader.Group group) {
+        if (group.clues().size() < 2) return Optional.empty();
+        var backed = shortReader.corroborate(hits, question, ShortNoteReader.Review.ANSWER);
+        if (!backed.equals(group.clues())) return Optional.empty();
+        if (hasUnresolvedVote(hits, question, proposed, backed)) return Optional.empty();
+        return Optional.of(backed);
+    }
+
+    private boolean hasUnresolvedVote(List<NoteIndex.Hit> hits, String question, Set<Long> proposed, Set<Long> backed) {
+        return hits.stream().anyMatch(hit -> proposed.contains(hit.id()) && !backed.contains(hit.id())
+                && shortReader.supports(hit, question) != ShortNoteReader.Support.NO);
+    }
+
+    private static boolean fitsSharedContext(List<NoteIndex.Hit> hits, String question) {
+        return hits.size() >= 3 && fitsSharedContext(hits, question, false);
+    }
+
+    private static boolean fitsSharedContext(List<NoteIndex.Hit> hits, String question, boolean includeTitles) {
+        if (hits.isEmpty() || hits.size() > 10) return false;
+        int bytes = question.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        for (var hit : hits) {
+            bytes += hit.excerpt().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 3;
+            if (includeTitles) bytes += hit.title().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 3;
+        }
+        return bytes <= 2400;
+    }
+
+    private Optional<Set<Long>> reconcile(List<NoteIndex.Hit> hits, String question,
+                                          Set<Long> proposed, Set<Long> quoted) {
+        var accepted = new HashSet<>(proposed);
+        accepted.retainAll(quoted);
+        if (quoted.size() > 1 && accepted.isEmpty() && !proposed.isEmpty()) {
+            // Two competing sets need the original comparison across all candidates.
+            return Optional.empty();
+        }
+        // With several values in dispute, check the requested relationship before
+        // accepting another value from the same topic. Each target must occur in
+        // its own cited body and every retained source already has a literal answer.
+        if (quoted.size() >= 3 && !accepted.isEmpty() && !accepted.containsAll(quoted)) {
+            var roles = shortReader.corroborate(hits, question, ShortNoteReader.Review.ROLES);
+            if (roles.size() >= 2 && quoted.containsAll(roles)
+                    && (roles.containsAll(proposed) || shortReader.stableRoles(hits, question, roles))) {
+                return Optional.of(roles);
+            }
+        }
+        if (quoted.size() > 1 && proposed.isEmpty()) {
+            // Without any local votes, check for position bias across the
+            // entire list. Resolve conflicting readings by requested item
+            // before making comparisons against a single reference.
+            var second = shortReader.scope(hits.reversed(), question);
+            if (second.filter(quoted::equals).isPresent()) return Optional.of(quoted);
+            if (second.isPresent()) {
+                var items = shortReader.itemize(hits, question);
+                if (items.size() > 1 && (items.equals(quoted) || items.equals(second.get()))) {
+                    return Optional.of(items);
+                }
+            }
+        } else if (quoted.size() >= 3 && !accepted.containsAll(quoted)) {
+            // With partial agreement, break up the original neighbors.
+            var regrouped = new ArrayList<NoteIndex.Hit>(hits.size());
+            for (int offset = 0; offset < 2; offset++) {
+                for (int i = offset; i < hits.size(); i += 2) regrouped.add(hits.get(i));
+            }
+            if (shortReader.scope(regrouped, question).filter(quoted::equals).isPresent()) accepted.addAll(quoted);
+        }
+        // Repeating the same prompt can repeat the same mistake. A disputed
+        // singleton also needs evidence from a reading without the other notes.
+        if (quoted.size() == 1 && accepted.isEmpty()) {
+            var candidate = hits.stream().filter(hit -> quoted.contains(hit.id())).findFirst().orElseThrow();
+            if (shortReader.witness(candidate, question)) {
+                var second = shortReader.scope(hits.reversed(), question);
+                if (second.isEmpty()) return Optional.empty();
+                if (second.get().equals(quoted)) accepted.add(candidate.id());
+                else if (second.get().size() == 1) {
+                    // Compare competing alternatives directly, in their original order.
+                    var pair = hits.stream().filter(h -> quoted.contains(h.id()) || second.get().contains(h.id())).toList();
+                    var spans = shortReader.contributions(pair, question);
+                    if (spans.size() != 1) return Optional.empty();
+                    var winner = pair.stream().filter(h -> spans.contains(h.id())).findFirst().orElseThrow();
+                    if (winner.id() == candidate.id() || shortReader.witness(winner, question)) accepted.add(winner.id());
+                } else if (!second.get().isEmpty()) return Optional.empty();
+            } else if (proposed.isEmpty()) {
+                // A failed isolated check rules out this interpretation only.
+                // Recover a different source if both the draft and a direct
+                // comparison with the rejected source point to it.
+                var alternative = shortReader.corroborate(hits, question, ShortNoteReader.Review.ANSWER);
+                if (alternative.size() == 1 && !alternative.contains(candidate.id())) {
+                    var pair = hits.stream().filter(h -> alternative.contains(h.id()) || h.id() == candidate.id()).toList();
+                    if (shortReader.contributions(pair, question).equals(alternative)) accepted.addAll(alternative);
+                }
+            }
+        }
+        var reference = hits.stream().filter(hit -> accepted.contains(hit.id())).findFirst();
+        for (var hit : hits) {
+            if (proposed.contains(hit.id()) && !accepted.contains(hit.id())
+                    && shortReader.supports(hit, question) == ShortNoteReader.Support.YES
+                    && (reference.isEmpty() || shortReader.contributions(List.of(reference.get(), hit), question)
+                            .contains(hit.id()))) {
+                accepted.add(hit.id());
+            }
+        }
+        if (quoted.size() < 2 || accepted.containsAll(quoted)) return Optional.of(accepted);
+
+        // For a disputed list, put each candidate beside the same reference.
+        // When the local reader found nothing at all, reopen every position:
+        // a broad context can confuse opposite roles and omit a later event.
+        var anchor = hits.stream().filter(hit -> quoted.contains(hit.id()) && accepted.contains(hit.id()))
+                .findFirst().orElseGet(() -> hits.stream().filter(hit -> quoted.contains(hit.id())).findFirst().orElseThrow());
+        for (var other : hits) {
+            if (other.id() == anchor.id() || (!proposed.isEmpty() && !quoted.contains(other.id()))) continue;
+            var pair = List.of(anchor, other);
+            var spans = proposed.isEmpty()
+                    ? shortReader.scope(pair, question).orElseGet(() -> shortReader.contributions(pair, question))
+                    : shortReader.contributions(pair, question);
+            for (long id : spans) {
+                if (spans.size() == 2 || quoted.contains(id)) accepted.add(id);
+            }
+        }
+        return Optional.of(accepted);
+    }
+
+    // Keep the exhaustive path for long sets, malformed quotes and unresolved
+    // disagreements. Never truncate the candidate list to fit the model.
+    private Set<Long> verifyIndividually(List<NoteIndex.Hit> hits, String question, Set<Long> proposed) {
+        // Only ask for an isolated vote if it can change a decision. Keep it
+        // within this question, including when its result is negative.
+        var votes = new HashMap<Long, Boolean>();
+        Predicate<NoteIndex.Hit> supported = hit -> votes.computeIfAbsent(hit.id(),
+                ignored -> shortReader.supports(hit, question) == ShortNoteReader.Support.YES);
+        // Start with agreements. Compare unresolved entries to one shared reference
+        // across batch boundaries. When none agree yet, the first entry is context only.
+        var accepted = new HashSet<Long>();
+        for (var hit : hits) {
+            if (proposed.contains(hit.id()) && supported.test(hit)) accepted.add(hit.id());
+        }
+        var anchor = hits.stream().filter(hit -> accepted.contains(hit.id())).findFirst().orElse(hits.getFirst());
+        for (var other : hits) {
+            if (other.id() == anchor.id() || accepted.contains(other.id())) continue;
+            var pair = List.of(anchor, other);
+            var evidence = shortReader.contributions(pair, question);
+            // Complementary answers need two independent verbatim spans. A lone
+            // span must also have support from one of the initial readings.
+            for (var hit : pair) {
+                if (evidence.contains(hit.id()) && (evidence.size() == 2 || proposed.contains(hit.id())
+                        || supported.test(hit))) accepted.add(hit.id());
+            }
+        }
+        if (accepted.isEmpty()) {
+            for (var hit : hits) {
+                if ((proposed.contains(hit.id()) || supported.test(hit))
+                        && shortReader.witness(hit, question)) accepted.add(hit.id());
+            }
+        }
+        return accepted;
     }
 
     private Answer finish(String owner, java.util.Map<Long, Finding> findings) {
@@ -187,29 +447,9 @@ class NotebookAssistant {
 
     private Answer readBatch(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress, boolean shortLookup) {
         if (hits.isEmpty()) return new Answer("insufficient", List.of());
-        boolean nameRequest = NameRecall.parse(question).isPresent();
-        if (shortLookup && nameRequest && hits.stream().allMatch(hit -> !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt()))) {
-            var names = new ArrayList<Finding>();
-            for (var hit : hits) {
-                var name = shortReader.extractName(hit, question, language);
-                if (name == null || !index.stillCurrent(owner, hit)) break;
-                names.add(new Finding(name, new Citation(hit.id(), hit.title(), hit.excerpt())));
-            }
-            if (names.size() == hits.size()) {
-                if (progress != null) names.forEach(progress::finding);
-                return new Answer("answered", names);
-            }
-        }
-        boolean shortFacts = shortLookup && !nameRequest
+        boolean shortFacts = shortLookup
                 && hits.stream().allMatch(hit -> !hit.hasImage() && ShortNoteReader.eligible(hit.excerpt())
                         && bodyLines(hit).size() == 1);
-        if (shortFacts && hits.size() == 2 && hits.stream().anyMatch(hit -> !matchesLanguage(hit, language))) {
-            // A joint read handles both languages without a preliminary extraction per note.
-            var answer = readCandidates(owner, question, language, hits, null);
-            var findings = answer.findings().stream().map(f -> completeShortFact(owner, f, hits, language)).toList();
-            if (progress != null) findings.forEach(progress::finding);
-            return new Answer(answer.status(), findings);
-        }
         if (shortFacts && hits.stream().allMatch(hit -> matchesLanguage(hit, language))) {
             var selected = shortReader.select(hits, question);
             if (selected != null && !selected.isEmpty()) {
@@ -240,16 +480,6 @@ class NotebookAssistant {
             }
         }
         return readCandidates(owner, question, language, hits, progress);
-    }
-
-    private Finding completeShortFact(String owner, Finding finding, List<NoteIndex.Hit> hits, String language) {
-        for (var hit : hits) {
-            if (hit.id() == finding.source().id() && matchesLanguage(hit, language)
-                    && !finding.opened() && hit.excerpt().contains(finding.text()) && index.stillCurrent(owner, hit)) {
-                return new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt()));
-            }
-        }
-        return finding;
     }
 
     // A batch belongs to one owner and one question. Keep the independent model decision
@@ -283,7 +513,17 @@ class NotebookAssistant {
                 if (quote != null) {
                     // The example can make any topically similar sentence look plausible.
                     // Also require the reader to select this evidence without the example.
-                    findings.addAll(reviewNumberedFact(owner, question, hit, quote, reviews.numbered).findings());
+                    var review = reviewNumberedFact(owner, question, hit, quote, reviews.numbered);
+                    if (review.findings().isEmpty() && !matchesLanguage(hit, language)) {
+                        // Cross-language line selection can fail even for a verbatim name.
+                        // Require a second quote from the source alone, with no example in context.
+                        String proof = supportingQuote(question, hit, quote);
+                        if (proof != null && proof.contains(quote) && index.stillCurrent(owner, hit)) {
+                            findings.add(new Finding(quote, new Citation(hit.id(), hit.title(), proof)));
+                        }
+                    } else {
+                        findings.addAll(review.findings());
+                    }
                     continue;
                 }
                 if (reviews.checked.contains(hit.id()) || !hit.worthReview()) continue;
@@ -373,8 +613,9 @@ class NotebookAssistant {
     private Answer reviewNumberedFact(String owner, String question, NoteIndex.Hit hit, String corroboratingQuote,
                                       Map<NoteIndex.Hit, String> numbered) {
         var lines = bodyLines(hit);
-        var input = new StringBuilder("Question: ").append(question).append("\nTitle: ").append(hit.title()).append("\nSource lines:");
+        var input = new StringBuilder("Title: ").append(hit.title()).append("\nSource lines:");
         for (int i = 0; i < lines.size(); i++) input.append("\n").append(i + 1).append(". ").append(lines.get(i));
+        input.append("\nQuestion: ").append(question);
         return readNumberedAnswer(owner, hit, lines, FACT_REVIEWER, input.toString(), true, corroboratingQuote, numbered);
     }
 
@@ -396,14 +637,18 @@ class NotebookAssistant {
                 String answer = fields.path("answer").asString("").strip();
                 if (numbered != null && fields.path("line").isIntegralNumber() && line >= 0 && line <= lines.size()
                         && fields.path("answer").isString()) numbered.put(hit, raw);
-                if (corroboratingQuote != null && line >= 1 && line <= lines.size()
-                        && lines.get(line - 1).contains(corroboratingQuote)) answer = corroboratingQuote;
+                if (corroboratingQuote != null) {
+                    if (line < 1 || line > lines.size() || !lines.get(line - 1).contains(corroboratingQuote))
+                        return new Answer("insufficient", List.of());
+                    // Keep a precise answer agreed on by both reads. The citation carries the full sentence.
+                    if (answer.isEmpty() || !corroboratingQuote.contains(answer)) answer = corroboratingQuote;
+                }
                 if (line >= 1 && line <= lines.size() && requireQuote
                         && !lines.get(line - 1).contains(answer))
                     return new Answer("insufficient", List.of());
                 if (line >= 1 && line <= lines.size() && !requireQuote && isOpenRequestAnswer(answer)) return openItem(owner, hit, answer);
                 if (line >= 1 && line <= lines.size() && !answer.isEmpty()
-                        && supportsNumbers(hit, NUMBER.matcher(answer).results().map(java.util.regex.MatchResult::group).toList())
+                        && supportsNumbers(lines.get(line - 1), NUMBER.matcher(answer).results().map(java.util.regex.MatchResult::group).toList())
                         && index.stillCurrent(owner, hit)) {
                     return new Answer("answered", List.of(new Finding(answer, new Citation(hit.id(), hit.title(), lines.get(line - 1)))));
                 }
@@ -543,8 +788,8 @@ class NotebookAssistant {
 
     private static final Pattern NUMBER = Pattern.compile("[0-9]+");
 
-    private static boolean supportsNumbers(NoteIndex.Hit hit, List<String> numbers) {
-        var available = NUMBER.matcher(hit.title() + " " + hit.excerpt()).results()
+    private static boolean supportsNumbers(String evidence, List<String> numbers) {
+        var available = NUMBER.matcher(evidence).results()
                 .map(java.util.regex.MatchResult::group).collect(java.util.stream.Collectors.toSet());
         return available.containsAll(numbers);
     }
@@ -580,7 +825,7 @@ class NotebookAssistant {
                 continue;
             }
             var numbers = NUMBER.matcher(answer).results().map(java.util.regex.MatchResult::group).toList();
-            if (!numbers.isEmpty() && !supportsNumbers(hit, numbers)) {
+            if (!numbers.isEmpty() && !supportsNumbers(hit.excerpt(), numbers)) {
                 // Small models sometimes copy a quantity correctly but label it with another entry.
                 // Correct attribution only when the claim itself is copied from a unique source.
                 String claim = answer.replaceFirst("[.!。！]+$", "").toLowerCase(java.util.Locale.ROOT);
@@ -591,7 +836,7 @@ class NotebookAssistant {
             }
             String span = answer.strip().replaceFirst("[.!?。！？]+$", "").strip();
             String quote = hit.excerpt();
-            if (hit.title().equals(span) && !hit.excerpt().contains(span)) {
+            if (hit.title().equalsIgnoreCase(span) && !hit.excerpt().contains(span)) {
                 // A label alone may identify the note without answering the question.
                 if (question == null || !used.add(hit.id())) continue;
                 reviews.checked.add(hit.id());
@@ -617,8 +862,9 @@ class NotebookAssistant {
 
     private boolean requestsSavedNote(String question) {
         var prompt = new Prompt(List.of(new SystemMessage("""
-                Is the user asking to see, find or open a saved note itself? Return 1 for a request for the item.
-                Return 0 when the user asks for a fact such as its contents, even if they mention their notes.
+                Return 1 only for an explicit request to open or display a written note itself.
+                Return 0 for questions seeking information, including names, details and requests to remember a fact.
+                If unsure, return 0.
                 """), new UserMessage(question)), OllamaChatOptions.builder().model(chatModel).temperature(0.0)
                 .format(java.util.Map.of("type", "integer", "enum", List.of(0, 1))).numCtx(4096).numThread(8).numPredict(5).build());
         return "1".equals(String.valueOf(readCompletion(prompt, "confirm-note-request")).strip());
