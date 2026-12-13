@@ -6,7 +6,15 @@ import { Photo } from '../Photo';
 import type { Note } from '../types';
 import { Action, FeedbackLanguage } from './feedbackControls';
 import { FeedbackActions, FeedbackDialog, Provenance, type FeedbackTarget } from './Feedback';
-import { updateTurns, type Feedback, type Finding, type Question, type Turn } from './model';
+import {
+  compareReview,
+  reviewInput,
+  updateTurns,
+  type Feedback,
+  type Finding,
+  type Question,
+  type Turn,
+} from './model';
 import { search, SearchFailure, type Progress, type SearchStatus } from './stream';
 
 function SourceDialog({ id, close }: { id: number; close: () => void }) {
@@ -71,6 +79,8 @@ function Citation({ turn, finding, openNote }: { turn: Turn; finding: Finding; o
 }
 
 interface AnswerCardProps {
+  busy: boolean;
+  review: (turn: Turn) => void;
   turn: Turn;
   progress?: Progress;
   openNote: OpenNote;
@@ -78,7 +88,7 @@ interface AnswerCardProps {
   openFeedback: (target: FeedbackTarget) => void;
 }
 
-function AnswerCard({ turn, progress, openNote, update, openFeedback }: AnswerCardProps) {
+function AnswerCard({ turn, progress, openNote, update, openFeedback, busy, review }: AnswerCardProps) {
   const { status, findings } = turn.answer;
   const visible =
     progress?.passage && !findings.length
@@ -88,13 +98,30 @@ function AnswerCard({ turn, progress, openNote, update, openFeedback }: AnswerCa
   return (
     <article>
       <h2>{turn.question}</h2>
+      {turn.review && (
+        <p className="feedback-hint">
+          {turn.review.added || turn.review.absent
+            ? text('reviewResult')
+                .replace('{added}', String(turn.review.added))
+                .replace('{absent}', String(turn.review.absent))
+            : text('reviewSame')}
+        </p>
+      )}
       <Provenance turn={turn} />
       {status !== 'answered' && status !== 'indexing' && <p>{text(status)}</p>}
       {visible.map((finding, i) => (
         <Citation key={finding.source.id + ':' + i} turn={turn} finding={finding} openNote={openNote} />
       ))}
       {progress?.draft && <p>{progress.draft}</p>}
-      {!progress && <FeedbackActions turn={turn} update={update} openFeedback={openFeedback} />}
+      {!progress && (
+        <FeedbackActions
+          turn={turn}
+          busy={busy}
+          review={review}
+          update={update}
+          openFeedback={openFeedback}
+        />
+      )}
     </article>
   );
 }
@@ -146,11 +173,16 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
             : 'en',
       scanAll: new FormData(event.currentTarget).has('scanAll'),
     };
+    return run(input);
+  }
+
+  async function run(input: Question, original?: Turn) {
+    if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
     const key = ++serial.current;
     if (document.activeElement === submit.current) nextFocus.current = stop.current;
-    setStatus('thinking');
+    setStatus(original ? 'reviewing' : 'thinking');
     setPending({ key, input, progress: { findings: [] } });
 
     let finalStatus: SearchStatus = '';
@@ -162,9 +194,14 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
         (progress) => setPending({ key, input, progress }),
         () => setStatus('indexing'),
       );
-      setTurns((previous) => [{ key, ...input, answer }, ...previous].slice(0, 10));
+      setTurns((previous) =>
+        [
+          { key, ...input, answer, review: original && compareReview(original.answer, answer) },
+          ...previous,
+        ].slice(0, 10),
+      );
       // Leave any new draft typed while the previous question was running intact.
-      if (field.current?.value.trim() === question) field.current.value = '';
+      if (!original && field.current?.value.trim() === input.question) field.current.value = '';
     } catch (error) {
       const cause = controller.signal.reason ?? error;
       finalStatus =
@@ -193,7 +230,13 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
   }
 
   const reviewed = pending?.input.scanAll && pending.progress.reviewed;
-  const actions = { update, openNote: setSourceId, openFeedback: setFeedback };
+  const actions = {
+    update,
+    busy,
+    review: (turn: Turn) => run(reviewInput(turn), turn),
+    openNote: setSourceId,
+    openFeedback: setFeedback,
+  };
   return (
     <FeedbackLanguage.Provider value={language}>
       <div className="ask-intro">

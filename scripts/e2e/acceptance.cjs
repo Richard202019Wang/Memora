@@ -316,7 +316,7 @@ async function corrections(test, other, entry) {
   assert.ok((await page.locator('#source-dialog').innerText()).includes(entry.content));
   await shot(page, 'desktop-en-citation');
   await page.keyboard.press('Escape');
-  await click(top + '.feedback-incorrect');
+  await click(top + '.feedback-edit');
   await page.locator('#feedback-answer').waitFor();
   await click('#feedback-sources .feedback-remove[aria-label*="Orchard"]');
   await fill('#feedback-search', 'Orchard');

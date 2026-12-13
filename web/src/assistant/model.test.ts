@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compareReview,
+  reviewInput,
   correctionPayload,
   matchedCorrection,
   recordForTurn,
@@ -32,6 +34,20 @@ const turn: Turn = {
     sourceVersions: { 1: 2, 2: 7, 3: 0 },
   },
 };
+
+test('one-click review sends only the question and scope, preserves previous results and counts source differences', () => {
+  assert.deepEqual(reviewInput(turn), { question: turn.question, language: 'zh', scanAll: true });
+  const other = { text: 'entry', source: { id: 8, title: 'Key', quote: 'entry' } };
+  assert.deepEqual(
+    compareReview(turn.answer, { status: 'answered', findings: [findings[0], other, other] }),
+    { added: 1, absent: 2 },
+  );
+  assert.deepEqual(compareReview(turn.answer, { status: 'insufficient', findings: [] }), {
+    added: 0,
+    absent: 3,
+  });
+  assert.equal(turn.answer.findings.length, 3);
+});
 
 test('paraphrase edits retain the original question, rejection and version of each cited note', () => {
   const editor = recordForTurn(turn, [feedback]);
@@ -134,11 +150,18 @@ test('streaming returns only the answer even when the server supplies a diagnost
   const answer = { status: 'answered', findings };
   const original = globalThis.fetch;
   try {
-    globalThis.fetch = async () => new Response(JSON.stringify({ event: 'result', data: answer }) + '\n', {
-      headers: { 'X-Memora-Trace': 'a3'.repeat(16), 'X-Memora-Tracing': 'enabled' },
-    });
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ event: 'result', data: answer }) + '\n', {
+        headers: { 'X-Memora-Trace': 'a3'.repeat(16), 'X-Memora-Tracing': 'enabled' },
+      });
     const question = { question: 'Where is the key?', language: 'en' as const, scanAll: false };
-    const result = await search(question, 'test', new AbortController(), () => {}, () => {});
+    const result = await search(
+      question,
+      'test',
+      new AbortController(),
+      () => {},
+      () => {},
+    );
     assert.deepEqual(result, answer);
   } finally {
     globalThis.fetch = original;

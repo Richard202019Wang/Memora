@@ -152,11 +152,33 @@ class NotebookAssistant {
         var cached = key == null ? null : recentAnswers.get(key);
         if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
         var ranked = RequestMetrics.stage(Stage.RANKING, () -> reranker == null ? hits : reranker.rank(question, hits));
-        var answer = RequestMetrics.stage(Stage.READING, () -> read(owner, question, language, ranked, progress));
-        if (key != null && !answer.findings().isEmpty()) {
+        var answer = RequestMetrics.stage(Stage.READING, () -> {
+            var first = read(owner, question, language, ranked, progress);
+            if (!groupReader || !verifyShort || !first.status().equals("insufficient")) return first;
+            return checkOmissions(owner, question, language, ranked, progress, first);
+        });
+        if (key != null && !answer.findings().isEmpty() && answer.findings().stream()
+                .allMatch(f -> hits.stream().anyMatch(h -> h.id() == f.source().id()))) {
             recentAnswers.put(key, answer);
         }
         return answer;
+    }
+
+    // Widen only an empty result and only if the remaining short notes fit one
+    // bounded read. A full scan remains an explicit, independent second opinion.
+    private Answer checkOmissions(String owner, String question, String language, List<NoteIndex.Hit> ranked,
+                                  Progress progress, Answer first) {
+        var page = index.scanPage(owner, index.lastNoteId(owner), 0, -1);
+        if (page.isEmpty() || page.size() > 10 || page.stream().anyMatch(p -> p.ordinal() != 0)) return first;
+        var checked = ranked.stream().map(NoteIndex.Hit::id).collect(java.util.stream.Collectors.toSet());
+        var rest = page.stream().map(NoteIndex.Passage::hit).filter(hit -> !checked.contains(hit.id())).toList();
+        if (rest.size() > 4 || !fitsSharedContext(rest, question, true)
+                || !rest.stream().allMatch(NotebookAssistant::singleStatement)) return first;
+        var parts = shortReader.selectGroup(rest, question, ShortNoteReader.View.PARTS);
+        if (parts.isEmpty() || parts.get().isEmpty()) return first;
+        var support = shortReader.selectGroup(rest.reversed(), question, ShortNoteReader.View.QUESTION);
+        if (!parts.equals(support)) return first;
+        return statements(owner, question, language, rest, progress, parts.get());
     }
 
     private Answer scanAll(String owner, String question, String language, Progress progress) {
@@ -219,7 +241,11 @@ class NotebookAssistant {
 
     private Answer verifiedStatements(String owner, String question, String language,
                                       List<NoteIndex.Hit> hits, Progress progress) {
-        var accepted = verifySources(hits, question, progress);
+        return statements(owner, question, language, hits, progress, verifySources(hits, question, progress));
+    }
+
+    private Answer statements(String owner, String question, String language, List<NoteIndex.Hit> hits,
+                              Progress progress, Set<Long> accepted) {
         var findings = new java.util.LinkedHashMap<Long, Finding>();
         for (var hit : hits) {
             if (!accepted.contains(hit.id())) continue;
