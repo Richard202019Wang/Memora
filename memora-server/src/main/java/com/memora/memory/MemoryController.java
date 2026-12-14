@@ -76,7 +76,7 @@ public class MemoryController {
         return ResponseEntity.of(service.update(accounts.requireUsername(user), id, input));
     }
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE, params = "!attachments")
     public ResponseEntity<Memory> createWithImage(Authentication user, @Valid @ModelAttribute PhotoFields fields,
             @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language,
             @RequestParam(defaultValue = "false") boolean voice) {
@@ -86,7 +86,7 @@ public class MemoryController {
         return ResponseEntity.created(URI.create("/api/v1/memories/" + memory.id())).body(memory);
     }
 
-    @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, params = "!attachments")
     public ResponseEntity<Memory> updateWithImage(Authentication user, @PathVariable long id,
             @Valid @ModelAttribute PhotoFields fields, @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language) {
         String owner = accounts.requireUsername(user);

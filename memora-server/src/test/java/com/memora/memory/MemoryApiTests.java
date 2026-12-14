@@ -125,7 +125,7 @@ class MemoryApiTests {
         when(vision.describe(any(), eq("en"))).thenThrow(new IllegalStateException("Offline"));
         var worker = new PhotoAnalysisWorker(db, transactions, ocr, vision);
         for (int i = 0; i < 3; i++) {
-            db.sql("UPDATE memories SET analysis_due=CURRENT_TIMESTAMP WHERE id=?").param(saved.id()).update();
+            db.sql("UPDATE memory_attachments SET analysis_due=CURRENT_TIMESTAMP WHERE memory_id=?").param(saved.id()).update();
             worker.processNext();
         }
         assertEquals("failed", service.find("alice", saved.id()).orElseThrow().analysisStatus());

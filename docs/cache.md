@@ -1,10 +1,10 @@
 # Phase 6 · Local cache and attachment storage
 
-## Sharing original images
+## Sharing original files
 
 A notebook can contain several notes about the same photo. Each note keeps its own ID, title, OCR, caption, citation history and edits. PostgreSQL keeps one original for matching SHA-256 digests within the same account. Identical uploads by two accounts remain independent. The last reference releases the original when you delete or replace the image. A resized or re-encoded photo has different bytes and usually counts as a new original.
 
-Profile reports the number of distinct originals and their total bytes. Set `MEMORA_IMAGE_QUOTA_BYTES` in the server environment to limit this amount per account. The server default is zero, which disables the cap. For example, `536870912` allows 512 MiB per notebook. A rejected upload returns HTTP 507 and preserves the previous note. Owners over a newly lowered cap can still make changes that do not increase their image usage. Text, indexes, other accounts, database overhead and backups consume additional disk space.
+Profile reports the number of distinct originals and their total bytes. Set `MEMORA_IMAGE_QUOTA_BYTES` in the server environment to limit this amount per account. The default is 5 GiB per account. Set zero explicitly to disable the cap. V20 shares this allowance across original images, recordings, PDFs and captured article text. See [attachment storage](attachments.md). For example, `536870912` allows 512 MiB per notebook. A rejected upload returns HTTP 507 and preserves the previous note. Owners over a newly lowered cap can still make changes that do not increase their original file usage. Text, indexes, other accounts, database overhead and backups consume additional disk space.
 
 Stop older servers and workers and [back up the database](backup.md) before deploying V17. PostgreSQL copies original images into `image_originals`, links them by owner and digest, verifies byte equality, then removes the old inline column in one transaction. Allow extra space for the copy and PostgreSQL write-ahead log. The old application needs the old schema. Roll back using the matching pre-upgrade backup and binaries in an isolated database. Changes since that backup need separate recovery.
 

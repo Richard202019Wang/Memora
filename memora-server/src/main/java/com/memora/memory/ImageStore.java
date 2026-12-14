@@ -2,12 +2,12 @@ package com.memora.memory;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Arrays;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.server.ResponseStatusException;
 
-// All changes to references run inside the note transaction with the owner's account locked first.
+// All file types share the V17 byte store. Lock the account before changing
+// references so concurrent imports cannot race the final quota check.
 final class ImageStore {
     private final JdbcClient db;
     private final long quota;
@@ -23,43 +23,42 @@ final class ImageStore {
 
     MemoryService.ImageUsage usage(String owner) {
         return db.sql("""
-                SELECT COALESCE(SUM(OCTET_LENGTH(image_bytes)), 0), COUNT(*)
-                FROM image_originals WHERE owner_name=?
-                """).param(owner).query((rs, i) -> new MemoryService.ImageUsage(rs.getLong(1), rs.getLong(2), quota)).single();
+                SELECT COALESCE(SUM(OCTET_LENGTH(o.image_bytes)), 0), COUNT(*),
+                    COUNT(CASE WHEN EXISTS (SELECT 1 FROM memory_attachments a
+                        WHERE a.owner_name=o.owner_name AND a.digest=o.digest AND a.kind='image') THEN 1 END)
+                FROM image_originals o WHERE o.owner_name=?
+                """).param(owner).query((rs, i) ->
+                    new MemoryService.ImageUsage(rs.getLong(1), rs.getLong(3), quota, rs.getLong(2))).single();
     }
 
-    byte[] store(String owner, byte[] bytes, byte[] previous) {
+    byte[] store(String owner, byte[] bytes) {
         byte[] digest;
         try {
             digest = MessageDigest.getInstance("SHA-256").digest(bytes);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
-        if (Arrays.equals(previous, digest)) return digest;
-        if (db.sql("SELECT COUNT(*) FROM image_originals WHERE owner_name=? AND digest=?")
-                .params(owner, digest).query(Integer.class).single() > 0) return digest;
-        if (quota > 0) {
-            // Replacing a shared original keeps its bytes charged until its last reference disappears.
-            long freed = previous == null ? 0 : db.sql("""
-                    SELECT OCTET_LENGTH(image_bytes) FROM image_originals
-                    WHERE owner_name=? AND digest=? AND
-                    (SELECT COUNT(*) FROM memories WHERE owner_name=? AND image_digest=?)=1
-                    """).params(owner, previous, owner, previous).query(Long.class).optional().orElse(0L);
-            long growth = bytes.length - freed;
-            if (growth > 0 && usage(owner).usedBytes() > quota - growth) {
-                throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Image quota exceeded");
-            }
+        if (!db.sql("SELECT EXISTS(SELECT 1 FROM image_originals WHERE owner_name=? AND digest=?)")
+                .params(owner, digest).query(Boolean.class).single()) {
+            db.sql("INSERT INTO image_originals(owner_name,digest,image_bytes) VALUES (?,?,?)")
+                    .params(owner, digest, bytes).update();
         }
-        db.sql("INSERT INTO image_originals(owner_name,digest,image_bytes) VALUES (?,?,?)")
-                .params(owner, digest, bytes).update();
         return digest;
+    }
+
+    // Check net growth after linking new files and releasing the old ones.
+    // A lowered quota must still permit deletions and space-neutral edits.
+    void check(String owner, long before) {
+        if (quota > 0 && usage(owner).usedBytes() > Math.max(quota, before)) {
+            throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Attachment quota exceeded");
+        }
     }
 
     void release(String owner, byte[] old) {
         if (old == null) return;
         db.sql("""
                 DELETE FROM image_originals WHERE owner_name=? AND digest=?
-                AND NOT EXISTS (SELECT 1 FROM memories WHERE owner_name=? AND image_digest=?)
+                AND NOT EXISTS (SELECT 1 FROM memory_attachments WHERE owner_name=? AND digest=?)
                 """).params(owner, old, owner, old).update();
     }
 }

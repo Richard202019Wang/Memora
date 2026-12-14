@@ -17,7 +17,7 @@ MEMORA_CACHE_PASSWORD=${MEMORA_CACHE_PASSWORD:-$(sed -n 's/^MEMORA_CACHE_PASSWOR
 MEMORA_IMAGE_QUOTA_BYTES=${MEMORA_IMAGE_QUOTA_BYTES:-$(sed -n 's/^MEMORA_IMAGE_QUOTA_BYTES=//p' .env)}
 export MEMORA_CACHE_PASSWORD
 export MEMORA_METRICS_TOKEN="${MEMORA_METRICS_TOKEN:-$(sed -n 's/^MEMORA_METRICS_TOKEN=//p' .env)}"
-export MEMORA_IMAGE_QUOTA_BYTES="${MEMORA_IMAGE_QUOTA_BYTES:-0}"
+export MEMORA_IMAGE_QUOTA_BYTES="${MEMORA_IMAGE_QUOTA_BYTES:-5368709120}"
 : "${MEMORA_DB_PASSWORD:?Missing MEMORA_DB_PASSWORD in .env}"
 if [ "${1:-}" = "--mailpit" ]; then
     if [ -f .memora.properties ] && grep -q '^spring.mail.host=' .memora.properties; then
@@ -63,6 +63,7 @@ if [ "$tracing" = true ] && [ "$MEMORA_TRACING_ENABLED" = false ]; then
 fi
 export TESSDATA_PREFIX="$PWD/.tessdata"
 ./scripts/setup-ocr.sh
+./scripts/media-setup.sh --upgrade-existing || echo "Some archive previews are unavailable. Run ./scripts/media-setup.sh to retry." >&2
 # Notebook access can start while local models are loading or downloading.
 (./start-ai.sh || echo "Local AI startup failed. Run ./start-ai.sh to retry." >&2) &
 cd memora-server
