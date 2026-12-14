@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import type { Note } from './types';
 import { language, photoTitle, text, read, write, endpoint } from './client';
+import { filePath } from './attachments';
 import { PhotoStatus } from './Photo';
 import { tasks } from './files';
 import { Batch } from './Batch';
@@ -24,9 +25,34 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
   const [failed, setFailed] = useState(false);
   const [busy, wait] = useState(false);
   const title = photoTitle(note);
-  const content = note.content.trim();
+  const files = note.attachments ?? [];
+  const cover = files.find((item) => item.cover);
+  const info =
+    files.length > 1
+      ? files.length + (language === 'zh' ? ' 个附件' : ' attachments')
+      : files
+          .map(
+            (f) =>
+              ({
+                pdf: 'PDF',
+                web: language === 'zh' ? '网页快照' : 'Article',
+                audio: language === 'zh' ? '录音' : 'Recording',
+                image: '',
+              })[f.kind],
+          )
+          .join('');
+  const content =
+    note.content.trim() ||
+    files.find((a) => a.kind === 'web')?.photoDescription ||
+    files
+      .filter((a) => a.kind !== 'image' && a.name !== title)
+      .map((a) => a.name)
+      .join(' · ') ||
+    '';
   const items = tasks(content);
-  const date = <time dateTime={note.createdAt}>{timeFormat[language].format(new Date(note.createdAt))}</time>;
+  const date = (
+    <time dateTime={note.createdAt}>{timeFormat[language].format(new Date(note.createdAt))}</time>
+  );
   const pending = note.analysisStatus !== 'ready' && ['Photo', '照片'].includes(note.title);
   const kind = note.voice ? 'voice' : items ? 'checklist' : content.length < 85 ? 'short' : '';
   return (
@@ -38,7 +64,7 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
               alt=""
               loading="lazy"
               decoding="async"
-              src={endpoint + '/' + note.id + '/image'}
+              src={cover ? filePath(note.id, cover.id) + '/thumbnail' : endpoint + '/' + note.id + '/image'}
               onError={() => setFailed(true)}
             />
           </span>
@@ -46,6 +72,7 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
             {!pending && <strong>{title}</strong>}
             <span className="photo-meta">
               {date}
+              {info && <span className="attachment-summary">{info}</span>}
               <PhotoStatus status={note.analysisStatus} />
             </span>
           </span>
@@ -66,6 +93,13 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
             </span>
           )}
           <strong>{title}</strong>
+          {info && (
+            <span className="attachment-summary">
+              {info}
+              {note.analysisStatus === 'pending' && (language === 'zh' ? ' · 正在处理' : ' · Processing')}
+              {note.analysisStatus === 'failed' && (language === 'zh' ? ' · 需要重试' : ' · Check files')}
+            </span>
+          )}
           {items ? (
             <span className="text-excerpt tasks">
               {items.map((item, i) => (
@@ -182,6 +216,7 @@ export function Board({ visible, query, clear, create }: Props) {
           return;
         }
         if (result.status === 'ready') state = 'savedReady';
+        if (result.status === 'failed') state = 'savedFailed';
       } catch {
         /* A saved note is still safe when indexing status is unavailable. */
       }
@@ -243,7 +278,9 @@ export function Board({ visible, query, clear, create }: Props) {
   async function toggle(note: Note) {
     warn(false);
     try {
-      const result = await write(endpoint + '/' + note.id + '/favorite', 'PUT', { favorite: !note.favorite });
+      const result = await write(endpoint + '/' + note.id + '/favorite', 'PUT', {
+        favorite: !note.favorite,
+      });
       if (!result.ok) throw new Error();
       refresh();
     } catch {
@@ -367,7 +404,13 @@ export function Board({ visible, query, clear, create }: Props) {
         >
           {text('more')}
         </button>
-        <button id="refresh" type="button" hidden={status !== 'loadError'} disabled={busy} onClick={refresh}>
+        <button
+          id="refresh"
+          type="button"
+          hidden={status !== 'loadError'}
+          disabled={busy}
+          onClick={refresh}
+        >
           {text('refresh')}
         </button>
       </section>

@@ -77,6 +77,22 @@ class ArticleReaderTests {
     }
 
     @Test
+    void keepsTheValidatedAnchorForReopeningButNeverSendsFragmentsToTheNetwork() {
+        String url = ARTICLE + "?filter=a%23b#section-2";
+        var extractor = new MediaExtractor("target/no-media-installed");
+        String stored = extractor.validateUrl(url);
+        assertEquals(url, stored);
+        assertThrows(ResponseStatusException.class, () -> extractor.validateUrl(ARTICLE + "#section\nbad"));
+        var requests = new ArrayList<String>();
+        var reader = new ArticleReader(h -> new InetAddress[]{ PUBLIC }, (uri, pin) -> {
+            requests.add(uri.toASCIIString());
+            return requests.size() == 1 ? redirect("/final#intro") : response("text/plain", "Saved");
+        });
+        assertEquals("Saved", reader.read(stored).text());
+        assertEquals(List.of(ARTICLE + "?filter=a%23b", "https://example.org/final"), requests);
+    }
+
+    @Test
     void relativeRedirectGoesToCheckedPlainTextAndRedirectLoopsStop() {
         var calls = new AtomicInteger();
         var reader = new ArticleReader(h -> new InetAddress[]{ PUBLIC }, (uri, pin) -> {

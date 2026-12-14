@@ -59,6 +59,7 @@ public final class MediaExtractor {
     boolean pdfInstalled() { return Files.isExecutable(pdf) && Files.isRegularFile(pdf); }
     boolean voiceInstalled() { return Files.isExecutable(whisper) && Files.isRegularFile(model); }
 
+    /** Keep the original anchor for reopening. Only the outgoing request drops the fragment. */
     public String validateUrl(String input) { return ArticleReader.validate(input).toASCIIString(); }
     public Extraction web(String url) { return articles.read(url); }
 

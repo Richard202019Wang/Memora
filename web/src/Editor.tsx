@@ -1,10 +1,24 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { language, photoTitle, write, endpoint, text } from './client';
 import { decodeNote, urlOf } from './files';
 import { ImportBar, MediaPanel, type Kind } from './Media';
+import { AttachmentTray } from './AttachmentTray';
+import {
+  addedFile,
+  attachmentForm,
+  chooseCover,
+  drafts,
+  validateAssets,
+  type DraftAsset,
+} from './attachments';
 import { Photo } from './Photo';
 import { useDialog } from './hooks';
 import type { Note } from './types';
+
+function notePath(note: Note, multipart = false) {
+  const version = !multipart && note.editRevision != null ? '?revision=' + note.editRevision : '';
+  return endpoint + '/' + note.id + version;
+}
 
 export function Editor({
   note,
@@ -19,42 +33,48 @@ export function Editor({
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(note ? photoTitle(note) : '');
   const [body, setBody] = useState(note?.content ?? '');
-  const [file, setFile] = useState<File>();
-  const [url, setUrl] = useState('');
+  const [assets, setAssets] = useState(() => drafts(note?.attachments));
   const [kind, select] = useState<Kind>();
-  const [voice, setVoice] = useState(false);
+
   const [drag, setDrag] = useState(false);
   const [busy, wait] = useState(false);
   const [status, report] = useState('');
   const draftVersion = useRef(0);
-  useEffect(() => {
-    if (!file) {
-      setUrl('');
+  function change(items: DraftAsset[]) {
+    if (busy) return;
+    const error = validateAssets(items);
+    if (error) return report(error);
+    draftVersion.current++;
+    setAssets(chooseCover(items));
+    report('');
+  }
+  function images(files: File[]) {
+    if (files.length) change([...assets, ...files.map((file) => addedFile(file, 'image'))]);
+  }
+  function fill(name: string, content: string, asset?: DraftAsset) {
+    select(undefined);
+    if (busy) return;
+    if (asset) {
+      const next = [...assets, asset];
+      const error = validateAssets(next);
+      if (error) return report(error);
+      change(next);
+      // Keep the title blank so a captured article can supply its real heading.
+      return;
+    } else if (kind === 'link' && (body || title || note || assets.length)) {
+      const joined = body.trim() ? body + '\n' + content : content;
+      if (joined.length > 10000) return report('importBusy');
+      setBody(joined);
+      if (!title.trim() && !assets.length) setTitle(name.slice(0, 120));
       return;
     }
-    const src = URL.createObjectURL(file);
-    setUrl(src);
-    return () => URL.revokeObjectURL(src);
-  }, [file]);
-  function image(next?: File) {
-    if (busy) return;
-    if (next && next.size > 10 * 1024 * 1024) return report('imageSize');
-    if (next && !['image/png', 'image/jpeg'].includes(next.type)) return report('imageType');
-    draftVersion.current++;
-    report('');
-    setFile(next);
-  }
-  function fill(name: string, content: string) {
-    select(undefined);
-    if (title || body || file || busy) return report('importBusy');
     setTitle(name.length <= 120 ? name : '');
     setBody(content);
-    setVoice(kind === 'voice');
     report('');
     requestAnimationFrame(() => titleRef.current?.focus());
   }
   async function decode(incoming: File) {
-    if (title || body || busy || note || file) return report('importBusy');
+    if (title || body || busy || note || assets.length) return report('importBusy');
     const request = ++draftVersion.current;
     try {
       const result = await decodeNote(incoming, false);
@@ -66,30 +86,32 @@ export function Editor({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
-    if (!file && (!title.trim() || !(body.trim() || note?.hasImage))) return report('required');
+    if (!assets.length && (!title.trim() || !body.trim())) return report('required');
     draftVersion.current++;
     wait(true);
-    report(file ? 'uploading' : '');
-    const original = !file && note?.hasImage && title === photoTitle(note) ? note.title : title;
-    const data = { title: original, content: body, ...(voice ? { voice: true } : {}) };
-    let payload: FormData | typeof data = data;
-    if (file) {
-      payload = new FormData();
-      payload.set('image', file);
-      payload.set('language', language);
-      for (const [key, value] of Object.entries(data)) payload.set(key, String(value));
-    }
+    report(assets.length ? 'uploading' : '');
+    const original = note && title === photoTitle(note) ? note.title : title;
+    const payload =
+      assets.length || note?.attachments?.length
+        ? attachmentForm(assets, original, body, language, note?.editRevision ?? note?.revision)
+        : { title: original, content: body };
     try {
+      if (payload instanceof FormData && note && original === note.title)
+        payload.set('titleUnchanged', 'true');
       const result = note
-        ? await write(endpoint + '/' + note.id, 'PUT', payload)
+        ? await write(notePath(note, payload instanceof FormData), 'PUT', payload)
         : await write(endpoint, 'POST', payload);
       if (!result.ok)
         return report(
           (
-            { 413: 'imageSize', 415: 'imageType', 422: 'invalidPhoto', 507: 'quotaExceeded' } as Record<
-              number,
-              string
-            >
+            {
+              400: 'invalidFile',
+              409: 'changedNote',
+              413: 'tooManyFiles',
+              415: 'invalidFile',
+              422: 'invalidFile',
+              507: 'quotaExceeded',
+            } as Record<number, string>
           )[result.status] || 'saveError',
         );
       saved((await result.json()).id);
@@ -121,12 +143,13 @@ export function Editor({
           id="editor"
           onSubmit={submit}
           onPaste={(e) => {
-            const item = Array.from(e.clipboardData.items)
-              .find((i) => i.kind === 'file' && i.type.startsWith('image/'))
-              ?.getAsFile();
-            if (item) {
+            const files = Array.from(e.clipboardData.items)
+              .filter((i) => i.kind === 'file' && i.type.startsWith('image/'))
+              .map((i) => i.getAsFile())
+              .filter((f): f is File => !!f);
+            if (files.length) {
               e.preventDefault();
-              image(item);
+              images(files);
             }
           }}
           onInput={() => {
@@ -154,17 +177,16 @@ export function Editor({
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
-          {!note && (
+          {
             <ImportBar
               disabled={busy}
               decode={decode}
               choose={(kind) => {
-                if (title || body || file) return report('importBusy');
                 draftVersion.current++;
                 select(kind);
               }}
             />
-          )}
+          }
           <label
             className={'photo-picker' + (drag ? ' drag-over' : '')}
             onDragOver={(e) => {
@@ -175,7 +197,7 @@ export function Editor({
             onDrop={(e) => {
               e.preventDefault();
               setDrag(false);
-              if (e.dataTransfer.files[0]) image(e.dataTransfer.files[0]);
+              images(Array.from(e.dataTransfer.files));
             }}
           >
             <span className="upload-symbol">
@@ -199,26 +221,18 @@ export function Editor({
             <input
               type="file"
               id="photo-file"
+              multiple
               accept="image/png,image/jpeg"
               disabled={busy}
               onChange={(e) => {
-                const file = e.target.files?.[0];
+                const files = Array.from(e.target.files ?? []);
                 e.target.value = '';
-                if (file) image(file);
+                images(files);
               }}
             />
           </label>
           <div id="photo-draft">
-            {file && url ? (
-              <>
-                <img src={url} alt={file.name} />
-                <button type="button" disabled={busy} onClick={() => image()}>
-                  {text('discardPhoto')}
-                </button>
-              </>
-            ) : (
-              note && <Photo note={note} />
-            )}
+            <AttachmentTray items={assets} change={change} noteId={note?.id} busy={busy} />
           </div>
           <div className="actions">
             <span id="status" role="status">
@@ -252,16 +266,18 @@ export function Reader({
   const dialog = useDialog(),
     confirm = useRef<HTMLDialogElement>(null);
   const [busy, wait] = useState(false),
-    [error, report] = useState(false);
+    [error, report] = useState('');
   const link = urlOf(note.content.trim());
   async function remove() {
     wait(true);
-    report(false);
+    report('');
     try {
-      if (!(await write(endpoint + '/' + note.id, 'DELETE')).ok) throw new Error();
+      const response = await write(notePath(note), 'DELETE');
+      if (response.status === 409) return report('deleteChanged');
+      if (!response.ok) throw new Error();
       removed();
     } catch {
-      report(true);
+      report('failure');
     } finally {
       wait(false);
     }
@@ -301,9 +317,14 @@ export function Reader({
             <Photo note={note} />
           </div>
         </div>
-        {error && <p role="alert">{text('failure')}</p>}
+        {error && <p role="alert">{text(error)}</p>}
         <div className="actions">
-          <button disabled={busy} type="button" id="delete-note" onClick={() => confirm.current?.showModal()}>
+          <button
+            disabled={busy}
+            type="button"
+            id="delete-note"
+            onClick={() => confirm.current?.showModal()}
+          >
             {text('remove')}
           </button>
           <button type="button" className="primary" disabled={busy} id="edit-note" onClick={edit}>

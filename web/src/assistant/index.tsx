@@ -3,7 +3,8 @@ import { csrfToken, endpoint, language, photoDescription, photoTitle, read, text
 import { urlOf } from '../files';
 import { useDialog } from '../hooks';
 import { Photo } from '../Photo';
-import type { Note } from '../types';
+import { referenceLabel } from '../attachments';
+import type { Note, Locator } from '../types';
 import { Action, FeedbackLanguage } from './feedbackControls';
 import { FeedbackActions, FeedbackDialog, Provenance, type FeedbackTarget } from './Feedback';
 import {
@@ -17,7 +18,8 @@ import {
 } from './model';
 import { search, SearchFailure, type Progress, type SearchStatus } from './stream';
 
-function SourceDialog({ id, close }: { id: number; close: () => void }) {
+type SourceTarget = { id: number; location?: Locator; match?: string; revision?: number };
+function SourceDialog({ id, location, match, revision, close }: SourceTarget & { close: () => void }) {
   const dialog = useDialog();
   const [note, setNote] = useState<Note>();
   const [missing, setMissing] = useState(false);
@@ -45,7 +47,18 @@ function SourceDialog({ id, close }: { id: number; close: () => void }) {
           note?.content
         )}
       </p>
-      <div id="source-image">{note && <Photo note={note} />}</div>
+      {note && revision != null && note.revision !== revision && (
+        <p role="status">
+          {language === 'zh'
+            ? '此笔记已更新，以下为最新版本。'
+            : 'This note has changed. Showing the latest version.'}
+        </p>
+      )}
+      <div id="source-image">
+        {note && (
+          <Photo note={note} location={note.revision === revision ? location : undefined} match={match} />
+        )}
+      </div>
       <form method="dialog">
         <button>{text('closeSource')}</button>
       </form>
@@ -53,12 +66,12 @@ function SourceDialog({ id, close }: { id: number; close: () => void }) {
   );
 }
 
-type OpenNote = (id: number) => void;
+type OpenNote = (id: number, location?: Locator, match?: string, revision?: number) => void;
 
 function Citation({ turn, finding, openNote }: { turn: Turn; finding: Finding; openNote: OpenNote }) {
   const { source } = finding;
   const { correction, captions } = turn.answer;
-  const caption = captions?.[source.id];
+  const caption = source.origin ? undefined : captions?.[source.id];
   const title = caption && source.title === caption.title ? photoTitle(caption) : source.title;
   let quote = source.quote;
   if (caption && quote === caption.photoDescription) quote = photoDescription(caption);
@@ -69,10 +82,21 @@ function Citation({ turn, finding, openNote }: { turn: Turn; finding: Finding; o
   return (
     <section>
       {!duplicate && <p>{answerText}</p>}
-      <button type="button" className="answer-source" onClick={() => openNote(source.id)}>
+      <button
+        type="button"
+        className="answer-source"
+        onClick={() =>
+          openNote(source.id, source.origin, source.quote, turn.answer.sourceVersions?.[source.id])
+        }
+      >
         <strong>{title}</strong>
         <span className="source-action">{text('openSource')} ↗</span>
         <small>{quote}</small>
+        {source.origin && (
+          <span className="source-locator">
+            {source.origin.name} · {referenceLabel(source.origin, language === 'zh')}
+          </span>
+        )}
       </button>
     </section>
   );
@@ -139,7 +163,9 @@ interface Pending {
 
 export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [sourceId, setSourceId] = useState<number>();
+  const [source, showSource] = useState<SourceTarget>();
+  const setSourceId: OpenNote = (id, location, match, revision) =>
+    showSource({ id, location, match, revision });
   const [feedback, setFeedback] = useState<FeedbackTarget>();
   const [status, setStatus] = useState<SearchStatus>('');
   const [pending, setPending] = useState<Pending>();
@@ -358,9 +384,7 @@ export function Assistant({ answerLanguage, onLanguageChange }: AssistantProps) 
           onClose={() => setFeedback(undefined)}
         />
       )}
-      {sourceId !== undefined && (
-        <SourceDialog key={sourceId} id={sourceId} close={() => setSourceId(undefined)} />
-      )}
+      {source && <SourceDialog key={source.id} {...source} close={() => showSource(undefined)} />}
     </FeedbackLanguage.Provider>
   );
 }

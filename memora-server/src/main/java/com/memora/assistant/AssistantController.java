@@ -40,8 +40,10 @@ class AssistantController {
     @GetMapping("/readiness/{id}")
     org.springframework.http.ResponseEntity<java.util.Map<String,String>> readiness(Authentication auth, @PathVariable long id) {
         var result = db.sql("""
-                SELECT CASE WHEN m.analysis_status='pending' OR count(c.memory_id)=0 OR count(c.answer_lines)<count(c.memory_id)
-                       THEN 'preparing' ELSE 'ready' END
+                SELECT CASE WHEN m.analysis_status='failed' THEN 'failed'
+                            WHEN m.analysis_status='pending' OR count(c.memory_id)=0
+                              OR count(c.answer_lines)<count(c.memory_id) THEN 'preparing'
+                            ELSE 'ready' END
                 FROM memories m LEFT JOIN note_chunks c ON c.memory_id=m.id AND c.model=:model
                 WHERE m.id=:id AND m.owner_name=:owner GROUP BY m.id,m.analysis_status
                 """).param("id",id).param("owner",accounts.requireUsername(auth)).param("model",embeddingModel)

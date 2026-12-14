@@ -91,10 +91,7 @@ public class MemoryService {
     public Optional<Memory> updateAttached(String owner, long id, long revision, CreateMemoryRequest input,
                                             boolean autoTitle, boolean titleUnchanged, List<Attachments.Slot> slots) {
         images.lock(owner);
-        var current = db.sql("SELECT edit_revision FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
-                .params(owner, id).query(Long.class).optional();
-        if (current.isEmpty()) return Optional.empty();
-        if (current.get() != revision) throw new ResponseStatusException(HttpStatus.CONFLICT, "The note has changed");
+        if (!lockForEdit(owner, id, revision)) return Optional.empty();
         requireBodyOrImage(input, !slots.isEmpty());
         // Only explicit title edits should suppress a later caption from the worker.
         String title = input.title().strip();
@@ -156,15 +153,31 @@ public class MemoryService {
 
     @Transactional
     public Optional<Memory> update(String owner, long id, CreateMemoryRequest input) {
-        return update(owner, id, input, null);
+        return update(owner, id, input, null, null);
     }
 
     @Transactional
     public Optional<Memory> update(String owner, long id, CreateMemoryRequest input, LocalOcr.Image image) {
-        if (image != null) images.lock(owner);
-        var current = db.sql("SELECT id FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
+        return update(owner, id, input, image, null);
+    }
+
+    // Compare under the same lock as the write. The optional token keeps older
+    // clients working and uses only user edits, so extraction never loses a draft.
+    private boolean lockForEdit(String owner, long id, Long expected) {
+        var current = db.sql("SELECT edit_revision FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
                 .params(owner, id).query(Long.class).optional();
-        if (current.isEmpty()) return Optional.empty();
+        if (current.isEmpty()) return false;
+        if (expected != null && !expected.equals(current.get())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The note has changed");
+        }
+        return true;
+    }
+
+    @Transactional
+    public Optional<Memory> update(String owner, long id, CreateMemoryRequest input,
+                                   LocalOcr.Image image, Long revision) {
+        if (image != null) images.lock(owner);
+        if (!lockForEdit(owner, id, revision)) return Optional.empty();
         boolean attached = image != null || db.sql("SELECT EXISTS(SELECT 1 FROM memory_attachments WHERE memory_id=?)")
                 .param(id).query(Boolean.class).single();
         requireBodyOrImage(input, attached);
@@ -228,9 +241,12 @@ public class MemoryService {
 
     @Transactional
     public boolean delete(String owner, long id) {
+        return delete(owner, id, null);
+    }
+
+    @Transactional
+    public boolean delete(String owner, long id, Long revision) {
         images.lock(owner);
-        if (db.sql("SELECT id FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
-                .params(owner, id).query(Long.class).optional().isEmpty()) return false;
-        return attachments.delete(owner, id);
+        return lockForEdit(owner, id, revision) && attachments.delete(owner, id);
     }
 }

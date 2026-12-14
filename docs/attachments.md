@@ -19,6 +19,7 @@ Use the authenticated [API](api.md) with a CSRF token. Send multipart form data 
 - **Omitting an existing attachment removes it.** Keep every desired ID from the same note. A single image can be marked as cover. Otherwise the first image becomes the cover. A blank note title enables generated titles.
 - For a multipart update, send the note's `editRevision` as the form field `revision`. Send `titleUnchanged=true` to preserve a title updated by the background worker. A competing user edit returns HTTP 409. Reload and reconcile the current note before submitting again. The separate response field `revision` tracks evidence freshness and can change during processing.
 - A successful save returns the note with its ordered `attachments` list. Analysis can remain pending. Failure preserves the uploaded original or URL. The worker processes one attachment at a time and retries transient failures up to three attempts. Permanent failures may need a manual retry after fixing the cause.
+- For text-only updates, legacy single-image updates and note deletion, supply the current `editRevision` in the `?revision=` query parameter. A stale token returns HTTP 409. Older clients can omit it but lose protection against stale writes.
 - Existing text-only PUT requests retain all attachments. Legacy single-image requests replace the cover and preserve other files.
 
 ## Open the source

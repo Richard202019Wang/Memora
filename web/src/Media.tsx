@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { language, read, csrfToken } from './client';
+import { language } from './client';
+import { addedFile, type DraftAsset } from './attachments';
 import { urlOf } from './files';
 import { useDialog } from './hooks';
 const words = {
@@ -12,19 +13,18 @@ const words = {
     linkTitle: 'Save a link',
     pdfTitle: 'Read a PDF',
     voiceTitle: 'Voice note',
-    linkHelp: 'Enter an http or https address. Memora saves the URL without visiting the page.',
-    pdfHelp:
-      'Choose a PDF with selectable text. Your Mac extracts up to 30 pages and 10,000 characters. Only the text is saved.',
+    linkHelp: 'Use a public web address. Turn off article capture to save only a link.',
+    pdfHelp: 'Attach an original PDF up to 30 MiB. Your Mac indexes selectable text by page after saving.',
     voiceHelp:
-      'Record or choose up to 90 seconds of audio. Your Mac transcribes it locally. Only the transcript is saved.',
+      'Keep the original recording and transcribe it locally after saving. Up to 10 minutes and 30 MiB.',
     unavailable:
       'This importer needs local tools on your Mac. Run scripts/media-setup.sh, then reopen this panel.',
     noMic: 'Microphone unavailable. Check permission or choose a recording instead.',
     invalidLink: 'Enter an http or https link without a username or password.',
     invalidPdf: 'Choose an unlocked PDF with selectable text. For scans, attach a screenshot instead.',
     invalidVoice: 'Try a recording with clear speech in a format your browser plays.',
-    limitPdf: 'Choose a PDF up to 10 MB, 30 pages and 10,000 characters.',
-    limitVoice: 'Choose audio up to 10 MB and 90 seconds.',
+    limitPdf: 'Choose a PDF up to 30 MiB.',
+    limitVoice: 'Choose audio up to 30 MiB and 10 minutes.',
     busy: 'Another import is in progress. Try again in a moment.',
     problem: 'Could not reach the importer. Check the connection and try again.',
     record: 'Record',
@@ -33,7 +33,7 @@ const words = {
     file: 'Choose PDF',
     cancel: 'Cancel',
     working: 'Preparing a preview…',
-    transcribe: 'Transcribe',
+    transcribe: 'Attach recording',
     add: 'Use link',
     address: 'Web address',
   },
@@ -46,16 +46,16 @@ const words = {
     linkTitle: '收藏链接',
     pdfTitle: '读取 PDF',
     voiceTitle: '语音笔记',
-    linkHelp: '输入 http 或 https 网址。Memora 只保存链接，不会访问网页。',
-    pdfHelp: '请选择可复制文字的 PDF。Mac 会在本地提取内容，最多 30 页、10,000 个字符。只保存提取的文字。',
-    voiceHelp: '录音或选择最长 90 秒的音频。Mac 会在本地转写，只保存文字。',
+    linkHelp: '请输入公开网址。仅保存链接时请关闭下方正文提取选项。',
+    pdfHelp: '添加 PDF 原件，最大 30 MiB。保存后将在本机按页提取可复制文字。',
+    voiceHelp: '保存录音原件并在本机转写，最长 10 分钟，最大 30 MiB。',
     unavailable: '请先在 Mac 上运行 scripts/media-setup.sh 安装本地工具，然后重新打开此窗口。',
     noMic: '麦克风不可用。请检查权限或选择已有录音。',
     invalidLink: '请输入不含用户名和密码的 http 或 https 网址。',
     invalidPdf: '请选择未加密且可复制文字的 PDF。扫描件可截屏后作为图片上传。',
     invalidVoice: '请选择浏览器可播放且语音清晰的录音。',
-    limitPdf: 'PDF 最多 10 MB、30 页、10,000 个字符。',
-    limitVoice: '音频最多 10 MB，最长 90 秒。',
+    limitPdf: 'PDF 最大 30 MiB。',
+    limitVoice: '音频最长 10 分钟，最大 30 MiB。',
     busy: '另一份文件正在处理，请稍后再试。',
     problem: '无法连接导入服务，请检查网络后重试。',
     record: '开始录音',
@@ -64,7 +64,7 @@ const words = {
     file: '选择 PDF',
     cancel: '取消',
     working: '正在生成预览…',
-    transcribe: '转写',
+    transcribe: '添加录音',
     add: '使用链接',
     address: '网址',
   },
@@ -74,36 +74,6 @@ const paths = {
   pdf: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6',
   voice: 'M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4',
 };
-// Decode only on the device. The server receives canonical mono PCM without the original file name or metadata.
-async function wave(blob: Blob) {
-  const context = new OfflineAudioContext(1, 16000, 16000);
-  const a = await context.decodeAudioData(await blob.arrayBuffer());
-  if (!a.length || a.duration > 90 || a.sampleRate !== 16000) throw new RangeError();
-  const size = a.length * 2;
-  const view = new DataView(new ArrayBuffer(44 + size));
-  const label = (offset: number, tag: string) =>
-    [...tag].forEach((v, i) => view.setUint8(offset + i, v.charCodeAt(0)));
-  label(0, 'RIFF');
-  view.setUint32(4, 36 + size, true);
-  label(8, 'WAVEfmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, 16000, true);
-  view.setUint32(28, 32000, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  label(36, 'data');
-  view.setUint32(40, size, true);
-  const channels = Array.from({ length: a.numberOfChannels }, (_, i) => a.getChannelData(i));
-  for (let i = 0; i < a.length; i++) {
-    let value = 0;
-    for (const channel of channels) value += channel[i];
-    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, value / channels.length)) * 32767, true);
-  }
-  return new Blob([view], { type: 'audio/wav' });
-}
-
 export type Kind = keyof typeof paths;
 export function ImportBar({
   choose,
@@ -171,7 +141,7 @@ export function ImportBar({
   );
 }
 
-const maxBytes = 10 * 1024 * 1024;
+const maxBytes = 30 * 1024 * 1024;
 export function MediaPanel({
   kind,
   close,
@@ -179,7 +149,7 @@ export function MediaPanel({
 }: {
   kind: Kind;
   close: () => void;
-  fill: (title: string, body: string) => void;
+  fill: (title: string, body: string, asset?: DraftAsset) => void;
 }) {
   const t = words[language],
     voice = kind === 'voice',
@@ -188,7 +158,7 @@ export function MediaPanel({
     picker = useRef<HTMLInputElement>(null),
     audio = useRef<HTMLAudioElement>(null);
   const [url, setUrl] = useState('');
-  const [available, ready] = useState(link);
+  const [snapshot, archive] = useState(true);
   const [busy, wait] = useState(false);
   const [source, setSource] = useState<Blob>();
   const [preview, setPreview] = useState('');
@@ -207,13 +177,6 @@ export function MediaPanel({
   }
   useEffect(() => {
     const controller = (control.current = new AbortController());
-    if (!link)
-      read<Record<string, boolean>>(
-        '/api/v1/media',
-        AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-      )
-        .then((v) => (v[kind] ? ready(true) : report(t.unavailable)))
-        .catch(() => report(t.problem));
     const hide = () => {
       if (document.hidden) stop();
     };
@@ -270,9 +233,9 @@ export function MediaPanel({
       };
       rec.start();
       setSource(undefined);
-      tick(90);
+      tick(600);
       // Leave headroom for the last audio frame and the recorder stop event.
-      const end = Date.now() + 89000;
+      const end = Date.now() + 599000;
       interval.current = window.setInterval(() => {
         const remaining = Math.ceil((end - Date.now()) / 1000);
         if (remaining <= 0) stop();
@@ -285,52 +248,22 @@ export function MediaPanel({
       wait(false);
     }
   }
-  async function convert(file: Blob) {
-    wait(true);
-    report('');
+  function attach(file: Blob) {
     audio.current?.pause();
-    const signal = control.current.signal;
-    try {
-      const form = new FormData();
-      let blob = file;
-      if (voice) {
-        try {
-          blob = await wave(file);
-        } catch (e) {
-          return report(e instanceof RangeError ? limit : invalid);
-        }
-      }
-      if (signal.aborted) return;
-      form.append('file', blob, voice ? 'voice.wav' : 'document.pdf');
-      const res = await fetch('/api/v1/media/' + kind, {
-        method: 'POST',
-        body: form,
-        headers: { 'X-CSRF-TOKEN': csrfToken },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
-      });
-      if (!res.ok)
-        return report(
-          (
-            { 413: limit, 415: invalid, 422: invalid, 429: t.busy, 503: t.unavailable } as Record<
-              number,
-              string
-            >
-          )[res.status] || t.problem,
-        );
-      const data = await res.json();
-      if (!data.text?.trim() || data.text.length > 10000) return report(invalid);
-      const name = file instanceof File ? file.name.replace(/\.[^.]+$/, '').trim() : '';
-      if (!signal.aborted) fill(name || t[(kind + 'Title') as keyof typeof t], data.text);
-    } catch {
-      report(t.problem);
-    } finally {
-      wait(false);
-    }
+    const ext = file.type.includes('mp4') ? 'm4a' : file.type.includes('ogg') ? 'ogg' : 'webm';
+    const source = file instanceof File ? file : new File([file], 'Recording.' + ext, { type: file.type });
+    fill('', '', addedFile(source, voice ? 'audio' : 'pdf'));
   }
   function add() {
     const result = urlOf(url.trim());
-    if (!result) return report(t.invalidLink);
-    fill(result.hostname, result.href);
+    if (!result || (snapshot && result.href.length > 2048)) return report(t.invalidLink);
+    fill(
+      result.hostname,
+      result.href,
+      snapshot
+        ? { key: crypto.randomUUID(), kind: 'web', name: result.hostname, size: 0, url: result.href }
+        : undefined,
+    );
   }
   return (
     <dialog ref={dialog} id="media-panel" onClose={close} aria-labelledby="media-heading">
@@ -350,43 +283,49 @@ export function MediaPanel({
             aria-label={t.address}
           />
         ) : (
-          available && (
-            <>
-              <button type="button" disabled={busy || !!seconds} onClick={() => picker.current?.click()}>
-                {voice ? t.audio : t.file}
+          <>
+            <button type="button" disabled={busy || !!seconds} onClick={() => picker.current?.click()}>
+              {voice ? t.audio : t.file}
+            </button>
+            <input
+              hidden
+              ref={picker}
+              type="file"
+              accept={voice ? 'audio/*' : '.pdf,application/pdf'}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                report('');
+                if (file.size > maxBytes) {
+                  setSource(undefined);
+                  return report(limit);
+                }
+                if (voice) setSource(file);
+                else void attach(file);
+              }}
+            />
+            {voice && (
+              <button id="media-record" disabled={busy} aria-pressed={!!seconds} onClick={record}>
+                {seconds
+                  ? t.stop + ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+                  : t.record}
               </button>
-              <input
-                hidden
-                ref={picker}
-                type="file"
-                accept={voice ? 'audio/*' : '.pdf,application/pdf'}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  report('');
-                  if (file.size > maxBytes) {
-                    setSource(undefined);
-                    return report(limit);
-                  }
-                  if (voice) setSource(file);
-                  else void convert(file);
-                }}
-              />
-              {voice && (
-                <button id="media-record" disabled={busy} aria-pressed={!!seconds} onClick={record}>
-                  {seconds
-                    ? t.stop + ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-                    : t.record}
-                </button>
-              )}
-            </>
-          )
+            )}
+          </>
         )}
       </div>
+      {link && (
+        <label className="archive-link">
+          <input type="checkbox" checked={snapshot} onChange={(e) => archive(e.target.checked)} />
+          {language === 'zh'
+            ? '保存后由 Mac 访问该网址并提取公开正文'
+            : 'Fetch public article text from this Mac after saving'}
+        </label>
+      )}
       {preview && <audio controls ref={audio} src={preview} />}
       <p role="status" className={error ? 'error' : ''}>
-        {error || (!available || busy ? t.working : '')}
+        {error || (busy ? t.working : '')}
       </p>
       <div className="actions">
         <button id="media-cancel" type="button" onClick={close}>
@@ -397,7 +336,7 @@ export function MediaPanel({
             type="button"
             className="primary"
             disabled={busy}
-            onClick={() => (link ? add() : source && convert(source))}
+            onClick={() => (link ? add() : source && attach(source))}
           >
             {link ? t.add : t.transcribe}
           </button>

@@ -38,6 +38,10 @@ The [architecture guide](docs/architecture.md) maps the runtime, data relationsh
 
 ## The private notebook
 
+**Updating from v1.0.0-rc.1?** Stop older writers and verify a private backup before the first launch. This branch applies [attachment migrations V20–V22](docs/attachments.md). New imports can keep their originals. Older extracted text survives, but discarded originals cannot be recreated automatically.
+
+In the signed-in web app, [add multiple photos, PDF files, audio or public articles](docs/media.md) to a note. Follow an answer to an image, page, timestamp or paragraph. **Check for more** keeps the previous answer for comparison without asking you to write a correction. The guest tour remains separate.
+
 [User guide](docs/using-memora.md) · [Mobile](mobile/README.md) · [API](docs/api.md) · [Changes](CHANGELOG.md)
 
 ![Memora board with sample notes, favorites, voice transcripts and checklists](docs/images/board.png)
@@ -97,6 +101,12 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 21 · Product site | Independent bilingual website with a product tour and links to the source. |
 | 22 · Guest demo | Temporary edits and cited examples. An optional loopback-only reader selects evidence from sample notes. |
 | 23 · Engineering portfolio | [System and data diagrams](docs/architecture.md), interactive reader comparison, recorded failures and a self-contained demo export. |
+| 24 · Unified storage | Per-account deduplication, ordered attachments, quota, revision checks and byte-range downloads. |
+| 25 · Photo gallery | Select, paste and reorder up to ten photos, choose a cover and open each original. |
+| 26 · PDF | Original downloads and text by page with links into supported viewers. |
+| 27 · Voice | Uploaded recordings and timestamped local transcripts with playback. |
+| 28 · Article capture | Optional capture of public readable text, preview, recurring terms and paragraph links. |
+| 29 · Evidence | Preserve attachment positions across retrieval and display separate review results. |
 
 The tour and guest notebook can be built locally. Public hosting, a custom domain and remote access to the private notebook remain separate decisions.
 

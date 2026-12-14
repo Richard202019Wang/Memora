@@ -72,8 +72,9 @@ public class MemoryController {
 
     @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Memory> update(Authentication user, @PathVariable long id,
-                                         @Valid @RequestBody CreateMemoryRequest input) {
-        return ResponseEntity.of(service.update(accounts.requireUsername(user), id, input));
+                                         @Valid @RequestBody CreateMemoryRequest input,
+                                         @RequestParam(required = false) String revision) {
+        return ResponseEntity.of(service.update(accounts.requireUsername(user), id, input, null, parseRevision(revision)));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE, params = "!attachments")
@@ -88,11 +89,12 @@ public class MemoryController {
 
     @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, params = "!attachments")
     public ResponseEntity<Memory> updateWithImage(Authentication user, @PathVariable long id,
-            @Valid @ModelAttribute PhotoFields fields, @RequestParam MultipartFile image, @RequestParam(defaultValue = "en") String language) {
+            @Valid @ModelAttribute PhotoFields fields, @RequestParam MultipartFile image,
+            @RequestParam(defaultValue = "en") String language, @RequestParam(required = false) String revision) {
         String owner = accounts.requireUsername(user);
         if (service.find(owner, id).isEmpty()) return ResponseEntity.notFound().build();
         var photo = prepare(fields, image, language);
-        return ResponseEntity.of(service.update(owner, id, photo.input(), photo.image()));
+        return ResponseEntity.of(service.update(owner, id, photo.input(), photo.image(), parseRevision(revision)));
     }
 
     public record PhotoFields(@Size(max=120) String title,
@@ -131,8 +133,21 @@ public class MemoryController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(Authentication user, @PathVariable long id) {
-        return service.delete(accounts.requireUsername(user), id)
+    public ResponseEntity<Void> delete(Authentication user, @PathVariable long id,
+                                       @RequestParam(required = false) String revision) {
+        return service.delete(accounts.requireUsername(user), id, parseRevision(revision))
                 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    // A missing token is a legacy request. A blank or malformed one must not bypass conflict detection.
+    private static Long parseRevision(String token) {
+        if (token == null) return null;
+        try {
+            long value = Long.parseLong(token);
+            if (value >= 0) return value;
+        } catch (NumberFormatException ignored) {
+            // Return the same response for malformed, negative and out-of-range tokens.
+        }
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
     }
 }

@@ -121,6 +121,33 @@ class AttachmentApiTests {
     }
 
     @Test
+    void removingTheLastCaptionedImageFallsBackToTheSurvivingFileName() throws Exception {
+        byte[] photo = image(255);
+        byte[] pdf = "%PDF-1.7\nSynthetic".getBytes(StandardCharsets.US_ASCII);
+        mvc.perform(multipart(NOTES).file(file("photo.png", photo)).file(file("agenda.pdf", pdf))
+                .param("attachments", """
+                        [{"file":0,"kind":"image"},{"file":1,"kind":"pdf"}]
+                        """).with(csrf())).andExpect(status().isCreated());
+        var saved = service.recent("arc").getFirst();
+        when(ocr.recognize(photo)).thenReturn("");
+        when(vision.describe(photo, "en")).thenReturn(new PhotoCaptioner.Caption("Tree", "Autumn", "树", "秋天"));
+        when(media.pdf(pdf)).thenReturn(new MediaExtractor.Extraction("", List.of(new MediaExtractor.Segment(1, "Schedule"))));
+        var worker = worker();
+        worker.processNext();
+        worker.processNext();
+        var ready = service.find("arc", saved.id()).orElseThrow();
+        assertEquals("Tree", ready.title());
+        assertEquals("树", ready.alternateTitle());
+        mvc.perform(multipart(HttpMethod.PUT, NOTES + "/" + saved.id())
+                .param("title", ready.title()).param("titleUnchanged", "true")
+                .param("revision", Long.toString(ready.editRevision()))
+                .param("attachments", "[{\"id\":" + ready.attachments().getLast().id() + "}]").with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("agenda.pdf"))
+                .andExpect(jsonPath("$.hasImage").value(false)).andExpect(jsonPath("$.alternateTitle").value(""));
+        assertTrue(service.browse("arc", "Tree", "all", null).notes().isEmpty());
+    }
+
+    @Test
     void mediaSurvivesSearchAndPlaybackAndWebSnapshotUsesOnlyText() throws Exception {
         byte[] pdf = "%PDF-1.7\nSynthetic".getBytes(StandardCharsets.US_ASCII);
         byte[] sound = new byte[580000];
@@ -172,7 +199,7 @@ class AttachmentApiTests {
 
     @Test
     void failedSnapshotKeepsUrlAndOwnerCanRetryWithoutLosingOriginals() throws Exception {
-        String url = "https://example.test/unavailable";
+        String url = "https://example.test/unavailable#details";
         mvc.perform(multipart(NOTES).param("attachments", "[{\"kind\":\"web\",\"url\":\""+url+"\"}]")
                 .with(csrf())).andExpect(status().isCreated());
         var note = service.recent("arc").getFirst();
@@ -202,5 +229,32 @@ class AttachmentApiTests {
                 .param("title", "Extra").param("content", "Unused").with(csrf())).andExpect(status().isBadRequest());
         mvc.perform(multipart(NOTES).file(file("fake.pdf", image(1)))
                 .param("attachments", "[{\"file\":0,\"kind\":\"pdf\"}]").with(csrf())).andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void staleTextEditsCoverReplacementsAndDeletesCannotLoseAnotherDevicesFiles() throws Exception {
+        var note = service.create("arc", new CreateMemoryRequest("Title", "Initial"));
+        String path = NOTES + "/" + note.id();
+        String stale = path + "?revision=" + note.editRevision();
+        String edit = "{\"title\":\"Title\",\"content\":\"Updated\"}";
+        mvc.perform(put(stale).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.editRevision").value(1));
+        byte[] original = image(255);
+        mvc.perform(multipart(HttpMethod.PUT, path + "?revision=1").file("image", original)
+                .param("title", "Photo").param("content", "Latest").with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.editRevision").value(2));
+        mvc.perform(put(stale).with(csrf()).contentType("application/json").content(edit))
+                .andExpect(status().isConflict());
+        mvc.perform(multipart(HttpMethod.PUT, stale).file("image", image(0))
+                .param("title", "Old").with(csrf())).andExpect(status().isConflict());
+        mvc.perform(delete(stale).with(user("other")).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete(stale).with(csrf())).andExpect(status().isConflict());
+        for (String bad : List.of("", "-1", "invalid", "999999999999999999999")) {
+            mvc.perform(delete(path).param("revision", bad).with(csrf())).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(path)).andExpect(jsonPath("$.content").value("Latest"));
+        mvc.perform(get(path + "/image")).andExpect(content().bytes(original));
+        mvc.perform(delete(path + "?revision=2").with(csrf())).andExpect(status().isNoContent());
+        assertEquals(0, service.imageUsage("arc").usedBytes());
     }
 }

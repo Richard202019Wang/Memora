@@ -1,11 +1,11 @@
-import type { Language, Note } from '../types';
+import type { Language, Note, Locator } from '../types';
 
 export interface Question {
   question: string;
   language: Language;
   scanAll: boolean;
 }
-export type Citation = { id: number; title: string; quote: string };
+export type Citation = { id: number; title: string; quote: string; origin?: Locator };
 export type Finding = { text: string; source: Citation };
 export type Caption = Pick<
   Note,
@@ -49,7 +49,23 @@ export interface Turn extends Question {
 // A second reading may disagree. Preserve both results and never count a stale
 // or missing citation as evidence in the new answer.
 export function compareReview(previous: Answer, review: Answer) {
-  const ids = (answer: Answer) => new Set(answer.findings.map((f) => f.source.id));
+  const version = (answer: Answer, id: number) =>
+    previous.sourceVersions?.[id] != null && review.sourceVersions?.[id] != null
+      ? answer.sourceVersions?.[id]
+      : '';
+  const ids = (answer: Answer) =>
+    new Set(
+      answer.findings.map(
+        (f) =>
+          f.source.id +
+          ':' +
+          (f.source.origin?.attachmentId ?? 'note') +
+          ':' +
+          (f.source.origin?.ordinal ?? '') +
+          ':' +
+          version(answer, f.source.id),
+      ),
+    );
   const before = ids(previous);
   const after = ids(review);
   return {

@@ -22,7 +22,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | POST | `/api/v1/logout` | Invalidate the current session. |
 | POST | `/api/v1/assistant` | Ask with `question` (1–500 characters) and `language` (`en` or `zh`). Set the optional `scanAll` flag to check every indexed passage. Returns `indexing`, `answered`, `insufficient`, `needSubject`, `multipleNames`, or `photoPending` when all photos are awaiting analysis and none yet matches the lookup. Retry after an indexing batch. |
 | POST | `/api/v1/assistant/stream` | Same input as the assistant. Read newline-delimited JSON through the final `result` or `error` event. HTTP 200 alone does not confirm an answer. |
-| GET | `/api/v1/assistant/readiness/{id}` | Return `preparing` or `ready` for the current owner's note. |
+| GET | `/api/v1/assistant/readiness/{id}` | Return `preparing`, `ready` or `failed` for the current owner's note. Open failed attachments to retry extraction. |
 | GET | `/api/v1/media` | Available PDF and voice tools. |
 | POST | `/api/v1/media/pdf`, `/api/v1/media/voice` | Preview extracted text from a multipart `file` before saving a note. |
 | POST | `/api/v1/imports` | Submit 1–50 notes with a request UUID. See [batch receipts](batches.md). |
@@ -40,9 +40,9 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, favorites, photos, text, voice). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
 | POST | `/api/v1/memories/{id}/retry-analysis` | Retry background analysis of a saved photo after its automatic attempts have failed. |
-| PUT | `/api/v1/memories/{id}` | Update the title and content. Multipart requests with an image replace the attachment. |
+| PUT | `/api/v1/memories/{id}` | Update the title, content and optional attachments. Use the edit revision as described below. |
 | GET | `/api/v1/memories/{id}/image` | Read the owner’s original image bytes. |
-| DELETE | `/api/v1/memories/{id}` | Delete one note. Returns 204. |
+| DELETE | `/api/v1/memories/{id}` | Delete one note. Use `?revision={editRevision}` for conflict detection. Returns 204. |
 
 See [attachment routes, upload limits and response fields](attachments.md) for multipart saves, original file ranges, thumbnails, text segments and retry. A cited attachment has a source with an optional `origin` containing `attachmentId`, `kind`, `ordinal`, `position` and `name`. UI labels use one-based attachment numbers for images, one-based pages and paragraphs, or milliseconds from the start of a recording. Several citations may share a note ID. Corrections reference the parent note and its `revision`. Use `editRevision` for attachment edits.
 

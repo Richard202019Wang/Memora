@@ -1,4 +1,34 @@
+export type FileKind = 'image' | 'audio' | 'pdf' | 'web';
+export interface Attachment {
+  id: number;
+  kind: FileKind;
+  name: string;
+  mimeType: string;
+  size: number;
+  cover: boolean;
+  analysisStatus: 'pending' | 'ready' | 'failed';
+  recognizedText?: string;
+  photoDescription?: string;
+  alternateLanguage?: string;
+  alternateDescription?: string;
+  sourceUrl?: string;
+}
+export interface Segment {
+  ordinal: number;
+  position: number;
+  text: string;
+}
+export interface Locator {
+  attachmentId: number;
+  kind: FileKind;
+  ordinal: number;
+  position: number;
+  name: string;
+}
 export interface Note {
+  revision?: number;
+  editRevision?: number;
+  attachments?: Attachment[];
   id: number;
   title: string;
   content: string;

@@ -145,35 +145,39 @@ final class Attachments {
 
     private record Projection(String kind, String status, String title, String translatedTitle,
                               String type, byte[] digest, String ocr, String description,
-                              String alternateLanguage, String alternateDescription, boolean cover) {}
+                              String alternateLanguage, String alternateDescription, boolean cover, String fallbackTitle) {}
 
     // Old clients retain a working cover and task status. Never concatenate the entire archive into a note.
     static void refresh(JdbcClient db, long memory) {
         var rows = db.sql("""
                 SELECT kind,analysis_status,generated_title,alternate_title,mime_type,digest,
-                    ocr_text,photo_description,alternate_language,alternate_description,is_cover
+                    ocr_text,photo_description,alternate_language,alternate_description,is_cover,
+                    CASE WHEN kind<>'image' THEN name WHEN analysis_language='zh' THEN '照片' ELSE 'Photo' END
                 FROM memory_attachments WHERE memory_id=? ORDER BY ordinal
                 """).param(memory).query((r, i) -> new Projection(r.getString(1), r.getString(2),
                         r.getString(3), r.getString(4), r.getString(5), r.getBytes(6), r.getString(7),
-                        r.getString(8), r.getString(9), r.getString(10), r.getBoolean(11))).list();
+                        r.getString(8), r.getString(9), r.getString(10), r.getBoolean(11), r.getString(12))).list();
         var cover = rows.stream().filter(Projection::cover).findFirst().orElse(null);
         String status = rows.stream().anyMatch(a -> "pending".equals(a.status())) ? "pending" :
                 rows.stream().anyMatch(a -> "failed".equals(a.status())) ? "failed" : "ready";
         String title = combine(rows, false);
+        // The previous caption may belong to an attachment that has just been removed.
+        if (title.isBlank()) title = rows.stream().map(Projection::fallbackTitle)
+                .filter(name -> !name.isBlank()).findFirst().orElse("Note");
         String translated = cover == null ? "" : combine(rows, true);
         boolean audio = rows.stream().anyMatch(a -> a.kind().equals("audio"));
         db.sql("""
                 UPDATE memories SET image_type=?,image_digest=?,ocr_text=?,photo_description=?,
                     alternate_language=?,alternate_description=?,analysis_status=?,
                     voice=(voice_transcript OR ?),
-                    title=CASE WHEN auto_title AND ?<>'' THEN ? ELSE title END,
+                    title=CASE WHEN auto_title THEN ? ELSE title END,
                     alternate_title=CASE WHEN auto_title THEN ? ELSE '' END,
                     content_revision=content_revision+1
                 WHERE id=?
                 """).params(cover == null ? null : cover.type(), cover == null ? null : cover.digest(),
                         cover == null ? "" : cover.ocr(), cover == null ? "" : cover.description(),
                         cover == null ? "" : cover.alternateLanguage(), cover == null ? "" : cover.alternateDescription(),
-                        status, audio, title, title, translated, memory).update();
+                        status, audio, title, translated, memory).update();
     }
 
     private static String combine(List<Projection> rows, boolean translated) {

@@ -3,7 +3,7 @@ import { text, write, read, language } from './client';
 import type { Profile, Session } from './types';
 import { useCodeTimer } from './hooks';
 
-type Storage = { usedBytes: number; quotaBytes: number; imageCount: number };
+type Storage = { attachmentCount?: number; usedBytes: number; quotaBytes: number; imageCount: number };
 function size(bytes: number) {
   const unit = Math.min(3, Math.max(0, Math.floor(Math.log2(bytes || 1) / 10)));
   return (
@@ -24,12 +24,12 @@ function PhotoStorage() {
   }
   useEffect(load, []);
   const {
-    imageCount: n,
+    attachmentCount: n = usage?.imageCount ?? 0,
     quotaBytes: q,
     usedBytes: b,
-  } = usage ?? { imageCount: 0, quotaBytes: 0, usedBytes: 0 };
+  } = usage ?? { attachmentCount: 0, quotaBytes: 0, usedBytes: 0 };
   const full = q > 0 && b >= q;
-  const count = zh ? n + ' 张原图' : n + (n === 1 ? ' original' : ' originals');
+  const count = zh ? n + ' 个原件' : n + (n === 1 ? ' original' : ' originals');
   const limit = !q
     ? zh
       ? '未设置总容量上限'
@@ -44,7 +44,7 @@ function PhotoStorage() {
   return (
     <section id="image-storage" aria-labelledby="image-storage-heading">
       <div>
-        <h3 id="image-storage-heading">{zh ? '图片存储' : 'Photo storage'}</h3>
+        <h3 id="image-storage-heading">{zh ? '附件存储' : 'Attachment storage'}</h3>
         <span id="image-storage-total">{usage && size(b) + (q ? ' / ' + size(q) : '')}</span>
       </div>
       {q > 0 && (
@@ -159,7 +159,12 @@ export function Account({ user, children }: { user: Session; children: React.Rea
                     <textarea name="bio" rows={3} maxLength={240} defaultValue={member.bio} />
                   </label>
                   <div className="actions">
-                    <button id="discard-details" type="button" disabled={saving} onClick={() => edit(false)}>
+                    <button
+                      id="discard-details"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => edit(false)}
+                    >
                       {text('cancel')}
                     </button>
                     <button type="submit" className="primary" disabled={saving}>
