@@ -216,7 +216,7 @@ async function library(test, other) {
       document.querySelector('.photo-picker').dispatchEvent(event);
     }, {kind, data: image.buffer.toString('base64')});
     await page.locator('#photo-draft img').evaluate(img => img.decode());
-    await click('#photo-draft > button');
+    await click('#photo-draft .attachment-controls button:last-child');
     assert.equal(await page.locator('#photo-draft img').count(), 0);
   }
   await click('#cancel');
@@ -238,8 +238,8 @@ async function library(test, other) {
   await shot(page, 'desktop-en-collection');
   await card(page, 'Train ticket').click();
   await page.locator('#reader-media img').evaluate(img => img.decode());
-  const original = base + 'memories/' + photo.id + '/image';
-  assert.equal(await page.locator('#reader-media a').evaluate(a => a.href), original);
+  const original = base + 'memories/' + photo.id + '/attachments/' + analyzed.attachments[0].id;
+  assert.equal(await page.locator('#reader-media a.original-photo').evaluate(a => a.href), original);
   const file = await user.http.get(original);
   assert.equal(file.status(), 200);
   assert.ok((await file.body()).equals(image.buffer), 'Original file must be preserved');

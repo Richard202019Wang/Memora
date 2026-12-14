@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Note } from './types';
+import { Archive } from './Archive';
+import type { Note, Locator } from './types';
 import { endpoint, photoTitle, photoDescription, text, write, read } from './client';
 
 export function PhotoStatus({ status }: { status: Note['analysisStatus'] }) {
@@ -9,7 +10,11 @@ export function PhotoStatus({ status }: { status: Note['analysisStatus'] }) {
     </small>
   ) : null;
 }
-export function Photo({ note }: { note: Note }) {
+export function Photo({ note, location, match }: { note: Note; location?: Locator; match?: string }) {
+  if (note.attachments?.length) return <Archive note={note} location={location} match={match} />;
+  return <LegacyPhoto note={note} />;
+}
+function LegacyPhoto({ note }: { note: Note }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState<Note>();

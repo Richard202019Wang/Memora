@@ -42,7 +42,7 @@ export async function write(url: string, method: string, data?: unknown, timeout
     method,
     headers,
     body,
-    signal: AbortSignal.timeout(body instanceof FormData ? 60000 : timeoutMs),
+    signal: AbortSignal.timeout(body instanceof FormData ? 150000 : timeoutMs),
   });
   if (response.status === 403 || (response.status === 401 && url !== '/api/v1/login')) location.reload();
   return response;

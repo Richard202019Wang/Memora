@@ -54,7 +54,7 @@ final class ArticleReader {
     static URI validate(String input) {
         if (input == null || input.isBlank() || input.length() > 2048) throw invalid();
         try {
-            URI url = URI.create(input.strip().split("#", 2)[0]);
+            URI url = URI.create(input.strip());
             boolean tls = "https".equalsIgnoreCase(url.getScheme());
             if (!tls && !"http".equalsIgnoreCase(url.getScheme())) throw invalid();
             if (url.getPort() != -1 && url.getPort() != (tls ? 443 : 80)) throw invalid();
@@ -80,7 +80,9 @@ final class ArticleReader {
                 String host = uri.getHost().toLowerCase(Locale.ROOT);
                 if (host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".example")) throw invalid();
                 InetAddress target = resolvePublic(host);
-                Response response = parseResponse(fetch.get(uri, target));
+                // Preserve query encoding and discard browser-only anchors on every network hop.
+                URI request = URI.create(uri.toASCIIString().split("#", 2)[0]);
+                Response response = parseResponse(fetch.get(request, target));
                 if (REDIRECTS.contains(response.status())) {
                     if (response.location() == null || response.location().isBlank()) throw invalid();
                     URI next = validate(uri.resolve(response.location()).toString());

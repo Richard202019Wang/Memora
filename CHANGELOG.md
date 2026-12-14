@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The assistant now offers a separate second reading, one-click web ratings, and a bounded check when short notes were missed. A written correction is optional.
+- Phases 24–29 add [ordered private attachments](docs/attachments.md), local PDF and audio extraction, optional public article capture, and citations that can open a particular attachment segment. The full editing and playback experience is available on desktop and mobile web.
+- Upgrade with an encrypted backup and verified restore before V20–V22. The default per-owner original storage budget is 5 GiB. Explicit zero disables it. The first migration preserves old photos and reindexes them. Reattach original PDFs and recordings if you saved only text in a prior version.
+
 - Phase 21 adds the bilingual [Memora tour](web/showcase/README.md), source links and locally bundled illustrations and photos.
 - Phase 22 adds a temporary guest notebook with 13 fictional examples, clickable original sources and an optional local Ollama reader. Guest changes stay separate from the private notebook.
 - Phase 23 adds an interactive engineering guide, [architecture diagrams](docs/architecture.md), [reader results](docs/evaluation/README.md) with reproducible scoring, and a single-file HTML export. No private database migrations or server configuration changes are required.

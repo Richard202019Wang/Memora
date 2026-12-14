@@ -73,7 +73,15 @@ export async function consumeStream(
             pending = { ...pending, reviewed: message.data };
             break;
           case 'finding':
-            if (pending.findings.some((f) => f.source.id === message.data.source.id)) continue;
+            if (
+              pending.findings.some(
+                (f) =>
+                  f.source.id === message.data.source.id &&
+                  f.source.origin?.attachmentId === message.data.source.origin?.attachmentId &&
+                  f.source.origin?.ordinal === message.data.source.origin?.ordinal,
+              )
+            )
+              continue;
             pending = { ...pending, findings: [...pending.findings, message.data] };
             break;
         }
