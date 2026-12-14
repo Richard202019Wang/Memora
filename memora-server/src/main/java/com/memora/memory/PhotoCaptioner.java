@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
@@ -28,10 +29,15 @@ class PhotoCaptioner {
     private final ObjectMapper json;
     private final URI endpoint;
     private final String translationModel;
-    private static final Map<String, Object> CAPTION_SCHEMA = Map.of("type", "object",
-            "properties", Map.of("titleEn", Map.of("type", "string"), "descriptionEn", Map.of("type", "string"),
-                    "titleZh", Map.of("type", "string"), "descriptionZh", Map.of("type", "string")),
-            "additionalProperties", false, "required", List.of("titleEn", "descriptionEn", "titleZh", "descriptionZh"));
+    private static final Map<String, Object> CAPTION_SCHEMA = schema();
+
+    // Structured decoding follows the property order. Keep each language together across JVM restarts.
+    private static Map<String, Object> schema() {
+        var fields = List.of("titleEn", "descriptionEn", "titleZh", "descriptionZh");
+        var properties = new LinkedHashMap<String, Object>();
+        for (String field : fields) properties.put(field, Map.of("type", "string"));
+        return Map.of("type", "object", "properties", properties, "additionalProperties", false, "required", fields);
+    }
 
     PhotoCaptioner(ObjectMapper json, @Value("${spring.ai.ollama.base-url:http://127.0.0.1:11434}") String base,
                    @Value("${spring.ai.ollama.chat.model:qwen3:4b-instruct}") String translationModel) {
@@ -46,8 +52,8 @@ class PhotoCaptioner {
     Caption describe(byte[] image, String language) {
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         try {
-            String instruction = "Caption the visible subjects only. Give the same short title and one short factual sentence "
-                    + "in English (titleEn, descriptionEn) and Simplified Chinese (titleZh, descriptionZh). Avoid guessing names.";
+            String instruction = "Describe only what is visible. Give a short title and a complete sentence in English. "
+                    + "Translate both into Simplified Chinese with the same meaning. Avoid guessing names.";
             // The pinned Qwen vision model can otherwise spend its output budget on deliberation.
             String prompt = "<|im_start|>user\n[img-0]\n" + instruction
                     + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
@@ -58,10 +64,7 @@ class PhotoCaptioner {
             String titleZh = result.path("titleZh").asString("").strip();
             String en = result.path("descriptionEn").asString("").strip();
             String zh = result.path("descriptionZh").asString("").strip();
-            validate(titleEn, en, "en");
-            validate(titleZh, zh, "zh");
-            return language.equals("zh") ? new Caption(titleZh, "照片：" + zh, titleEn, en)
-                    : new Caption(titleEn, "Photo: " + en, titleZh, zh);
+            return localized(language, titleEn, en, titleZh, zh);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local photo analysis interrupted", e);
@@ -70,6 +73,24 @@ class PhotoCaptioner {
         } finally {
             slot.release();
         }
+    }
+
+    Caption localized(String language, String titleEn, String en, String titleZh, String zh) throws Exception {
+        boolean english = complete(titleEn, en, "en");
+        boolean chinese = complete(titleZh, zh, "zh");
+        if (!english && !chinese) throw new IOException("Incomplete caption in both languages");
+        // Repair only the missing language from a complete caption. Never feed the failed fields to the reader.
+        if (!chinese) {
+            var translation = translate(titleEn, en, "zh");
+            titleZh = translation.alternateTitle();
+            zh = translation.alternateDescription();
+        } else if (!english) {
+            var translation = translate(titleZh, zh, "en");
+            titleEn = translation.alternateTitle();
+            en = translation.alternateDescription();
+        }
+        return language.equals("zh") ? new Caption(titleZh, "照片：" + zh, titleEn, en)
+                : new Caption(titleEn, "Photo: " + en, titleZh, zh);
     }
 
     Caption translate(String title, String description, String target) throws Exception {
@@ -83,16 +104,14 @@ class PhotoCaptioner {
                 "prompt", prompt, "format", schema, "options", Map.of("temperature", 0, "num_thread", 8, "num_predict", 256))));
         String translatedTitle = result.path("title").asString("").strip();
         String translatedDescription = result.path("description").asString("").strip();
-        validate(translatedTitle, translatedDescription, target);
+        if (!complete(translatedTitle, translatedDescription, target)) throw new IOException("Incomplete translation");
         return new Caption(title, description, translatedTitle, translatedDescription);
     }
 
-    private static void validate(String title, String description, String language) throws IOException {
+    private static boolean complete(String title, String description, String language) {
         String script = language.equals("zh") ? "\\p{IsHan}" : "[A-Za-z]";
         var expectedScript = java.util.regex.Pattern.compile(script);
-        if (title.length() > 120 || !expectedScript.matcher(title).find() || !expectedScript.matcher(description).find()) {
-            throw new IOException("Incomplete localized caption");
-        }
+        return title.length() <= 120 && expectedScript.matcher(title).find() && expectedScript.matcher(description).find();
     }
 
     private static String preview(byte[] original) throws IOException {
