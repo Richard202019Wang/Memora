@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { endpoint, language, read, text, write } from './client';
+import { Glyph } from './ReaderControls';
+import { useDialog } from './hooks';
 import { urlOf } from './files';
 import { filePath, referenceLabel, clock, topics } from './attachments';
 import type { Attachment, Locator, Note, Segment } from './types';
@@ -27,6 +29,102 @@ function quote(body: string, highlight?: string) {
     </>
   );
 }
+function Lightbox({ children, close }: { children: React.ReactNode; close: () => void }) {
+  const ref = useDialog();
+  return (
+    <dialog className="image-lightbox" ref={ref} aria-label={text('original')} onClose={close}>
+      <button className="close-panel" type="button" aria-label={text('closeSource')} onClick={close}>
+        <Glyph name="close" />
+      </button>
+      {children}
+    </dialog>
+  );
+}
+
+function Gallery({
+  photos,
+  active,
+  base,
+  select,
+}: {
+  photos: Attachment[];
+  active: Attachment;
+  base: string;
+  select: (id: number) => void;
+}) {
+  const [full, expand] = useState(false);
+  const start = useRef<{ x: number; y: number } | undefined>(undefined);
+  const index = photos.findIndex((f) => f.id === active.id);
+  function step(by: number) {
+    select(photos[(index + by + photos.length) % photos.length].id);
+  }
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => {
+      start.current =
+        e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : undefined;
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (!start.current) return;
+      const dx = e.changedTouches[0].clientX - start.current.x;
+      const dy = e.changedTouches[0].clientY - start.current.y;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+      start.current = undefined;
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        step(e.key === 'ArrowLeft' ? -1 : 1);
+      }
+    },
+  };
+  const count = photos.length > 1 && (
+    <span className="photo-position">
+      {index + 1} / {photos.length}
+    </span>
+  );
+  return (
+    <>
+      <a
+        className="original-photo"
+        href={base}
+        target="_blank"
+        rel="noopener"
+        aria-label={text('original') + ' · ' + active.name}
+        {...swipe}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          expand(true);
+        }}
+      >
+        <img alt={active.name} src={base} />
+        {count}
+        <i>
+          <Glyph name="expand" />
+        </i>
+      </a>
+      {full && (
+        <Lightbox close={() => expand(false)}>
+          <img {...swipe} alt={active.name} src={base} />
+          <div className="lightbox-actions" {...swipe}>
+            {photos.length > 1 && (
+              <button type="button" onClick={() => step(-1)}>
+                {t('Previous', '上一张')}
+              </button>
+            )}
+            {count}
+            {photos.length > 1 && (
+              <button type="button" onClick={() => step(1)}>
+                {t('Next', '下一张')}
+              </button>
+            )}
+          </div>
+        </Lightbox>
+      )}
+    </>
+  );
+}
+
 function Content({
   file,
   base,
@@ -71,15 +169,20 @@ function Content({
     player.currentTime = position / 1000;
     if (play) void player.play().catch(() => fail(true));
   }
-  const page = pdf ? location?.position : undefined;
+  const [picked, pick] = useState<number>();
+  const [showText, show] = useState(false);
+  const page = pdf ? (picked ?? location?.position ?? segments?.[0]?.position) : undefined;
+  const numbers = pdf ? [...new Set(segments?.map((s) => s.position))] : [];
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const btn = current.current;
+    if (btn && btn.parentElement)
+      btn.parentElement.scrollLeft =
+        btn.offsetLeft - btn.parentElement.clientWidth / 2 + btn.clientWidth / 2;
+  }, [page, segments]);
+
   return (
     <>
-      {image && (
-        <a className="original-photo" href={base} target="_blank" rel="noopener">
-          <img alt={file.name} src={base} />
-          <span>{text('original')} ↗</span>
-        </a>
-      )}
       {voice && (
         <audio
           aria-label={file.name}
@@ -100,8 +203,7 @@ function Content({
               ? t('Open PDF', '打开 PDF')
               : web
                 ? t('Visit page', '访问原网页')
-                : t('Open recording', '打开录音')}{' '}
-            ↗
+                : t('Open recording', '打开录音')}
           </a>
         )}
         {(!web || file.analysisStatus === 'ready') && (
@@ -131,17 +233,24 @@ function Content({
         </div>
       )}
       {segments && segments.length > 0 && (
-        <details className="segments" open={!image || !!location}>
-          <summary>
-            {image
-              ? t('Image text and descriptions', '图片文字与描述')
-              : voice
-                ? t('Transcript', '转写内容')
-                : pdf
-                  ? t('Text by page', '按页查看正文')
-                  : t('Saved article', '已保存正文')}
-          </summary>
+        <section className="segments">
+          {image && !location && (
+            <button
+              type="button"
+              className="read-photo"
+              aria-expanded={showText}
+              onClick={() => show(!showText)}
+            >
+              {showText
+                ? t('Hide image text', '收起图片文字')
+                : t('Image text and descriptions', '图片文字与描述')}
+            </button>
+          )}
+          {voice && <h3>{t('Transcript', '转写内容')}</h3>}
+          {web && <h3>{t('Saved article', '已保存正文')}</h3>}
           {segments.map((part) => {
+            if (image && !showText && !location) return null;
+            if (pdf && part.position !== page) return null;
             const selected = part.ordinal === location?.ordinal;
             const name = referenceLabel({ kind: file.kind, position: part.position }, language === 'zh');
             return (
@@ -157,7 +266,7 @@ function Content({
                   </button>
                 ) : pdf ? (
                   <a target="_blank" rel="noopener" href={base + '#page=' + part.position}>
-                    {name} ↗
+                    {name}
                   </a>
                 ) : web ? (
                   <span>{name}</span>
@@ -166,7 +275,23 @@ function Content({
               </div>
             );
           })}
-        </details>
+          {numbers.length > 1 && (
+            <div className="page-strip" aria-label={t('Pages', '页码')}>
+              {numbers.map((n) => (
+                <button
+                  type="button"
+                  ref={page === n ? current : undefined}
+                  key={n}
+                  aria-label={referenceLabel({ kind: 'pdf', position: n }, language === 'zh')}
+                  aria-pressed={page === n}
+                  onClick={() => pick(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </>
   );
@@ -212,30 +337,36 @@ export function Archive({ note, location, match }: { note: Note; location?: Loca
       wait(false);
     }
   }
-  const cited = location && items.find((a) => a.id === location.attachmentId);
+  const cited =
+    location && fresh && fresh.revision !== note.revision
+      ? undefined
+      : location && items.find((a) => a.id === location.attachmentId);
+  const rail = items.length > 1 && (
+    <div className="archive-rail" aria-label={t('Attachments', '附件')}>
+      {items.map((item, i) => (
+        <button
+          key={item.id}
+          type="button"
+          aria-pressed={active.id === item.id}
+          aria-label={String(i + 1) + ' · ' + item.name}
+          onClick={() => select(item.id)}
+        >
+          {item.kind === 'image' ? (
+            <img alt="" loading="lazy" src={filePath(note.id, item.id) + '/thumbnail'} />
+          ) : (
+            <span>{label(item.kind)}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+  const photos = items.filter((f) => f.kind === 'image');
   return (
     <div className="archive">
+      {active.kind === 'image' && <Gallery photos={photos} active={active} base={base} select={select} />}
+      {rail}
       {location && !cited && <p role="status">{text('sourceMissing')}</p>}
-      {items.length > 1 && (
-        <div className="archive-rail" aria-label={t('Attachments', '附件')}>
-          {items.map((item, i) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active.id === item.id}
-              aria-label={String(i + 1) + ' · ' + item.name}
-              onClick={() => select(item.id)}
-            >
-              {item.kind === 'image' ? (
-                <img alt="" loading="lazy" src={filePath(note.id, item.id) + '/thumbnail'} />
-              ) : (
-                <span>{label(item.kind)}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="attachment-heading">
+      <div className={active.kind === 'image' ? 'sr-only' : 'attachment-heading'}>
         <strong>{active.name}</strong>
         <span>
           {items.indexOf(active) + 1} / {items.length}

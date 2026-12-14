@@ -32,6 +32,11 @@ export function AttachmentTray({
   busy: boolean;
 }) {
   const [held, hold] = useState<number>();
+  const [target, setTarget] = useState<number>();
+  const indexAt = (x: number, y: number) => {
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('.attachment-row');
+    return row ? Number(row.dataset.slot) : undefined;
+  };
   const t = (en: string, zh: string) => (language === 'zh' ? zh : en);
   if (!items.length) return null;
   return (
@@ -40,11 +45,13 @@ export function AttachmentTray({
         <strong>
           {t('Attachments', '附件')} · {items.length}
         </strong>
-        <span>{t('Drag or use arrows', '拖动或点箭头排序')}</span>
+        <span>{t('Drag to reorder', '拖动排序')}</span>
       </div>
       {items.map((item, i) => (
         <div
           className="attachment-row"
+          data-slot={i}
+          data-target={target === i}
           key={item.key}
           draggable={!busy}
           onDragStart={(e) => {
@@ -82,21 +89,49 @@ export function AttachmentTray({
                 {item.cover ? t('Cover', '封面') : t('Set cover', '设为封面')}
               </button>
             )}
-            {items.length > 1 &&
-              [
-                [-1, '↑', t('Move up', '上移')],
-                [1, '↓', t('Move down', '下移')],
-              ].map(([offset, arrow, label]) => (
-                <button
-                  key={arrow}
-                  type="button"
-                  aria-label={label + ' ' + item.name}
-                  disabled={busy || i + Number(offset) < 0 || i + Number(offset) >= items.length}
-                  onClick={() => change(moveAsset(items, i, i + Number(offset)))}
+            {items.length > 1 && (
+              <label className="order-slot">
+                <span
+                  className="grip-dots"
+                  aria-hidden="true"
+                  onPointerDown={(e) => {
+                    if (busy) return;
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    hold(i);
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId))
+                      setTarget(indexAt(e.clientX, e.clientY));
+                  }}
+                  onPointerCancel={() => {
+                    hold(undefined);
+                    setTarget(undefined);
+                  }}
+                  onPointerUp={(e) => {
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                    const slot = indexAt(e.clientX, e.clientY);
+                    if (!busy && slot !== undefined) change(moveAsset(items, i, slot));
+                    hold(undefined);
+                    setTarget(undefined);
+                  }}
                 >
-                  {arrow}
-                </button>
-              ))}
+                  ⠿
+                </span>
+                <select
+                  value={i}
+                  disabled={busy}
+                  aria-label={t('Position of ', '排序 · ') + item.name}
+                  onChange={(e) => change(moveAsset(items, i, Number(e.target.value)))}
+                >
+                  {items.map((_, slot) => (
+                    <option value={slot} key={slot}>
+                      {slot + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button
               type="button"
               aria-label={t('Remove ', '移除 ') + item.name}

@@ -21,7 +21,7 @@ export function Action({ action, label, icon, ...props }: ActionProps) {
   return (
     <button type="button" className={'feedback-' + action} {...props}>
       {icon && <Icon name={icon} />}
-      {labels[label]}
+      <span>{labels[label]}</span>
     </button>
   );
 }

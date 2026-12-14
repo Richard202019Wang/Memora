@@ -84,11 +84,12 @@ async function run() {
     assert.match(await el('#photo-draft .attachment-row').innerText(), /Workshop\.pdf/);
     await click('#save');
     await el('.collection-card').filter({hasText:'Workshop'}).click();
-    await segment.nth(1).waitFor({timeout:90000});
-    assert.equal(await segment.count(), 2);
+    await segment.first().waitFor({timeout:90000});
+    assert.equal(await el(".page-strip button").count(), 2);
     assert.match(await segment.first().innerText(), /Workshop key 358/);
-    assert.match((await segment.nth(1).innerText()).replace(/\s/g,''), /周末绘画课/);
-    assert.match(await segment.nth(1).locator('a').getAttribute('href'), /#page=2$/);
+    await el(".page-strip button").nth(1).click();
+    assert.match((await segment.first().innerText()).replace(/\s/g,''), /周末绘画课/);
+    assert.match(await segment.first().locator('a').getAttribute('href'), /#page=2$/);
     await downloadOriginal(pdf);
     await click('#close-reader');
     console.log('PASS bilingual PDF archive, page 2 link and byte-identical original');
