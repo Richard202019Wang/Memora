@@ -39,7 +39,7 @@ function LegacyPhoto({ note }: { note: Note }) {
     <figure className="photo-view">
       <a href={url + '/image'} target="_blank" rel="noopener">
         <img loading="lazy" alt={photoTitle(note)} src={url + '/image'} />
-        <span>{text('original')} ↗</span>
+        <span>{text('original')}</span>
       </a>
       {current.analysisStatus === 'pending' && <PhotoStatus status="pending" />}
       {current.analysisStatus === 'failed' && (

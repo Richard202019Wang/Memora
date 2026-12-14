@@ -46,6 +46,7 @@ async function check(browser, zh) {
       if (req.method() === 'GET') {
         if (path === 'session') return route.fulfill({json: {username: 'review-test', csrfToken: 'fixture'}});
         if (path === 'profile/preferences') return route.fulfill({json: {answerLanguage: 'auto'}});
+        if (/^memories\/\d+$/.test(path)) return route.fulfill({json:{id:Number(path.split('/')[1]), title:'Sample', content:'Sample note', createdAt:'2026-01-01T00:00:00Z'}});
         if (path === 'memories/browse') return route.fulfill({json: {notes: [], more: false}});
         if (path === 'imports/latest') return route.fulfill({status: 204});
       } else if (req.method() === 'POST' && req.headers()['x-csrf-token'] === 'fixture') {
@@ -102,6 +103,7 @@ async function check(browser, zh) {
     }
     assert.equal(votes.length, 2);
     await input.fill(draft);
+    await page.locator('.ask-options').click();
     await picker.selectOption(changed);
     await review.click();
     const hints = page.locator('#ask-history article > .feedback-hint');

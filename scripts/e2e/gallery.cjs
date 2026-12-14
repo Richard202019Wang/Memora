@@ -113,7 +113,7 @@ async function run() {
     await draft.last().waitFor();
     assert.equal(await draft.count(), 3);
     await row('Harbor').locator('[aria-pressed]').tap();
-    await page.getByRole('button', { name: 'Move up Evening.png' }).press('Enter');
+    await page.getByRole('combobox', { name: 'Position of Evening.png' }).press('ArrowUp');
     assert.deepEqual(await order(), ['Dawn.png', 'Evening.png', 'Harbor.png']);
     await draft.last().scrollIntoViewIfNeeded();
     await check('edit');
@@ -129,7 +129,7 @@ async function run() {
     await check('reader');
     await el('#edit-note').click();
     await page.getByRole('button', { name: 'Remove Harbor.png' }).tap();
-    await page.getByRole('button', { name: 'Move down Dawn.png' }).tap();
+    await page.getByRole('combobox', { name: 'Position of Dawn.png' }).selectOption({value:'1'});
     assert.deepEqual(await order(), ['Evening.png', 'Dawn.png']);
     await check('reorder');
     const updated = await save();

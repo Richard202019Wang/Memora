@@ -12,6 +12,7 @@ import {
   type DraftAsset,
 } from './attachments';
 import { Photo } from './Photo';
+import { Grip } from './ReaderControls';
 import { useDialog } from './hooks';
 import type { Note } from './types';
 
@@ -293,6 +294,11 @@ export function Reader({
           if (busy) e.preventDefault();
         }}
       >
+        <Grip
+          close={() => {
+            if (!busy) close();
+          }}
+        />
         <div className="reader-top">
           <time id="reader-date" dateTime={note.createdAt}>
             {new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(note.createdAt))}
