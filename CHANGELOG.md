@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- Phase 21 adds the bilingual [Memora tour](web/showcase/README.md), source links and locally bundled illustrations and photos.
+- Phase 22 adds a temporary guest notebook with 13 fictional examples, clickable original sources and an optional local Ollama reader. Guest changes stay separate from the private notebook.
+- Phase 23 adds an interactive engineering guide, [architecture diagrams](docs/architecture.md), [reader results](docs/evaluation/README.md) with reproducible scoring, and a single-file HTML export. No private database migrations or server configuration changes are required.
+
 ## 1.0.0-rc.1 · December 12, 2026
 
 This candidate brings the notebook, phone gateway, background workers and observability work into one checkout. The reference environment is an M1 Pro Mac with 16 GB of unified memory.

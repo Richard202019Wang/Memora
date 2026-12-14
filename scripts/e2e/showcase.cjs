@@ -3,7 +3,7 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const { pathToFileURL } = require('node:url');
 const { resolve } = require('node:path');
-const base = pathToFileURL(resolve('web/target/site/index.html')).href;
+const base = pathToFileURL(resolve('web/target/Memora.html')).href;
 let scans = 0;
 async function scan(page) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -58,6 +58,25 @@ async function test(browser, width, origin) {
       await btn.click();
       assert.equal(await btn.getAttribute('aria-pressed'), 'true');
     }
+    for (const i of [1, 2, 3, 0]) {
+      const btn = page.locator('.topics button').nth(i);
+      await btn.click();
+      assert.equal(await btn.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('.trail a').count(), 4);
+    }
+    for (const i of [1, 2, 0]) {
+      await page.locator('.report .filters button').nth(i).click();
+      assert.ok((await page.locator('caption').innerText()).includes(i === 0 ? '162' : '81'));
+      assert.equal(
+        await page.locator('.scoreArea').evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+        true,
+      );
+    }
+    for (const i of [1, 2, 3, 0]) {
+      await page.locator('.cases button').nth(i).click();
+      assert.equal(await page.locator('.sample dd').count(), 4);
+    }
+    await scan(page);
     await page.locator('.tourCard .source').click();
     await page.locator('dialog[open]').waitFor();
     await page.keyboard.press('Escape');

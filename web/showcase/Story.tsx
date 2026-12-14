@@ -1,3 +1,4 @@
+import { asset } from './assets';
 import { useState } from 'react';
 import { Icon, Dialog, useCopy, repo } from './ui';
 import { trip, type Entry } from './examples';
@@ -72,7 +73,7 @@ export function Hero({ open }: { open: (n: Entry) => void }) {
             onClick={() => open(fuji)}
             aria-label={t('Open the Mount Fuji photo', '打开富士山照片')}
           >
-            <img src="photos/fuji.webp" alt="" />
+            <img src={asset('photos/fuji.webp')} alt="" />
             <span>
               {t('Mount Fuji, April 12', '富士山，4 月 12 日')}
               <svg viewBox="0 0 34 28" aria-hidden="true">
@@ -135,7 +136,7 @@ export function Hero({ open }: { open: (n: Entry) => void }) {
             <div className="sources">
               {[food, diary].map((n) => (
                 <button key={n.id} onClick={() => open(n)}>
-                  <img src={'photos/' + n.image + '.webp'} alt="" />
+                  <img src={asset('photos/' + n.image + '.webp')} alt="" />
                   {n.title}
                   <Icon name="out" size={13} />
                 </button>
@@ -274,9 +275,12 @@ export function Stepper({ open }: { open: (n: Entry) => void }) {
       <div className="stepArt" aria-live="polite">
         <div key={step} className="tourCard">
           <small>
-            <img width="24" height="24" src="mark.svg" alt="" /> {t('Sample notebook', '示例笔记本')}
+            <img width="24" height="24" src={asset('mark.svg')} alt="" />{' '}
+            {t('Sample notebook', '示例笔记本')}
           </small>
-          {step !== 1 && <img className="tourImage" src="photos/sushi.webp" loading="lazy" alt={n.title} />}
+          {step !== 1 && (
+            <img className="tourImage" src={asset('photos/sushi.webp')} loading="lazy" alt={n.title} />
+          )}
           <h3>
             {
               [
@@ -308,7 +312,9 @@ export function Source({ note, close }: { note: Entry; close: () => void }) {
       <p className="overline">
         {t('Sample notebook', '示例笔记本')} · {note.date}
       </p>
-      {note.image && <img className="fullImage" src={'photos/' + note.image + '.webp'} alt={note.title} />}
+      {note.image && (
+        <img className="fullImage" src={asset('photos/' + note.image + '.webp')} alt={note.title} />
+      )}
       <p className="copy">{note.body}</p>
     </Dialog>
   );
