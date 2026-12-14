@@ -8,6 +8,10 @@ Memora is a self-hosted notebook for English and Simplified Chinese. Save a phot
 
 ![Memora board with sample notes, favorites, voice transcripts and checklists](docs/images/board.png)
 
+## Try the product tour
+
+Build the independent bilingual [product site](web/showcase/README.md) with `cd web && npm ci --ignore-scripts && npm run site`. Open `web/target/site/index.html` in a browser. The tour uses fictional examples and local assets. The notebook runs separately.
+
 ## Quick start
 
 The reference setup is an Apple Silicon Mac with 16 GB of memory. Install JDK 21, Maven 3.9.x, Node.js 24 with npm, Docker Compose v2, Python 3, Tesseract OCR, curl, OpenSSL and shasum. Start Docker Desktop. Use a fresh checkout for this demo.
@@ -60,6 +64,7 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 15–18 · Further proposals | Backup scheduling, note relationships, proactive reminders and wider cluster deployment remain proposals. |
 | 19 · OpenTelemetry and Tempo | Optional per-request timing with a local trace viewer. |
 | 20 · Release | Release candidate. See [validation and limitations](CHANGELOG.md). |
+| 21 · Product site | Independent bilingual website with a product tour and links to the source. |
 
 ## Verification
 
