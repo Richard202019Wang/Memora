@@ -15,7 +15,15 @@ export interface Progress {
   findings: Finding[];
 }
 export type SearchStatus =
-  'thinking' | 'indexing' | 'aiBusy' | 'aiUnavailable' | 'indexWait' | 'askTimeout' | 'searchStopped' | '';
+  | 'thinking'
+  | 'reviewing'
+  | 'indexing'
+  | 'aiBusy'
+  | 'aiUnavailable'
+  | 'indexWait'
+  | 'askTimeout'
+  | 'searchStopped'
+  | '';
 
 export class SearchFailure extends Error {
   readonly status: SearchStatus;

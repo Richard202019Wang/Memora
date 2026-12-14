@@ -35,12 +35,14 @@ export function Provenance({ turn }: { turn: Turn }) {
 }
 
 interface ActionsProps {
+  review: (turn: Turn) => void;
+  busy: boolean;
   turn: Turn;
   update: Update;
   openFeedback: (target: FeedbackTarget) => void;
 }
 
-export function FeedbackActions({ turn, update, openFeedback }: ActionsProps) {
+export function FeedbackActions({ turn, update, openFeedback, review, busy }: ActionsProps) {
   const labels = useLabels();
   const [voting, setVoting] = useState(false);
   const [error, setError] = useState<Label | null>(null);
@@ -102,10 +104,19 @@ export function FeedbackActions({ turn, update, openFeedback }: ActionsProps) {
                 icon="incorrect"
                 disabled={voting}
                 aria-pressed={turn.feedback?.kind === 'incorrect'}
-                onClick={() => edit(true)}
+                onClick={() => vote('incorrect')}
               />
             </>
           )
+        )}
+        {!turn.scanAll && (
+          <Action
+            action="review"
+            label="review"
+            icon="review"
+            disabled={voting || busy}
+            onClick={() => review(turn)}
+          />
         )}
         <Action
           action="edit"
@@ -146,7 +157,13 @@ function HistoryRow({ record, edit, remove }: HistoryProps) {
       <div className="feedback-controls">
         {confirming ? (
           <>
-            <Action key="confirm" action="confirm" label="confirm" autoFocus onClick={() => remove(record)} />
+            <Action
+              key="confirm"
+              action="confirm"
+              label="confirm"
+              autoFocus
+              onClick={() => remove(record)}
+            />
             <Action action="discard" label="discard" onClick={() => setConfirming(false)} />
           </>
         ) : (

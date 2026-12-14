@@ -103,6 +103,14 @@ Sign in, save a note, then open **Ask Memora** in the header. For example, save 
 | 3.5 · Answers and sources | The reader checks each selected note against the question. Short lookups can return the full source sentence to preserve units and conditions. For generated numeric answers, the cited text must contain the numbers. The server checks ownership and the current source before returning a quote and link. The result includes each note once. Optional clarification and photo processing messages follow source selection. |
 | 3.6 · Verification | Run unit tests with `mvn verify`. The real-model integration check uses a separate disposable PostgreSQL database and the Mailpit profile. It checks English/Chinese answers, ownership, source freshness and missing evidence. Run `python3 scripts/check-paraphrases.py` against the same disposable setup to check conversational rewrites, closely related distractors and time to the first passage. Run `python3 scripts/check-recall-coverage.py` on the disposable instance to exercise both modes with twelve matching restaurants, five distractors and a second account. |
 
+### Checking an answer without knowing the right one
+
+If a fast search finds no evidence, the group reader can check omitted notes automatically. It only attempts this when the notebook fits ten indexed passages, one per note, and at most four omitted short text entries fit the existing reading budget. Two readings in opposite order must agree. Longer collections keep their normal fast path.
+
+Choose **Check for more** on a fast answer to read all indexed passages using the original question and answer language. The web view compares the two sets of note IDs and keeps both answers in the current tab. An extra citation may be irrelevant. Earlier sources may also be missing from a full scan. Open a citation to check it. Stopping a review leaves the earlier answer and any new draft intact. No correction is saved by a review.
+
+On the web, **Helpful** and **Incorrect** record a vote with one click. A vote does not supply a replacement answer. Use **Correct answer** only when you know what should change. Repeating a question or opening a source never silently marks it correct.
+
 ### Correcting a source
 
 After an answer, open its source and check the original text or photo. **Correct answer** lets you remove a wrong citation, add an omitted note, write your answer and leave an explanation. The corrected answer is labeled separately. When you supply a written answer, linked findings are shown as source quotations to avoid replaying model claims that relied on missing or rejected notes. Use **My feedback** to inspect, update or delete it. Clearing the visible conversation leaves saved feedback intact.

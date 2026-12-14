@@ -39,10 +39,27 @@ export interface Answer {
 }
 export interface Turn extends Question {
   key: number;
+  review?: { added: number; absent: number };
   answer: Answer;
   feedback?: Feedback;
   feedbackNotice?: 'saved' | 'deleted' | 'voted';
   correctionNotice?: 'removed' | 'revised';
+}
+
+// A second reading may disagree. Preserve both results and never count a stale
+// or missing citation as evidence in the new answer.
+export function compareReview(previous: Answer, review: Answer) {
+  const ids = (answer: Answer) => new Set(answer.findings.map((f) => f.source.id));
+  const before = ids(previous);
+  const after = ids(review);
+  return {
+    added: [...after].filter((id) => !before.has(id)).length,
+    absent: [...before].filter((id) => !after.has(id)).length,
+  };
+}
+
+export function reviewInput(turn: Turn): Question {
+  return { question: turn.question, language: turn.language, scanAll: true };
 }
 
 export function matchedCorrection(turn: Turn) {
@@ -55,7 +72,8 @@ export function matchedCorrection(turn: Turn) {
 export function updateTurns(turns: Turn[], record: Feedback, deleted = false) {
   return turns.map((turn): Turn => {
     const updated = { ...turn };
-    if (turn.answer.correction?.id === record.id) updated.correctionNotice = deleted ? 'removed' : 'revised';
+    if (turn.answer.correction?.id === record.id)
+      updated.correctionNotice = deleted ? 'removed' : 'revised';
     if (turn.question === record.question || turn.feedback?.id === record.id) {
       updated.feedback = deleted ? undefined : record;
       updated.feedbackNotice = deleted ? 'deleted' : record.kind === 'correction' ? 'saved' : 'voted';

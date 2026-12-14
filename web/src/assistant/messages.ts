@@ -2,6 +2,7 @@ export const messages = {
   en: {
     history: 'My feedback',
     helpful: 'Helpful',
+    review: 'Check for more',
     incorrect: 'Incorrect',
     correct: 'Correct answer',
     edit: 'Edit',
@@ -60,6 +61,7 @@ export const messages = {
   zh: {
     history: '我的反馈',
     helpful: '有帮助',
+    review: '可能漏了，再查一次',
     incorrect: '不准确',
     correct: '纠正回答',
     edit: '编辑',
@@ -116,6 +118,7 @@ export const messages = {
   },
 };
 export const icons = {
+  review: 'M18 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zM16 15l6 6M8 10h6M11 7v6',
   history: 'M3 12a9 9 0 1 0 2-5.7L3 9m0-5v5h5M12 7v5l3.5 2',
   helpful: 'M6 10H3v11h3zm0 0 5-7c.6-1 3-.5 3 1.5L13 9h5.7a2 2 0 0 1 2 2.4l-1.5 7a3 3 0 0 1-3 2.6H6',
   incorrect: 'M6 14H3V3h3zm0 0 5 7c.6 1 3 .5 3-1.5L13 15h5.7a2 2 0 0 0 2-2.4l-1.5-7A3 3 0 0 0 16.2 3H6',

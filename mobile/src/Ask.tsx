@@ -14,8 +14,8 @@ export function LanguageChoice({choice, change, disabled}: {
   </View>;
 }
 
-type Turn = {question: string; reply: Reply; answerLanguage: Language};
-function Answer({turn, open}: {turn: Turn; open: (id: number) => void}) {
+type Turn = {full: boolean; question: string; reply: Reply; answerLanguage: Language};
+function Answer({turn, open, review, disabled}: {review: () => void; disabled:boolean; turn: Turn; open: (id: number) => void}) {
   const t = useText();
   const language = useContext(LanguageContext);
   const {reply, question} = turn;
@@ -29,6 +29,7 @@ function Answer({turn, open}: {turn: Turn; open: (id: number) => void}) {
   return <View style={s.stack}>
     <View style={s.rule}/>
     <Text style={s.title}>{question}</Text>
+    {turn.full && <Text style={s.small}>{t('Full scan', '已逐条检查')}</Text>}
     {!!messages[reply.status] && <Text style={s.body}>{messages[reply.status]}</Text>}
     {reply.correction && <View style={[s.card, {backgroundColor: color.warm}]}>
       <Text style={s.label}>{t('Using your correction', '已使用你的纠正')}</Text>
@@ -53,6 +54,7 @@ function Answer({turn, open}: {turn: Turn; open: (id: number) => void}) {
         </Pressable>
       </View>;
     })}
+    {!turn.full && <Action label={t("Check for more","可能漏了，再查一次")} disabled={disabled} tone="subtle" onPress={review}/>}
   </View>;
 }
 
@@ -68,8 +70,9 @@ export function Ask({client, preference, open}: Props) {
   const active = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => active.current?.abort(), []);
 
-  async function ask() {
-    const submitted = question.trim();
+  async function ask(original?: Turn) {
+    const submitted = original?.question ?? question.trim();
+    const full = !!original || scan;
     if (!submitted || active.current) return;
     Keyboard.dismiss();
     const controller = new AbortController();
@@ -77,14 +80,15 @@ export function Ask({client, preference, open}: Props) {
     setStatus('asking');
     setError(undefined);
     try {
-      const language = answerLanguage(submitted, choice ?? preference);
+      const language = original?.answerLanguage ?? answerLanguage(submitted, choice ?? preference);
       const end = Date.now() + 60000;
       while (!controller.signal.aborted) {
-        const reply = await client.ask(submitted, language, scan, controller.signal);
+        const reply = await client.ask(submitted, language, full, controller.signal);
         if (controller.signal.aborted) break;
         if (reply.status !== 'indexing' || Date.now() > end) {
-          setTurns(old => [{question: submitted, reply, answerLanguage: language}, ...old].slice(0, 10));
-          if (reply.status !== 'indexing') setQuestion('');
+          if (original && reply.status === 'indexing') {setError(new Error(t('Indexing is still in progress.', '索引仍在更新。'))); break;}
+          setTurns(old => [{full, question: submitted, reply, answerLanguage: language}, ...old].slice(0, 10));
+          if (!original && reply.status !== 'indexing') setQuestion('');
           break;
         }
         setStatus('indexing');
@@ -114,11 +118,11 @@ export function Ask({client, preference, open}: Props) {
       {status ? <>
         <Text style={s.small}>{status === 'asking' ? t('Checking your notes…','正在查看笔记…') : t('Indexing recent notes…','正在更新索引…')}</Text>
         <Action label={t('Stop', '停止')} onPress={() => active.current?.abort()}/>
-      </> : <Action icon="send" label={t('Ask','提问')} disabled={!question.trim()} onPress={ask}/>}
+      </> : <Action icon="send" label={t('Ask','提问')} disabled={!question.trim()} onPress={() => ask()}/>}
     </View>
     <Problem error={error}/>
     {turns.length > 0 && <Action label={t('Clear answers', '清空回答')} tone="subtle"
       disabled={!!status} onPress={() => setTurns([])} style={{alignSelf: 'flex-end'}}/>}
-    {turns.map((turn, index) => <Answer key={index} turn={turn} open={open}/>)}
+    {turns.map((turn, index) => <Answer key={index} turn={turn} open={open} review={()=>ask(turn)} disabled={!!status}/>)}
   </Scroll>;
 }
