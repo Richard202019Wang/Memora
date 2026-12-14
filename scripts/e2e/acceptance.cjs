@@ -176,19 +176,19 @@ function card(page, title) {
 
 async function editAndDelete(test) {
   const {page, click, fill, submit, user} = test;
-  const {id} = await add(test, '临时记录', '周二上午看展。');
+  const {id, editRevision} = await add(test, '临时记录', '周二上午看展。');
   await card(page, '临时记录').click();
   await click('#edit-note');
   await fill('#editor [name=title]', '改到周三');
   await fill('#editor [name=content]', '周三上午去看展。');
   await shot(page, 'mobile-zh-editor');
-  await submit('#save', 'memories/' + id, 200);
+  const updated = await submit('#save', 'memories/' + id + '?revision=' + editRevision, 200);
   await card(page, '改到周三').click();
   assert.equal(await page.locator('#reader-body').innerText(), '周三上午去看展。');
   await shot(page, 'mobile-zh-reader');
   await click('#delete-note');
   await shot(page, 'mobile-zh-confirm-delete');
-  await submit('#confirm-delete', 'memories/' + id, 204);
+  await submit('#confirm-delete', 'memories/' + id + '?revision=' + updated.editRevision, 204);
   await user.api('memories/' + id, 'GET', undefined, 404);
   await page.locator('#notes.empty-library').waitFor();
   await click('#account-link');

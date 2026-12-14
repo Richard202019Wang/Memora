@@ -63,7 +63,10 @@ async function run() {
       if (await photo.count()) {
         await photo.evaluate((img) => img.decode());
         const box = await photo.boundingBox();
-        assert.ok(box && box.width > 200 && box.height > 90, 'Full photo should be visible below the thumbnails');
+        assert.ok(
+          box && box.width > 200 && box.height > 90,
+          'Full photo should be visible below the thumbnails',
+        );
       }
       if (process.env.QA_SHOTS)
         await page.screenshot({

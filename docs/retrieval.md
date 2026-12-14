@@ -12,7 +12,7 @@ The group reader reviews one to ten short, single-statement text notes together 
 
 If the readings disagree, the same model reads the whole group once more in reverse order with new labels. The server maps each response to note IDs and keeps each note supported by at least two readings. A single entry can answer just one part of a question. Malformed responses send all candidates through the fallback checks. The server verifies ownership and freshness before returning the original text or a supported translation.
 
-The budget changes how the assistant checks the evidence. It never cuts a list to fit. Oversized groups, photos, longer notes and **Check every note** retain their existing reading paths. Both readings can still make the same mistake. A note may mention a topic without giving the requested detail. Check the citations for important facts.
+The budget changes how the assistant checks the evidence. It never cuts a list to fit. Oversized groups, photos and longer notes use the other reading paths. Small groups of eligible PDF, audio and article passages can also be read together in fast and full-scan modes. Distinct positions keep separate citations, even inside one note. See [archive tests and limits](evaluation/archives.md). Both readings can still make the same mistake. A note may mention a topic without giving the requested detail. Check the citations for important facts.
 
 The application uses one chat model at a time. A separate experiment kept both readers and the vector model resident and chose the reader by candidate count. On the test Mac that required about 6.13 GiB of model allocations. A four-note question could still need three different sources. The dual-reader experiment stayed outside the application.
 

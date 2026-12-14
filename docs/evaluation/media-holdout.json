@@ -1,0 +1,8 @@
+[
+{"id":1,"lang":"zh","expected":["audio:1","audio:2"],"fast":{"ids":["audio:1","audio:2"],"ms":6125.2},"scan":{"ids":["audio:1","audio:2"],"ms":4806.5}},
+{"id":2,"lang":"en","expected":["pdf:2","pdf:3"],"fast":{"ids":["pdf:2","pdf:3"],"ms":3732.3},"scan":{"ids":["pdf:2","pdf:3"],"ms":1825.2}},
+{"id":3,"lang":"zh","expected":["audio:1","pdf:1"],"fast":{"ids":["audio:1","pdf:1"],"ms":5979.0},"scan":{"ids":["audio:1","pdf:1"],"ms":6112.4}},
+{"id":4,"lang":"en","expected":["audio:2","pdf:2"],"fast":{"ids":["audio:2","pdf:2"],"ms":4029.4},"scan":{"ids":["audio:2","pdf:2"],"ms":2299.7}},
+{"id":5,"lang":"zh","expected":["pdf:3"],"fast":{"ids":["pdf:3"],"ms":3685.2}},
+{"id":6,"lang":"en","expected":[],"fast":{"ids":[],"ms":1382.3}}
+]
