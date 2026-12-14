@@ -31,12 +31,13 @@ Run the commands sequentially. All use real local model calls. Do not run concur
 
 After reviewing the results, stop the dedicated test instance and retire its disposable database. Keep generated output outside the repository.
 
-## Phases 24–29 · Gallery, archives and evidence
+## Phases 24–30 · Gallery, archives and evidence
 
 Use the same disposable server and test environment above. Build the JAR and the matching web assets first. Configure [the media helpers](../../docs/media.md) for that server. The browser workflows below use no personal notes. Run them in sequence. Allow queued analysis to finish before timing model requests.
 
 ```sh
 node scripts/e2e/review.cjs
+node scripts/e2e/reader.cjs
 QA_AXE=1 QA_SHOTS="$QA_OUTPUT" node scripts/e2e/gallery.cjs
 node scripts/e2e/revisions.cjs
 node scripts/e2e/media.cjs
@@ -45,6 +46,7 @@ node scripts/e2e/attachment-pressure.cjs
 node scripts/attachment-report.mjs
 ```
 
+- The reader check uses the signed-in UI with controlled API fixtures and tour photos. It checks desktop and phone layouts, the original viewer, page navigation and correct positioning. Set `QA_OUTPUT` to capture the four README images.
 - The review test uses synthetic streamed responses against the local React bundle to exercise votes, changed sources, question language, cancellation and draft preservation.
 - The gallery test creates PNG files in the browser and checks reordering, covers, displayed originals, ownership and storage release. The revisions test checks stale edits and deletes in separate tabs.
 - The media test uses macOS speech synthesis and Chrome PDF export. It verifies a bilingual document, original downloads and playback at a transcript position. The citation test uses the local model to answer a new account's question and verify a highlighted quote and link to the correct page.
