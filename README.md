@@ -10,7 +10,7 @@ Memora is a self-hosted notebook for English and Simplified Chinese. Save a phot
 
 ## Try the product tour
 
-Build the independent bilingual [product site](web/showcase/README.md) with `cd web && npm ci --ignore-scripts && npm run site`. Open `web/target/site/index.html` in a browser. The tour uses fictional examples and local assets. The notebook runs separately.
+Build the independent bilingual [product site](web/showcase/README.md) with `cd web && npm ci --ignore-scripts && npm run site`. Open `web/target/site/index.html` in a browser. The tour uses fictional examples and local assets. The notebook runs separately. Select **Try the demo** for an editable guest notebook. [Run the local demo reader](web/showcase/README.md#phase-22--guest-notebook) for free-form AI questions.
 
 ## Quick start
 
@@ -65,6 +65,7 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 19 · OpenTelemetry and Tempo | Optional per-request timing with a local trace viewer. |
 | 20 · Release | Release candidate. See [validation and limitations](CHANGELOG.md). |
 | 21 · Product site | Independent bilingual website with a product tour and links to the source. |
+| 22 · Guest demo | Temporary edits and cited examples. An optional loopback-only reader selects evidence from sample notes. |
 
 ## Verification
 

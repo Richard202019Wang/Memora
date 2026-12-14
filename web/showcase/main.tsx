@@ -4,6 +4,7 @@ import { Brand, Locale, Icon, repo, useCopy } from './ui';
 import { Hero, Benefits, Stepper, Source } from './Story';
 import type { Entry } from './examples';
 import './site.css';
+import { Demo } from './Demo';
 
 function Engineering() {
   const t = useCopy();
@@ -137,9 +138,7 @@ function Site({ zh, toggle }: { zh: boolean; toggle: () => void }) {
       <main>
         <Hero open={read} />
         <Benefits />
-        <div id="demo">
-          <Stepper open={read} />
-        </div>
+        <Stepper open={read} />
         <Engineering />
       </main>
       <footer className="frame">
@@ -159,9 +158,16 @@ function Site({ zh, toggle }: { zh: boolean; toggle: () => void }) {
 }
 function Showcase() {
   const [zh, change] = useState(false);
+  const [demo, enter] = useState(location.hash === '#demo');
+  useEffect(() => {
+    const route = () => enter(location.hash === '#demo');
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
+  const Screen = demo ? Demo : Site;
   return (
     <Locale.Provider value={zh}>
-      <Site zh={zh} toggle={() => change(!zh)} />
+      <Screen zh={zh} toggle={() => change(!zh)} />
     </Locale.Provider>
   );
 }
