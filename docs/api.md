@@ -31,7 +31,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | DELETE | `/api/v1/imports/{id}` | Stop pending work. Already imported notes remain. |
 | POST | `/api/v1/memories` | Create a note with a title and content. Returns 201 and a Location header. |
 | GET | `/api/v1/memories` | List the signed-in user's 20 newest notes. |
-| GET | `/api/v1/profile/storage` | Original photo count, used bytes and the current per-account limit in bytes. |
+| GET | `/api/v1/profile/storage` | Distinct original counts for photos and all files, total bytes and per-account limit. |
 | GET, PUT | `/api/v1/profile/preferences` | Read or save the current account's `answerLanguage` (auto, en or zh). |
 | GET, POST | `/api/v1/assistant/feedback` | List your feedback or submit a rating or correction with source IDs. |
 | GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the current revision in the PUT body or as a DELETE query parameter. Conflicting edits return 409. |
@@ -43,6 +43,8 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | PUT | `/api/v1/memories/{id}` | Update the title and content. Multipart requests with an image replace the attachment. |
 | GET | `/api/v1/memories/{id}/image` | Read the owner’s original image bytes. |
 | DELETE | `/api/v1/memories/{id}` | Delete one note. Returns 204. |
+
+See [attachment routes, upload limits and response fields](attachments.md) for multipart saves, original file ranges, thumbnails, text segments and retry. A cited attachment has a source with an optional `origin` containing `attachmentId`, `kind`, `ordinal`, `position` and `name`. UI labels use one-based attachment numbers for images, one-based pages and paragraphs, or milliseconds from the start of a recording. Several citations may share a note ID. Corrections reference the parent note and its `revision`. Use `editRevision` for attachment edits.
 
 Text notes require a title. Multipart image uploads accept an omitted title and body. Titles accept up to 120 characters. The note body accepts up to 10,000 characters and may be empty for image notes. Use the multipart field `image` and optional `title`, `content`, and `language` (`en` or `zh`) to upload. Ordinary JSON edits preserve the image. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
 

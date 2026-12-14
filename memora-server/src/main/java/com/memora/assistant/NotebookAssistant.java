@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -43,7 +44,17 @@ class NotebookAssistant {
         }
     }
 
-    record Citation(long id, String title, String quote) {}
+    record Citation(long id, String title, String quote,
+                    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    NoteIndex.Origin origin) {
+        Citation(long id,String title,String quote) { this(id,title,quote,null); }
+    }
+    record SourceKey(long note, Long attachment, Integer ordinal) {
+        static SourceKey of(Citation source) {
+            return new SourceKey(source.id(),source.origin()==null ? null : source.origin().attachmentId(),
+                    source.origin()==null ? null : source.origin().ordinal());
+        }
+    }
     record Finding(String text, Citation source, @com.fasterxml.jackson.annotation.JsonIgnore boolean opened) {
         Finding(String text, Citation source) { this(withContext(text, source), source, false); }
 
@@ -148,11 +159,29 @@ class NotebookAssistant {
     private Answer baseline(String owner, String question, String language, Progress progress, boolean scanAll) {
         if (scanAll) return RequestMetrics.stage(Stage.FULL_SCAN, () -> scanAll(owner, question, language, progress));
         var hits = RequestMetrics.stage(Stage.RETRIEVAL, () -> index.retrieve(owner, question));
-        var key = hits.size() <= 8 ? new Question(owner, question, language, List.copyOf(hits)) : null;
+        var key = hits.size() <= 8 && hits.stream().noneMatch(h -> h.origin()!=null) ? new Question(owner, question, language, List.copyOf(hits)) : null;
         var cached = key == null ? null : recentAnswers.get(key);
         if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
         var ranked = RequestMetrics.stage(Stage.RANKING, () -> reranker == null ? hits : reranker.rank(question, hits));
         var answer = RequestMetrics.stage(Stage.READING, () -> {
+            if (groupReader && verifyShort && ranked.size() <= 10 && ranked.stream().noneMatch(NoteIndex.Hit::hasImage)
+                    && ranked.stream().anyMatch(h -> h.origin() != null)) {
+                // A second matched note should not force separate readings of a small archive.
+                var expanded = new ArrayList<NoteIndex.Hit>();
+                var archives = new LinkedHashSet<Long>();
+                for (var hit : ranked) if (hit.origin() != null) archives.add(hit.id());
+                for (var id : archives) {
+                    expanded.addAll(index.relatedSegments(owner, id));
+                    if (expanded.size() > 10) break;
+                }
+                ranked.stream().filter(h -> !archives.contains(h.id())).forEach(expanded::add);
+                if (expanded.size() <= 10 && ranked.stream().allMatch(h -> expanded.stream().anyMatch(
+                        p -> p.id() == h.id() && java.util.Objects.equals(h.origin(),p.origin())
+                                && h.excerpt().equals(p.excerpt())))) {
+                    var joint = readPositions(owner, question, language, expanded, progress);
+                    if (joint.isPresent()) return joint.get();
+                }
+            }
             var first = read(owner, question, language, ranked, progress);
             if (!groupReader || !verifyShort || !first.status().equals("insufficient")) return first;
             return checkOmissions(owner, question, language, ranked, progress, first);
@@ -181,17 +210,48 @@ class NotebookAssistant {
         return statements(owner, question, language, rest, progress, parts.get());
     }
 
+    // Several passages can have the same note ID. Labels belong to the current
+    // prompt only. Map them back to the original evidence before validating it.
+    private Optional<Answer> readPositions(String owner, String question, String language,
+                                           List<NoteIndex.Hit> hits, Progress progress) {
+        if (!groupReader || !verifyShort || hits.size()<2 || !fitsSharedContext(hits,question,true)
+                || hits.stream().noneMatch(h -> h.origin()!=null)
+                || hits.stream().anyMatch(h -> h.hasImage() || !ShortNoteReader.eligible(h.excerpt()))) {
+            return Optional.empty();
+        }
+        var aliases = new ArrayList<NoteIndex.Hit>();
+        for (var hit : hits) {
+            aliases.add(new NoteIndex.Hit(aliases.size()+1L,hit.title(),hit.excerpt()));
+        }
+        var votes = selectTogether(aliases,question);
+        if (votes.isEmpty()) return Optional.empty();
+        var results = new java.util.LinkedHashMap<SourceKey,Finding>();
+        for (int i=0;i<hits.size();i++) {
+            if (!votes.get().contains(i+1L)) continue;
+            var hit = hits.get(i);
+            var checked = statements(owner,question,language,List.of(hit),progress,Set.of(hit.id()));
+            for (var finding : checked.findings()) results.putIfAbsent(SourceKey.of(finding.source()),finding);
+        }
+        return Optional.of(finish(owner,results));
+    }
+
     private Answer scanAll(String owner, String question, String language, Progress progress) {
         long end = index.lastNoteId(owner);
         long id = 0;
         int ordinal = -1;
         int reviewed = 0;
-        var findings = new java.util.LinkedHashMap<Long, Finding>();
+        var findings = new java.util.LinkedHashMap<SourceKey, Finding>();
         while (id <= end) {
             var page = index.scanPage(owner, end, id, ordinal);
             if (page.isEmpty()) break;
             var hits = page.stream().map(NoteIndex.Passage::hit).toList();
-            readBatches(owner, question, language, hits, progress, findings, reviewed, false);
+            var joint = readPositions(owner,question,language,hits,progress);
+            if (joint.isPresent()) {
+                for (var f : joint.get().findings()) findings.putIfAbsent(SourceKey.of(f.source()),f);
+                if (progress!=null) progress.reviewed(reviewed+hits.size());
+            } else {
+                readBatches(owner, question, language, hits, progress, findings, reviewed, false);
+            }
             var last = page.getLast();
             id = last.hit().id();
             ordinal = last.ordinal();
@@ -210,10 +270,25 @@ class NotebookAssistant {
 
     private boolean current(String owner, Finding finding) {
         var source = finding.source();
-        return index.stillCurrent(owner, new NoteIndex.Hit(source.id(), source.title(), source.quote()));
+        return index.stillCurrent(owner, new NoteIndex.Hit(source.id(), source.title(), source.quote(), Double.NaN, List.of(), false, false, source.origin()));
     }
 
     private Answer read(String owner, String question, String language, List<NoteIndex.Hit> hits, Progress progress) {
+        // Source voting uses stable note IDs. Never put two attachments of the
+        // same note under one voting label, or discard one when folding results.
+        if (hits.stream().map(NoteIndex.Hit::id).distinct().count() < hits.size()) {
+            var pending = new ArrayList<>(hits);
+            var combined = new java.util.LinkedHashMap<SourceKey, Finding>();
+            while (!pending.isEmpty()) {
+                var seen = new HashSet<Long>();
+                var group = pending.stream().filter(hit -> seen.add(hit.id())).toList();
+                pending.removeAll(group);
+                for (var finding : read(owner,question,language,group,progress).findings()) {
+                    combined.putIfAbsent(SourceKey.of(finding.source()),finding);
+                }
+            }
+            return finish(owner,combined);
+        }
         if (verifyShort && !hits.isEmpty() && hits.stream().allMatch(NotebookAssistant::singleStatement)) {
             return verifiedStatements(owner, question, language, hits, progress);
         }
@@ -227,10 +302,10 @@ class NotebookAssistant {
         // is useful as an early passage before the model has checked the question.
         var leader = clearLeader(hits);
         if (leader != null && progress != null && index.stillCurrent(owner, leader)) {
-            progress.passage(new Citation(leader.id(), leader.title(), leader.excerpt()));
+            progress.passage(leader.cite(leader.excerpt()));
         }
         if (hits.size() <= 1) return readBatch(owner, question, language, hits, progress, true);
-        var findings = new java.util.LinkedHashMap<Long, Finding>();
+        var findings = new java.util.LinkedHashMap<SourceKey, Finding>();
         readBatches(owner, question, language, hits, progress, findings, 0, hits.size() == 2);
         return finish(owner, findings);
     }
@@ -246,10 +321,10 @@ class NotebookAssistant {
 
     private Answer statements(String owner, String question, String language, List<NoteIndex.Hit> hits,
                               Progress progress, Set<Long> accepted) {
-        var findings = new java.util.LinkedHashMap<Long, Finding>();
+        var findings = new java.util.LinkedHashMap<SourceKey, Finding>();
         for (var hit : hits) {
             if (!accepted.contains(hit.id())) continue;
-            var citation = new Citation(hit.id(), hit.title(), hit.excerpt());
+            var citation = hit.cite(hit.excerpt());
             var finding = new Finding(hit.excerpt(), citation);
             if (!matchesLanguage(hit, language)) {
                 // Preserve the original line if the language reader cannot substantiate a translation.
@@ -262,7 +337,7 @@ class NotebookAssistant {
                     }
                 }
             }
-            if (index.stillCurrent(owner, hit) && findings.putIfAbsent(hit.id(), finding) == null
+            if (index.stillCurrent(owner, hit) && findings.putIfAbsent(SourceKey.of(citation), finding) == null
                     && progress != null) progress.finding(finding);
         }
         return finish(owner, findings);
@@ -474,7 +549,7 @@ class NotebookAssistant {
         return accepted;
     }
 
-    private Answer finish(String owner, java.util.Map<Long, Finding> findings) {
+    private Answer finish(String owner, java.util.Map<SourceKey, Finding> findings) {
         var current = findings.values().stream().filter(f -> current(owner, f)).toList();
         return new Answer(current.isEmpty() ? "insufficient" : "answered", current);
     }
@@ -482,7 +557,7 @@ class NotebookAssistant {
     // Leave context for the question, instructions and generation. The same note can
     // have several passages in a full scan; give each a separate source field.
     private void readBatches(String owner, String question, String language, List<NoteIndex.Hit> hits,
-                             Progress progress, java.util.Map<Long, Finding> findings, int offset, boolean shortLookup) {
+                             Progress progress, java.util.Map<SourceKey, Finding> findings, int offset, boolean shortLookup) {
         for (int start = 0; start < hits.size();) {
             int end = start, bytes = 0;
             while (end < hits.size() && end - start < 4) {
@@ -493,7 +568,7 @@ class NotebookAssistant {
                 end++;
             }
             var batch = readBatch(owner, question, language, hits.subList(start, end), progress, shortLookup);
-            for (var f : batch.findings()) findings.putIfAbsent(f.source().id(), f);
+            for (var f : batch.findings()) findings.putIfAbsent(SourceKey.of(f.source()), f);
             if (progress != null) progress.reviewed(offset + end);
             start = end;
         }
@@ -511,7 +586,7 @@ class NotebookAssistant {
                 for (var hit : hits) {
                     if (selected.contains(hit)) {
                         if (index.stillCurrent(owner, hit))
-                            findings.add(new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt())));
+                            findings.add(new Finding(hit.excerpt(), hit.cite(hit.excerpt())));
                     } else if (hit.worthReview()) {
                         findings.addAll(reviewBriefFact(owner, question, language, hit).findings());
                     }
@@ -573,7 +648,7 @@ class NotebookAssistant {
                         // Require a second quote from the source alone, with no example in context.
                         String proof = supportingQuote(question, hit, quote);
                         if (proof != null && proof.contains(quote) && index.stillCurrent(owner, hit)) {
-                            findings.add(new Finding(quote, new Citation(hit.id(), hit.title(), proof)));
+                            findings.add(new Finding(quote, hit.cite(proof)));
                         }
                     } else {
                         findings.addAll(review.findings());
@@ -656,7 +731,7 @@ class NotebookAssistant {
         var supported = shortReader.supports(hit, question);
         if (supported == ShortNoteReader.Support.NO) return new Answer("insufficient", List.of());
         if (supported == ShortNoteReader.Support.YES && matchesLanguage(hit, language) && index.stillCurrent(owner, hit))
-            return new Answer("answered", List.of(new Finding(hit.excerpt(), new Citation(hit.id(), hit.title(), hit.excerpt()))));
+            return new Answer("answered", List.of(new Finding(hit.excerpt(), hit.cite(hit.excerpt()))));
         return reviewNumberedFact(owner, question, hit);
     }
 
@@ -704,7 +779,7 @@ class NotebookAssistant {
                 if (line >= 1 && line <= lines.size() && !answer.isEmpty()
                         && supportsNumbers(lines.get(line - 1), NUMBER.matcher(answer).results().map(java.util.regex.MatchResult::group).toList())
                         && index.stillCurrent(owner, hit)) {
-                    return new Answer("answered", List.of(new Finding(answer, new Citation(hit.id(), hit.title(), lines.get(line - 1)))));
+                    return new Answer("answered", List.of(new Finding(answer, hit.cite(lines.get(line - 1)))));
                 }
             } catch (tools.jackson.core.JacksonException ignored) {
                 // A truncated response has no trustworthy completed answer.
@@ -726,7 +801,7 @@ class NotebookAssistant {
             if (answer.isEmpty()) return null;
             for (String line : lines) {
                 if (hit.excerpt().contains(line) && line.contains(answer) && index.stillCurrent(owner, hit)) {
-                    return new Answer("answered", List.of(new Finding(answer, new Citation(hit.id(), hit.title(), line))));
+                    return new Answer("answered", List.of(new Finding(answer, hit.cite(line))));
                 }
             }
         } catch (tools.jackson.core.JacksonException ignored) {
@@ -763,7 +838,7 @@ class NotebookAssistant {
             String candidate = line.contains(answer) ? answer : answer.replaceFirst("[.。]$", "");
             if (!candidate.isBlank() && line.contains(candidate)
                     && (hit.excerpt().contains(line) || hit.title().equals(line)) && index.stillCurrent(owner, hit)) {
-                return new Answer("answered", List.of(new Finding(candidate, new Citation(hit.id(), hit.title(), line))));
+                return new Answer("answered", List.of(new Finding(candidate, hit.cite(line))));
             }
         }
         return null;
@@ -792,7 +867,7 @@ class NotebookAssistant {
     private Answer openItem(String owner, NoteIndex.Hit hit, String action) {
         if ((action.equals("OPEN_IMAGE") && !hit.hasImage()) || !index.stillCurrent(owner, hit))
             return new Answer("insufficient", List.of());
-        return new Answer("answered", List.of(new Finding(hit.title(), new Citation(hit.id(), hit.title(), hit.excerpt()), true)));
+        return new Answer("answered", List.of(new Finding(hit.title(), hit.cite(hit.excerpt()), true)));
     }
 
     static NoteIndex.Hit clearLeader(List<NoteIndex.Hit> hits) {
@@ -914,7 +989,7 @@ class NotebookAssistant {
                 if (quote == null) continue;
             }
             if (used.add(hit.id()) && index.stillCurrent(owner, hit)) {
-                findings.add(new Finding(answer, new Citation(hit.id(), hit.title(), quote)));
+                findings.add(new Finding(answer, hit.cite(quote)));
             }
         }
         return new Answer(findings.isEmpty() ? "insufficient" : "answered", findings);

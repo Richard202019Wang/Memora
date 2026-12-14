@@ -92,6 +92,8 @@ class AssistantController {
         var captions = new java.util.HashMap<Long, Caption>();
         var versions = new java.util.HashMap<Long, Long>();
         if (!answer.findings().isEmpty()) {
+            var located = answer.findings().stream().filter(f -> f.source().origin()!=null)
+                    .map(f -> f.source().id()).collect(java.util.stream.Collectors.toSet());
             var ids = answer.findings().stream().map(f -> f.source().id()).toList();
             db.sql("""
                     SELECT id,title,photo_description,alternate_language,alternate_title,alternate_description,content_revision
@@ -99,7 +101,7 @@ class AssistantController {
                     """).param("owner", owner).param("ids", ids).query(r -> {
                         long id = r.getLong(1);
                         versions.put(id, r.getLong(7));
-                        if (!r.getString(4).isEmpty()) captions.put(id, new Caption(id, r.getString(2),
+                        if (!located.contains(id) && !r.getString(4).isEmpty()) captions.put(id, new Caption(id, r.getString(2),
                                 r.getString(3), r.getString(4), r.getString(5), r.getString(6)));
                     });
         }

@@ -26,8 +26,25 @@ class NoteIndex {
     // Quantized CPU kernels can round a borderline match to either side of a cutoff.
     // The margin widens candidate review only; the source still has to answer the question.
     private static final double RECALL_MARGIN = 0.01;
-    record Note(long id, String title, String content, String ocrText, String description, boolean image) {}
-    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage, boolean supplementary) {
+    record Note(long id, String title, String content, String ocrText, String description, boolean image, long revision) {}
+    record Origin(long attachmentId, String kind, int ordinal, int position, String name) {}
+    private record Part(String text, Long attachmentId, Integer ordinal) {}
+    private static Origin origin(java.sql.ResultSet rs) throws java.sql.SQLException {
+        long key = rs.getLong("attachment_id");
+        if (rs.wasNull()) return null;
+        return new Origin(key,rs.getString("kind"),rs.getInt("segment_ordinal"),
+                rs.getInt("source_position"),rs.getString("attachment_name"));
+    }
+
+    record Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage,
+               boolean supplementary, Origin origin) {
+        Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines,
+            boolean hasImage, boolean supplementary) {
+            this(id,title,excerpt,similarity,evidenceLines,hasImage,supplementary,null);
+        }
+        NotebookAssistant.Citation cite(String quote) {
+            return new NotebookAssistant.Citation(id, title, quote, origin);
+        }
         Hit(long id, String title, String excerpt, double similarity, List<String> evidenceLines, boolean hasImage) {
             this(id, title, excerpt, similarity, evidenceLines, hasImage, false);
         }
@@ -170,42 +187,61 @@ class NoteIndex {
     }
 
     private boolean indexBatch(String owner) {
-        var notes = db.sql("SELECT id, title, content, ocr_text, photo_description, image_type IS NOT NULL "
+        var notes = db.sql("SELECT id, title, content, ocr_text, photo_description, image_type IS NOT NULL, content_revision "
                 + PENDING + " ORDER BY id LIMIT " + BATCH_SIZE)
                 .param("owner", owner).param("model", model)
-                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getBoolean(6))).list();
+                .query((rs, n) -> new Note(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getBoolean(6), rs.getLong(7))).list();
         boolean progressed = false;
         for (var note : notes) {
-            var parts = new ArrayList<>(split(note.content()));
-            parts.addAll(split(note.ocrText()));
-            parts.addAll(split(note.description()));
-            if (parts.isEmpty()) parts.add(note.title());
-            var vectors = embedPassages(parts.stream().map(p -> note.title() + "\n" + p).toList());
+            var parts = new ArrayList<Part>();
+            for (var text : split(note.content())) parts.add(new Part(text,null,null));
+            db.sql("""
+                    SELECT a.id,s.ordinal,s.excerpt FROM memory_attachments a
+                    JOIN attachment_segments s ON s.attachment_id=a.id
+                    WHERE a.owner_name=? AND a.memory_id=? ORDER BY a.ordinal,s.ordinal
+                    """).params(owner,note.id()).query((rs,n) ->
+                    new Part(rs.getString(3),rs.getLong(1),rs.getInt(2))).list().forEach(segment -> {
+                for (var text : split(segment.text()))
+                    parts.add(new Part(text,segment.attachmentId(),segment.ordinal()));
+            });
+            boolean hasSegments = parts.stream().anyMatch(p -> p.attachmentId()!=null);
+            if (!hasSegments) {
+                for (var text : split(note.ocrText())) parts.add(new Part(text,null,null));
+                for (var text : split(note.description())) parts.add(new Part(text,null,null));
+            }
+            if (parts.isEmpty()) parts.add(new Part(note.title(),null,null));
+            var vectors = embedPassages(parts.stream().map(p -> note.title() + "\n" + p.text()).toList(), note);
+            if (vectors.size() != parts.size()) continue;
             // Generate outside the lock. Publish only if this exact note still exists.
             boolean published = Boolean.TRUE.equals(transactions.execute(tx -> {
-                var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? AND ocr_text=? AND photo_description=? FOR UPDATE")
-                        .params(note.id(), owner, note.title(), note.content(), note.ocrText(), note.description()).query(Long.class).optional();
+                var unchanged = db.sql("SELECT id FROM memories WHERE id=? AND owner_name=? AND title=? AND content=? AND ocr_text=? AND photo_description=? AND content_revision=? FOR UPDATE")
+                        .params(note.id(), owner, note.title(), note.content(), note.ocrText(), note.description(), note.revision()).query(Long.class).optional();
                 if (unchanged.isEmpty()) return false;
                 db.sql("DELETE FROM note_chunks WHERE memory_id=?").param(note.id()).update();
                 for (int i = 0; i < parts.size(); i++) {
-                    String excerpt = parts.get(i);
+                    String excerpt = parts.get(i).text();
                     String lines = json.writeValueAsString(PreparedAnswers.evidenceLines(note.title(), excerpt));
-                    db.sql("INSERT INTO note_chunks (memory_id, ordinal, model, excerpt, embedding, answer_lines) VALUES (?,?,?,?,CAST(? AS vector),?)")
-                            .params(note.id(), i, model, excerpt, vector(vectors.get(i)), lines).update();
+                    db.sql("INSERT INTO note_chunks (memory_id, ordinal, model, excerpt, embedding, answer_lines, attachment_id, segment_ordinal) VALUES (?,?,?,?,CAST(? AS vector),?,?,?)")
+                            .params(note.id(), i, model, excerpt, vector(vectors.get(i)), lines, parts.get(i).attachmentId(), parts.get(i).ordinal()).update();
                 }
                 return true;
             }));
             if (!published) continue;
             progressed = true;
-            if (!note.image()) shortReader.prepare(owner, note.id(), note.title(), note.content());
+            if (!note.image() && !hasSegments) shortReader.prepare(owner, note.id(), note.title(), note.content());
         }
         return progressed && notes.size() == BATCH_SIZE;
     }
 
-    private List<float[]> embedPassages(List<String> passages) {
+    private List<float[]> embedPassages(List<String> passages, Note note) {
         var vectors = new ArrayList<float[]>(passages.size());
         // Give a waiting lookup a turn between small background requests.
         for (int start = 0; start < passages.size(); start += 2) {
+            // A large document can finish indexing after another file on the same
+            // note was processed. Stop stale work early and retry the latest revision.
+            if (start > 0 && start % 12 == 0 && !db.sql(
+                    "SELECT EXISTS(SELECT 1 FROM memories WHERE id=? AND content_revision=?)")
+                    .params(note.id(), note.revision()).query(Boolean.class).single()) return List.of();
             shortReader.awaitBackgroundTurn();
             var batch = passages.subList(start, Math.min(start + 2, passages.size()));
             embeddingSlot.lock();
@@ -298,22 +334,27 @@ class NoteIndex {
         var han = terms.stream().filter(s -> Character.UnicodeScript.of(s.codePointAt(0)) == Character.UnicodeScript.HAN).toList();
         var hits = Call.SEARCH.trace(() -> db.sql("""
                 WITH scores AS (
-                    SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines, m.image_type IS NOT NULL AS has_image,
+                    SELECT m.id, m.title, c.ordinal, c.excerpt, c.answer_lines,
+                      coalesce(a.kind='image', m.image_type IS NOT NULL AND c.attachment_id IS NULL) AS has_image,
+                      c.attachment_id,c.segment_ordinal,a.kind,a.name AS attachment_name,
+                      CASE WHEN a.kind='image' THEN a.ordinal+1 ELSE s.position END AS source_position,
                       1 - (c.embedding <=> CAST(:vector AS vector)) AS semantic,
-                      ts_rank_cd(to_tsvector('english', concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description)),
+                      ts_rank_cd(to_tsvector('english', concat_ws(' ', m.title, c.excerpt, coalesce(a.alternate_title,m.alternate_title), coalesce(a.alternate_description,''))),
                                  websearch_to_tsquery('english', :words)) AS lexical,
                       (SELECT count(*) FROM regexp_split_to_table(:grams, ' ') g
-                       WHERE g <> '' AND strpos(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description), g) > 0) AS overlap,
-                      strpos(lower(concat_ws(' ', m.title, c.excerpt, m.alternate_title, m.alternate_description)), lower(:question)) > 0 AS exact
+                       WHERE g <> '' AND strpos(concat_ws(' ', m.title, c.excerpt, coalesce(a.alternate_title,m.alternate_title), coalesce(a.alternate_description,'')), g) > 0) AS overlap,
+                      strpos(lower(concat_ws(' ', m.title, c.excerpt, coalesce(a.alternate_title,m.alternate_title), coalesce(a.alternate_description,''))), lower(:question)) > 0 AS exact
                     FROM memories m JOIN note_chunks c ON c.memory_id=m.id
+                    LEFT JOIN memory_attachments a ON a.id=c.attachment_id AND a.memory_id=m.id AND a.owner_name=m.owner_name
+                    LEFT JOIN attachment_segments s ON s.attachment_id=a.id AND s.ordinal=c.segment_ordinal
                     WHERE m.owner_name=:owner AND c.model=:model
                 ), ranked AS (
                     SELECT *, semantic + least(lexical, 0.22) + least(overlap * 0.04, 0.2) + CASE WHEN exact THEN 0.25 ELSE 0 END AS score
                     FROM scores
                 ), best AS (
-                    SELECT DISTINCT ON (id) * FROM ranked
+                    SELECT DISTINCT ON (id,attachment_id) * FROM ranked
                     WHERE semantic >= 0.45 - :margin OR lexical > 0 OR overlap > 0 OR exact
-                    ORDER BY id, score DESC, ordinal
+                    ORDER BY id, attachment_id, score DESC, ordinal
                 ), anchors AS (
                     SELECT * FROM best ORDER BY score DESC,id LIMIT 5
                 ), other_script AS (
@@ -352,11 +393,11 @@ class NoteIndex {
                     UNION ALL SELECT *, true FROM extra
                     UNION ALL SELECT *, true FROM nearest
                 )
-                SELECT id,title,excerpt,semantic,answer_lines,has_image,supplementary FROM candidates ORDER BY score DESC,id
+                SELECT id,title,excerpt,semantic,answer_lines,has_image,supplementary,attachment_id,segment_ordinal,kind,attachment_name,source_position FROM candidates ORDER BY score DESC,id
                 """).param("margin", RECALL_MARGIN).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
-                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7))).list());
+                        rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7),origin(rs))).list());
         log.debug("Recall retrieval: embedding={}ms, ranking={}ms, candidates={}",
                 (vectorReady - start) / 1_000_000, (System.nanoTime() - vectorReady) / 1_000_000, hits.size());
         return hits;
@@ -371,17 +412,40 @@ class NoteIndex {
 
     List<Passage> scanPage(String owner, long lastId, long afterId, int afterOrdinal) {
         return db.sql("""
-                SELECT m.id,c.ordinal,m.title,c.excerpt,c.answer_lines,m.image_type IS NOT NULL
+                SELECT m.id,c.ordinal,m.title,c.excerpt,c.answer_lines,
+                    coalesce(a.kind='image',m.image_type IS NOT NULL AND c.attachment_id IS NULL),
+                    c.attachment_id,c.segment_ordinal,a.kind,a.name AS attachment_name,
+                    CASE WHEN a.kind='image' THEN a.ordinal+1 ELSE s.position END AS source_position
                 FROM memories m JOIN note_chunks c ON c.memory_id=m.id
+                    LEFT JOIN memory_attachments a ON a.id=c.attachment_id AND a.memory_id=m.id AND a.owner_name=m.owner_name
+                    LEFT JOIN attachment_segments s ON s.attachment_id=a.id AND s.ordinal=c.segment_ordinal
                 WHERE m.owner_name=? AND c.model=? AND m.id<=? AND (m.id,c.ordinal)>(?,?)
                 ORDER BY m.id,c.ordinal LIMIT 16
                 """).params(owner, model, lastId, afterId, afterOrdinal).query((rs,n) ->
                 new Passage(rs.getInt(2), new Hit(rs.getLong(1), rs.getString(3), rs.getString(4), 0,
                         rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)),
-                        rs.getBoolean(6), true))).list();
+                        rs.getBoolean(6), true, origin(rs)))).list();
+    }
+
+    // When a short document is the only match, read its positions together.
+    // The caller keeps the ranked path if even one passage exceeds the budget.
+    List<Hit> relatedSegments(String owner, long id) {
+        return scanPage(owner,id,id,-1).stream().map(Passage::hit).toList();
     }
 
     boolean stillCurrent(String owner, Hit hit) {
+        if (hit.origin()!=null) {
+            Origin source = hit.origin();
+            return db.sql("""
+                    SELECT EXISTS(SELECT 1 FROM memories m
+                        JOIN memory_attachments a ON a.memory_id=m.id AND a.owner_name=m.owner_name
+                        JOIN attachment_segments s ON s.attachment_id=a.id
+                        WHERE m.owner_name=? AND m.id=? AND m.title=? AND a.id=? AND s.ordinal=?
+                        AND (CASE WHEN a.kind='image' THEN a.ordinal+1 ELSE s.position END)=?
+                        AND strpos(s.excerpt,?)>0)
+                    """).params(owner,hit.id(),hit.title(),source.attachmentId(),source.ordinal(),
+                            source.position(),hit.excerpt()).query(Boolean.class).single();
+        }
         return db.sql("""
                 SELECT EXISTS(SELECT 1 FROM memories WHERE owner_name=? AND id=? AND title=?
                        AND (strpos(content, ?) > 0 OR strpos(ocr_text, ?) > 0 OR strpos(photo_description, ?) > 0 OR title=?))

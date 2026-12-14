@@ -23,6 +23,9 @@ class ImageMigrationTests {
             }
             jdbc.sql("INSERT INTO memories(owner_name,title,content) VALUES ('b','Title','Body')").update();
             config.target("19").load().migrate();
+            assertEquals(2, jdbc.sql("SELECT COUNT(*) FROM image_originals").query(Integer.class).single());
+            config.target("20").load().migrate();
+            assertEquals(3, jdbc.sql("SELECT COUNT(*) FROM memory_attachments WHERE is_cover").query(Integer.class).single());
             var service = new MemoryService(jdbc, event -> {}, 0);
             assertEquals(2, service.recent("a").size());
             assertEquals(2, service.recent("b").size());
