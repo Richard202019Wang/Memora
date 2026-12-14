@@ -1,0 +1,22 @@
+Memora showcase
+
+Photographs courtesy of the following photographers under the Unsplash License
+https://unsplash.com/license
+
+fuji.webp · Fabio Montello
+https://unsplash.com/photos/Y0A9rXbn4x0
+street.webp · Bhanu Singh
+https://unsplash.com/photos/83OwrSjF7iE
+sushi.webp · Christopher Chung
+https://unsplash.com/photos/Avi5cKHSLw8
+
+clay.webp · Tuan Nguyen
+https://unsplash.com/photos/_fxvuMucGDs
+coffee.webp · Umit Okan
+https://unsplash.com/photos/zFfRIpn0tUo
+shop.webp · PJH
+https://unsplash.com/photos/gHH7hlk3f9o
+
+Photos illustrate a fictional notebook. Captions, venues and events belong to the example.
+For font credits, see caveat-license.txt, fraunces-license.txt and dm-sans-license.txt.
+GitHub mark identifies links to GitHub.
