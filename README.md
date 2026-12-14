@@ -4,7 +4,7 @@
 
 **Find the original behind an answer.** Memora is a bilingual, self-hosted AI notebook built by [Richard Wang](https://github.com/Richard202019Wang). Ask where a photograph was taken or what a meeting decided. Open the matching photo, PDF page, recording timestamp or saved paragraph to check the answer.
 
-**[Try the live demo](https://richard202019wang.github.io/Memora/#demo)** · [Product tour](https://richard202019wang.github.io/Memora/) · [Engineering](#engineering) · [Evaluation](docs/evaluation/README.md) · [Run locally](#quick-start) · [Releases](https://github.com/Richard202019Wang/Memora/releases)
+**[Try the live demo](https://richard202019wang.github.io/Memora/#demo)** · [Product tour](https://richard202019wang.github.io/Memora/) · [Engineering](#engineering) · [Evaluation](docs/evaluation/README.md) · [Run locally](#quick-start) · [Releases](https://github.com/Richard202019Wang/Memora/releases) · [RC2 checks](docs/rc2.md)
 
 ![The signed-in web reader with an example Mount Fuji question, two citations and the selected photograph](docs/images/reader-desktop.png)
 

@@ -1,6 +1,12 @@
 # Release notes
 
-## Unreleased
+## 1.0.0-rc.2 · December 14, 2026
+
+[Open the product tour](https://richard202019wang.github.io/Memora/) · [Try the sample notebook](https://richard202019wang.github.io/Memora/#demo) · [Upgrade guide](docs/attachments.md#upgrade-backup-and-verification)
+
+Phase 30 brings the source reader to the signed-in web app. A wide screen keeps the selected note alongside the answer. On mobile, tap a citation to open a sheet. Swipe between photographs, inspect an original, select a PDF page or start playback from a transcript position. The editor supports touch reordering and numbered position controls.
+
+Phase 31 publishes the bilingual product tour and interactive guest notebook on GitHub Pages. The guest build uses fictional data and runs without a private server. The [release checks](docs/rc2.md) describe the coverage and remaining limitations.
 
 - The assistant now offers a separate second reading, one-click web ratings, and a bounded check when short notes were missed. A written correction is optional.
 - Phases 24–29 add [ordered private attachments](docs/attachments.md), local PDF and audio extraction, optional public article capture, and citations that can open a particular attachment segment. The full editing and playback experience is available on desktop and mobile web.
@@ -8,7 +14,7 @@
 
 - Phase 21 adds the bilingual [Memora tour](web/showcase/README.md), source links and locally bundled illustrations and photos.
 - Phase 22 adds a temporary guest notebook with 13 fictional examples, clickable original sources and an optional local Ollama reader. Guest changes stay separate from the private notebook.
-- Phase 23 adds an interactive engineering guide, [architecture diagrams](docs/architecture.md), [reader results](docs/evaluation/README.md) with reproducible scoring, and a single-file HTML export. No private database migrations or server configuration changes are required.
+- Phase 23 adds an interactive engineering guide, [architecture diagrams](docs/architecture.md), [reader results](docs/evaluation/README.md) with reproducible scoring, and a single-file HTML export. The product tour itself works without a database.
 
 ## 1.0.0-rc.1 · December 12, 2026
 
