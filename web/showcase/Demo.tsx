@@ -131,7 +131,6 @@ function Ask({ notes, edited, open }: { notes: Entry[]; edited: boolean; open: (
         ) : (
           <button key="send" className="btn dark" disabled={!question.trim()}>
             {live ? t('Ask', '提问') : t('Search', '搜索')}
-            <Icon name="arrow" size={17} />
           </button>
         )}
       </form>
@@ -190,7 +189,6 @@ function Ask({ notes, edited, open }: { notes: Entry[]; edited: boolean; open: (
                   <b>{note.title}</b>
                   {note.body}
                 </span>
-                <Icon name="out" size={17} />
               </button>
             ))}
           </div>
@@ -379,7 +377,6 @@ function Board({
               {!n.image && <span>{n.body}</span>}
               <small>
                 {n.date}
-                <Icon name="out" size={15} />
               </small>
             </button>
           );

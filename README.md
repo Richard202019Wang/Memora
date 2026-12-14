@@ -2,13 +2,22 @@
 
 [![Verify Memora](https://github.com/Richard202019Wang/Memora/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Richard202019Wang/Memora/actions/workflows/verify.yml)
 
-**A private AI notebook for English and Simplified Chinese.** Save a photo, a voice memo or a thought. Ask in your own words, open the source and correct a missed citation. The private notebook runs on your computer.
+**Find the original behind an answer.** Memora is a bilingual, self-hosted AI notebook built by [Richard Wang](https://github.com/Richard202019Wang). Ask where a photograph was taken or what a meeting decided. Open the matching photo, PDF page, recording timestamp or saved paragraph to check the answer.
 
-Built by [Richard Wang](https://github.com/Richard202019Wang) · [Try the demo](#try-the-demo) · [Engineering](#engineering) · [Reader results](docs/evaluation/README.md) · [Run the notebook](#quick-start) · [Roadmap](#development-roadmap)
+**[Try the live demo](https://richard202019wang.github.io/Memora/#demo)** · [Product tour](https://richard202019wang.github.io/Memora/) · [Engineering](#engineering) · [Evaluation](docs/evaluation/README.md) · [Run locally](#quick-start) · [Releases](https://github.com/Richard202019Wang/Memora/releases)
 
-[![Memora homepage with a photo, checklist and an answer linking to two source notes](docs/images/showcase.png)](web/showcase/README.md)
+![The signed-in web reader with an example Mount Fuji question, two citations and the selected photograph](docs/images/reader-desktop.png)
+
+*The private React client, shown with fictional data from the [browser fixture](scripts/e2e/reader.cjs). [Photo credits](web/showcase/credits.txt).*
 
 ## Try the demo
+
+Open the [guest notebook](https://richard202019wang.github.io/Memora/#demo) without signing in. Choose the Tokyo sushi question, open both sources, then edit a sample note and search for the changed words. Switch between English and Simplified Chinese.
+
+The static demo contains 13 fictional notes. Guided questions use labeled example answers. Other queries search the text in your browser. Changes disappear on reload. The private server, live Ollama inference, uploads and accounts stay on your own machine.
+
+<details>
+<summary>Build the tour or open a portable copy</summary>
 
 From this checkout, build the [independent product tour](web/showcase/README.md) with Node 24 and npm. The tour needs no account, database or GPU.
 
@@ -25,20 +34,42 @@ On other platforms, open `web/target/Memora.html` in a browser. The file contain
 
 The single file offers labeled examples and text search. To ask free-form questions with a local model, start Ollama with `qwen3:4b-instruct` installed, run `npm run preview -- --ai` in `web/` after building, then open [the local demo](http://127.0.0.1:4173/#demo) on that computer. The preview quotes selected sample notes. See [how the two modes differ](web/showcase/README.md#phase-22--guest-notebook) and [photo credits](web/showcase/credits.txt).
 
+</details>
+
 ## Engineering
+
+| What was tested | Result | What the result measures |
+| --- | --- | --- |
+| [Local AI evidence selection](docs/evaluation/README.md) | 149/162 exact sets | 4B reader on fixed synthetic candidates. The 1.075 s median covers selection only. |
+| [Attachment concurrency](docs/evaluation/archives.md) | 72/72 files matched, 72/72 foreign reads denied | Six workers, two accounts and 24 notes. One of six competing edits committed. |
+| [Kubernetes worker lab](docs/cluster.md) | 640/640 notes verified | Two worker pods processed 32 synthetic batches in a disposable environment. |
+
+Explore [the architecture](docs/architecture.md), [interactive request flows](https://richard202019wang.github.io/Memora/#engineering) and [benchmark cases](https://richard202019wang.github.io/Memora/#benchmarks).
 
 | Area | Question to explore | Implementation |
 | --- | --- | --- |
-| Frontend | How does a streamed answer become a citation you can open and edit? | [React and TypeScript](web/README.md) · [Stream](web/src/assistant/stream.ts) · [Corrections](web/src/assistant/CorrectionEditor.tsx) |
+| Frontend | How does a streamed answer become a citation you can open and edit? | [Source reader](web/src/assistant/SourceReader.tsx) · [Stream](web/src/assistant/stream.ts) · [Corrections](web/src/assistant/CorrectionEditor.tsx) |
 | Java backend | Can two notes share one original and still have independent histories? | [Spring Boot](memora-server/src/main/java/com/memora/memory/MemoryService.java) · [Image store](memora-server/src/main/java/com/memora/memory/ImageStore.java) · [PostgreSQL keys](memora-server/src/main/resources/db/postgresql/V17__shared_image_originals.sql) |
 | AI and retrieval | If search finds both sources, why can an answer still omit one? | [Retrieval](memora-server/src/main/java/com/memora/assistant/NoteIndex.java) · [Group reader](memora-server/src/main/java/com/memora/assistant/ShortNoteReader.java) · [Failure cases](docs/evaluation/README.md#read-the-failures) |
 | Infrastructure | Where did 3.30 seconds go, and how do two workers share an import queue? | [Trace in Grafana](docs/tracing.md#worked-example) · [Worker](memora-server/src/main/java/com/memora/batch/BatchWorker.java) · [Kubernetes lab](docs/cluster.md) |
 
-The [architecture guide](docs/architecture.md) maps the runtime, data relationships and one question from request to citation. The [162-question replay](docs/evaluation/README.md) compares three readers using identical synthetic candidates. The default 4B reader matched **149 of 162** exact source sets, including **62 of 72** multi-source cases. Its median evidence selection time was **1.075 s** on a 16 GB M1 Pro. End-to-end latency includes additional work. [Recompute the tables](docs/evaluation/README.md#how-to-audit-the-result) without downloading models.
+A full scan recovered missed notes but also introduced eight unrelated citations on a separate 20-question test. Memora keeps the first answer visible and shows a separate review on request. [Compare the tradeoffs](docs/evaluation/archives.md).
+
+## On a phone
+
+The [mobile web app](docs/phone.md) uses the same React client. Tap a source to open a sheet, swipe through photos, or select a page to inspect the highlighted passage. The private gateway requires the Mac and phone to share a trusted network. The separate [Expo client](mobile/README.md) is a preview.
+
+<p>
+  <img src="docs/images/reader-question.png" width="31%" alt="Question and two sources on the mobile web app">
+  <img src="docs/images/reader-mobile.png" width="31%" alt="The selected photo and thumbnails in a sheet">
+  <img src="docs/images/reader-pdf.png" width="31%" alt="Page two selected in an example document">
+</p>
+
+*Chrome touch emulation with sample data. Physical iPhone acceptance is still pending.*
 
 ## The private notebook
 
-**Updating from v1.0.0-rc.1?** Stop older writers and verify a private backup before the first launch. This branch applies [attachment migrations V20–V22](docs/attachments.md). New imports can keep their originals. Older extracted text survives, but discarded originals cannot be recreated automatically.
+**Updating from v1.0.0-rc.1?** Stop older writers and verify a private backup before the first launch. The current server applies [attachment migrations V20–V22](docs/attachments.md). New imports can keep their originals. Older extracted text survives, but discarded originals cannot be recreated automatically.
 
 In the signed-in web app, [add multiple photos, PDF files, audio or public articles](docs/media.md) to a note. Follow an answer to an image, page, timestamp or paragraph. **Check for more** keeps the previous answer for comparison without asking you to write a correction. The guest tour remains separate.
 
@@ -58,7 +89,7 @@ cd Memora
 
 1. Open [Memora](http://127.0.0.1:8080/) and register with `demo@example.test`. Read the verification code in the [local test inbox](http://127.0.0.1:18025/). Anyone on the host can read this inbox. Use synthetic data.
 2. Save a note titled **Ceramics class** with the text “The Saturday pottery workshop starts at 11 am in Studio 4.”
-3. When the local models finish loading, open **Ask Memora** and ask “When is my pottery workshop?” Check the citation with **Open note**.
+3. When the local models finish loading, open **Ask Memora** and ask “When is my pottery workshop?” Select the source card to inspect the original.
 4. Stop the server with Control-C. For everyday use, set up [email delivery](docs/using-memora.md#email-verification) and run `./start.sh` or double-click **Start Memora.command**. Existing installations with real SMTP settings should skip the Mailpit demo.
 
 The first run needs internet access for dependencies, images, OCR packs and several GB of model weights. The launcher creates a private `.env`, starts PostgreSQL, prepares Ollama, builds the web client into the Spring Boot JAR and applies Flyway migrations. Keep the Mac awake while using it from your phone.
@@ -107,8 +138,10 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 27 · Voice | Uploaded recordings and timestamped local transcripts with playback. |
 | 28 · Article capture | Optional capture of public readable text, preview, recurring terms and paragraph links. |
 | 29 · Evidence | Preserve attachment positions across retrieval and display separate review results. [Source selection, timing and stress tests](docs/evaluation/archives.md) |
+| 30 · Source reader | Desktop side panel, mobile sheets, photo swipes, attachment ordering and PDF page selection. |
+| 31 · Portfolio | [Public product tour](https://richard202019wang.github.io/Memora/), interactive demo, implementation links and measured results. |
 
-The tour and guest notebook can be built locally. Public hosting, a custom domain and remote access to the private notebook remain separate decisions.
+The public site serves a static tour and guest demo only. A custom domain and remote access to a private notebook remain separate deployment decisions.
 
 ## Verification
 

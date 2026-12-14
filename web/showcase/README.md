@@ -1,5 +1,9 @@
 # Phase 21 · Product website
 
+[Public tour](https://richard202019wang.github.io/Memora/) · [Open the guest notebook](https://richard202019wang.github.io/Memora/#demo)
+
+Only the generated static files from `web/target/site` are published on the `gh-pages` branch. Rebuild and publish that branch after changing the tour. No application data, server binary or runtime configuration belongs there.
+
 From `web/` run `npm ci --ignore-scripts` and `npm run site` with Node 24. Open `target/Memora.html` for a single-file copy, or serve just `target/site` on an independent origin. All assets are relative, including the font licenses and [photo credits](credits.txt). No remote script, font, analytics provider or private API is needed. Source links open GitHub.
 
 The public build offers a quick start. The local preview at 127.0.0.1 can open the existing private notebook on port 8080. There is no automatic connection between the two sites. Keep the notebook, development tools and diagnostics private.

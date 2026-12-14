@@ -17,6 +17,8 @@ flowchart LR
     App -->|optional| Rank["BGE reranker"]
     Workers["Background workers"] --> Store
     Workers --> OCR["Tesseract OCR"]
+    Workers --> Media["PDFKit and Whisper"]
+    Workers -->|article requested| Article["Article text capture"]
   end
   App --> Models["Local Ollama"]
   Workers --> Models
@@ -27,7 +29,8 @@ flowchart LR
   end
   App -. OpenTelemetry .-> Tempo
   subgraph Preview["Independent product tour"]
-    Guest["Guest browser"] -->|optional| PreviewAPI["Local preview on 4173"]
+    Pages["GitHub Pages"] -->|static samples| Guest["Guest browser"]
+    Guest -->|local build only| PreviewAPI["Local preview on 4173"]
   end
   PreviewAPI -->|sample text| Models
 ```
@@ -44,7 +47,10 @@ This diagram selects the relationships used by capture, search, corrections and 
 erDiagram
     accounts ||--o{ memories : owns
     accounts ||--o{ image_originals : stores
-    image_originals |o--o{ memories : illustrates
+    image_originals |o--o{ memory_attachments : supplies
+    memories ||--o{ memory_attachments : contains
+    memory_attachments ||--o{ attachment_segments : yields
+    attachment_segments |o--o{ note_chunks : grounds
     memories ||--o{ note_chunks : indexes
     accounts ||--o{ answer_feedback : records
     answer_feedback ||--o{ feedback_sources : references
@@ -58,6 +64,8 @@ erDiagram
 - **Index.** PostgreSQL keys each chunk by note ID and ordinal. Each stores the model, excerpt and 1,024-dimensional embedding. A change to indexed text invalidates the affected chunks in the update transaction. [NoteIndex](../memora-server/src/main/java/com/memora/assistant/NoteIndex.java) prepares the next version.
 - **Corrections.** Deleting a note nulls its reference in the feedback record. A missing or changed source makes a linked correction stale. [FeedbackMatcher](../memora-server/src/main/java/com/memora/assistant/FeedbackMatcher.java) checks whether a new wording asks for the same information. Corrections belong to the account and leave model weights unchanged.
 - **Imports.** [BatchImports](../memora-server/src/main/java/com/memora/batch/BatchImports.java) stores a receipt keyed by owner and request UUID. [BatchWorker](../memora-server/src/main/java/com/memora/batch/BatchWorker.java) claims available work with `FOR UPDATE SKIP LOCKED`. A note write and removal of its staged copy commit together. A second worker can process a different batch. See [retry and recovery](batches.md).
+
+[V20–V22](attachments.md) give each attachment an ID and each searchable passage an ordinal. The server checks the note owner and evidence revision before returning a position. A [React source reader](../web/src/assistant/SourceReader.tsx) shows the matching attachment and flags a changed revision. Editing uses a separate version so an OCR job cannot invalidate a draft by itself.
 
 ## Trace one question through RAG
 
