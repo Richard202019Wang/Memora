@@ -30,6 +30,7 @@ jobs:
           npm test --prefix web
           npm run site --prefix web
           node --experimental-strip-types scripts/e2e/guest-reader.mjs
+          node scripts/attachment-report.mjs
       - name: Check static resources and scripts
         run: ./scripts/check-client.sh
       - name: Validate local services and monitoring configuration

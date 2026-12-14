@@ -1,5 +1,7 @@
 # Which reader should run on a 16 GB Mac?
 
+For the later archive and feedback experiments, see [Which sources should the assistant show?](archives.md).
+
 [Architecture](../architecture.md) · [One complete request](../phase-3-recall.md) · [Recorded selections](reader-results.json) · [Scoring code](../../web/showcase/metrics.ts)
 
 **Decision.** Keep Qwen3 4B Instruct for the default short-note reader. Qwen3 8B recovered three additional required citations at the cost of eleven more unrelated citations and about twice the median reading time. A separate entailment check discarded 44 required citations. A missing source can change the answer to a question with two parts.

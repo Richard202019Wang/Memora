@@ -31,6 +31,26 @@ Run the commands sequentially. All use real local model calls. Do not run concur
 
 After reviewing the results, stop the dedicated test instance and retire its disposable database. Keep generated output outside the repository.
 
+## Phases 24–29 · Gallery, archives and evidence
+
+Use the same disposable server and test environment above. Build the JAR and the matching web assets first. Configure [the media helpers](../../docs/media.md) for that server. The browser workflows below use no personal notes. Run them in sequence. Allow queued analysis to finish before timing model requests.
+
+```sh
+node scripts/e2e/review.cjs
+QA_AXE=1 QA_SHOTS="$QA_OUTPUT" node scripts/e2e/gallery.cjs
+node scripts/e2e/revisions.cjs
+node scripts/e2e/media.cjs
+node scripts/e2e/archive-citations.cjs
+node scripts/e2e/attachment-pressure.cjs
+node scripts/attachment-report.mjs
+```
+
+- The review test uses synthetic streamed responses against the local React bundle to exercise votes, changed sources, question language, cancellation and draft preservation.
+- The gallery test creates PNG files in the browser and checks reordering, covers, displayed originals, ownership and storage release. The revisions test checks stale edits and deletes in separate tabs.
+- The media test uses macOS speech synthesis and Chrome PDF export. It verifies a bilingual document, original downloads and playback at a transcript position. The citation test uses the local model to answer a new account's question and verify a highlighted quote and link to the correct page.
+- The pressure test submits 24 notes across two new accounts with six workers. It checks 72 originals and denied reads, a concurrent edit and storage release. It measures save latency only.
+- The report command verifies the [recorded selections](../../docs/evaluation/archives.md) offline. It does not issue new queries.
+
 ## Recorded Phase 9 run
 
 On December 12, 2026, the V16 preview ran on an M1 Pro with 16 GB of unified memory. The local stack used Qwen3 4B Instruct, Qwen3 Embedding 0.6B and BGE. The web test passed all 19 groups in Chrome 158. It included touch emulation at 390px, a 320px layout check, a 1440px desktop view and generated PNG fixtures. Across 30 captured states, axe-core 4.10.3 reported no automated violations for the configured tags. The packaged build also checked exact per-account image usage and competing correction creates, edits and deletes. Native phone behavior and assistive technology still need manual testing.

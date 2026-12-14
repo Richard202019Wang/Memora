@@ -8,7 +8,7 @@ Search across the account's notes, including older entries, OCR and photo captio
 
 Select the heart on a card to save a favorite across devices on the same account. A favorite changes neither the text nor the content revision, so a citation or correction remains valid. The board previews task lines such as `- [ ] Camera` and `- [x] Film`. Edit the note to change them. It renders user text literally.
 
-Flyway V19 adds two flags to each note. Existing rows start with both flags off. New voice transcripts carry a Voice label and only the text persists. Earlier transcripts remain text notes because their origin was not recorded. A transcript with an attached photo appears under both Voice and Photos.
+The Voice filter includes notes with an audio attachment and voice transcripts labeled in V19. A note can appear in both Voice and Photos. Older transcript-only notes remain searchable as text. Attach a recording again to save the original.
 
 ## Phase 5 · Mobile web and text import
 

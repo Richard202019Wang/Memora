@@ -106,7 +106,7 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 26 · PDF | Original downloads and text by page with links into supported viewers. |
 | 27 · Voice | Uploaded recordings and timestamped local transcripts with playback. |
 | 28 · Article capture | Optional capture of public readable text, preview, recurring terms and paragraph links. |
-| 29 · Evidence | Preserve attachment positions across retrieval and display separate review results. |
+| 29 · Evidence | Preserve attachment positions across retrieval and display separate review results. [Source selection, timing and stress tests](docs/evaluation/archives.md) |
 
 The tour and guest notebook can be built locally. Public hosting, a custom domain and remote access to the private notebook remain separate decisions.
 

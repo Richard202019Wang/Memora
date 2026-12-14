@@ -1,0 +1,12 @@
+[
+{"id":1,"lang":"en","expected":["pdf:1"],"fast":{"ids":["pdf:1"],"ms":7315.1}},
+{"id":2,"lang":"zh","expected":["pdf:2"],"fast":{"ids":["pdf:2"],"ms":3664.1}},
+{"id":3,"lang":"en","expected":["pdf:3"],"fast":{"ids":["pdf:3"],"ms":1597.4}},
+{"id":4,"lang":"zh","expected":["audio:3"],"fast":{"ids":["audio:3"],"ms":4955.4}},
+{"id":5,"lang":"en","expected":["audio:1"],"fast":{"ids":["audio:1"],"ms":1938.1}},
+{"id":6,"lang":"zh","expected":["audio:3","pdf:2"],"fast":{"ids":["audio:3","pdf:2"],"ms":4185.5},"scan":{"ids":["audio:3","pdf:2"],"ms":2910.8}},
+{"id":7,"lang":"en","expected":["pdf:1","pdf:3"],"fast":{"ids":["pdf:1","pdf:3"],"ms":3103.2},"scan":{"ids":["pdf:1","pdf:3"],"ms":1283.1}},
+{"id":8,"lang":"en","expected":["audio:1","audio:3"],"fast":{"ids":["audio:1","audio:3"],"ms":2144.0},"scan":{"ids":["audio:1","audio:3"],"ms":952.7}},
+{"id":9,"lang":"zh","expected":[],"fast":{"ids":[],"ms":1448.9}},
+{"id":10,"lang":"en","expected":[],"fast":{"ids":[],"ms":1210.2}}
+]
