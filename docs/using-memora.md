@@ -2,6 +2,12 @@
 
 [Install and start Memora](../README.md#quick-start) first. Commands in this guide run from the repository root.
 
+## Phase 30 · Read an answer alongside its sources
+
+Ask a question and choose a numbered source. On a wide screen the first source opens alongside the answer. On mobile, tap a row to open a sheet and drag its handle down to close it. Use the photo thumbnails, swipe or open the larger image. Select a numbered PDF page to read its extracted text and open the original to check layout. A current quote is highlighted when the words match exactly.
+
+The editor lets you drag attachments or select a position by number. You can set a cover independently. After asking a question, use the options button next to the input to change the response language or enable full scanning. Clear answers removes the conversation from the tab. Saved feedback remains available in My feedback.
+
 ## Phase 4 · The board
 
 Search across the account's notes, including older entries, OCR and photo captions. Search is a case-insensitive literal substring match. Use **Ask Memora** for semantic questions. Choose **All notes**, **Favorites**, **Photos**, **Text** or **Voice**, switch between the board and a compact list and load older entries in pages of 20. Press Command+K or Ctrl+K to search from the board. English and Simplified Chinese interface and layout choices stay on the device. The interface uses the same Spring Boot origin, with no external fonts or analytics. DM Sans and Caveat are bundled under their respective Open Font Licenses in the static assets directory.

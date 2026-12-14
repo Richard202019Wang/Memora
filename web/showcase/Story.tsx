@@ -138,7 +138,6 @@ export function Hero({ open }: { open: (n: Entry) => void }) {
                 <button key={n.id} onClick={() => open(n)}>
                   <img src={asset('photos/' + n.image + '.webp')} alt="" />
                   {n.title}
-                  <Icon name="out" size={13} />
                 </button>
               ))}
             </div>
@@ -298,7 +297,6 @@ export function Stepper({ open }: { open: (n: Entry) => void }) {
           <button className="source" onClick={() => open(n)}>
             <Icon name={step === 1 ? 'photo' : 'note'} size={16} />
             {step === 1 ? n.title : t('Open note', '打开笔记')}
-            <Icon name="out" size={15} />
           </button>
         </div>
       </div>
