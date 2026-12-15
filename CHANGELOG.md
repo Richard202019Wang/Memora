@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+Phase 32 adds [Helm and Argo CD templates](docs/gitops.md) for a disposable web and import lab. Both charts are off by default. No local runtime, release workflow or private data changes are required.
+
 ## 1.0.0-rc.2 · December 14, 2026
 
 [Open the product tour](https://richard202019wang.github.io/Memora/) · [Try the sample notebook](https://richard202019wang.github.io/Memora/#demo) · [Upgrade guide](docs/attachments.md#upgrade-backup-and-verification)

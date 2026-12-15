@@ -1,0 +1,43 @@
+{{- if .Values.enabled }}
+{{- if ne .Release.Namespace "argocd" }}
+{{- fail "Register the lab only in the argocd namespace" }}
+{{- end }}
+{{- $repo := "https://github.com/Richard202019Wang/Memora.git" }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: memora-lab
+  namespace: argocd
+spec:
+  sourceRepos:
+    - {{ $repo | quote }}
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: memora-lab
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: memora-lab
+  namespace: argocd
+spec:
+  project: memora-lab
+  source:
+    repoURL: {{ $repo | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: deploy/helm/memora-lab
+    helm:
+      releaseName: memora-lab
+      valuesObject:
+        enabled: {{ .Values.workload.enabled }}
+        revision: {{ .Values.revision | quote }}
+        workers: {{ .Values.workload.workers }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: memora-lab
+  # Manual sync only. Never render an automated block, sync operation or deletion finalizer.
+{{- end }}

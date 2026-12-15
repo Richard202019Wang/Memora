@@ -1,0 +1,4 @@
+# Render nothing until a lab operator explicitly opts in.
+enabled: false
+revision: ""
+workers: 1

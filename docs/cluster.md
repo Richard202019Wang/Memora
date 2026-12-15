@@ -2,6 +2,8 @@
 
 Run this optional Kubernetes exercise to see two independent consumers process a shared PostgreSQL queue. Daily use only requires the built-in import worker. The lab does not read your notes, start an AI model or send mail.
 
+The separate [Phase 32 Helm and Argo CD lab](gitops.md) is disabled. Running this Phase 8 experiment does not register an Argo CD application or invoke either chart.
+
 ## Requirements
 
 Use local Docker Desktop with native-platform image export, Python 3.9 or newer, a Java 21 build of Memora, Maven, kubectl, OpenSSL and [kind v0.31.0](https://github.com/kubernetes-sigs/kind/releases/tag/v0.31.0). The lab pins that release's Kubernetes v1.32.11 node, PostgreSQL 17 and Eclipse Temurin 21 JRE images by digest. The export helper reads Docker's native-platform manifest and validates the required image layers. Removing the optional multi-platform index keeps containerd from requesting layers for other architectures. The first run downloads the missing images and needs several gigabytes of free disk space.

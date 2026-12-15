@@ -1,0 +1,85 @@
+{{- if .Values.enabled }}
+{{- if ne .Release.Namespace "memora-lab" }}
+{{- fail "Render Memora only in the memora-lab namespace" }}
+{{- end }}
+{{- range $role := list "web" "imports" }}
+{{- $web := eq $role "web" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memora-{{ $role }}
+  namespace: memora-lab
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ ternary "0" "1" $web | quote }}
+spec:
+  replicas: {{ if $web }}1{{ else }}{{ $.Values.workers }}{{ end }}
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: memora-{{ $role }}}
+  template:
+    metadata:
+      labels: {app: memora-{{ $role }}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $role }}
+          # Both roles use docker/worker.Dockerfile. Only the web role replaces its entry point.
+          image: "memora-lab:{{ $.Values.revision }}"
+          imagePullPolicy: Never
+          {{- if $web }}
+          command: ["java", "-Xmx384m", "-XX:ActiveProcessorCount=2", "-jar", "/app/memora.jar"]
+          args:
+            - --server.address=0.0.0.0
+            - --spring.profiles.active=mailpit
+            - --spring.mail.host=memora-mail
+            - --spring.mail.port=1025
+            - --memora.imports.enabled=false
+            - --memora.search.background-index=false
+            - --memora.reranker.enabled=false
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /index.html, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          {{- end }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+            - name: MEMORA_DB_URL
+              value: jdbc:postgresql://memora-db:5432/lab?ApplicationName=$(POD_NAME)
+            - {name: MEMORA_DB_USER, value: lab}
+            - name: MEMORA_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: memora-lab-db, key: password}
+          resources:
+            requests: {cpu: 100m, memory: {{ ternary "256Mi" "96Mi" $web }}}
+            limits: {cpu: "1", memory: {{ ternary "768Mi" "256Mi" $web }}}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 256Mi}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: memora-web
+  namespace: memora-lab
+spec:
+  type: ClusterIP
+  selector: {app: memora-web}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+{{- end }}

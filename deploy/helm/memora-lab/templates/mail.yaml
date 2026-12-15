@@ -1,0 +1,50 @@
+{{- if .Values.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: memora-mail
+  namespace: memora-lab
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  type: ClusterIP
+  selector: {app: memora-mail}
+  ports:
+    - {name: smtp, port: 1025}
+    - {name: inbox, port: 8025}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memora-mail
+  namespace: memora-lab
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: memora-mail}
+  template:
+    metadata:
+      labels: {app: memora-mail}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.27.8
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            tcpSocket: {port: 1025}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+{{- end }}

@@ -23,6 +23,8 @@ Maven builds the web client and packages `memora-server/target/memora-server.jar
 
 ## Test a change
 
+For changes under `deploy/`, run `python3 scripts/check-gitops.py` with Helm and PyYAML. The [Phase 32 check](docs/gitops.md) renders manifests locally. Keep both charts disabled in Git.
+
 Use the [isolated browser setup](scripts/e2e/README.md) for PostgreSQL, Ollama, Chrome and Mailpit checks. A regression report should describe the case, expected result and observed behavior. For retrieval changes, compare source IDs as well as answer quality on fresh paraphrases. For diagnostics, test disabled tracing and a missing collector as well as the [local trace viewer](docs/tracing.md).
 
 For [product site changes](web/showcase/README.md), check both the standalone HTML and a fresh loopback preview in English and Simplified Chinese. Use fictional data for screenshots. Keep reader evaluation fixtures out of the application prompts, retrieval logic and guest selection code.

@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enabled",
+    "revision",
+    "workers"
+  ],
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{40})$"
+    },
+    "workers": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2
+    }
+  },
+  "if": {
+    "properties": {
+      "enabled": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "revision": {
+        "minLength": 40
+      }
+    }
+  }
+}

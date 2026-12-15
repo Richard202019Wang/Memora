@@ -140,6 +140,7 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 29 · Evidence | Preserve attachment positions across retrieval and display separate review results. [Source selection, timing and stress tests](docs/evaluation/archives.md) |
 | 30 · Source reader | Desktop side panel, mobile sheets, photo swipes, attachment ordering and PDF page selection. |
 | 31 · Portfolio | [Public product tour](https://richard202019wang.github.io/Memora/), interactive demo, implementation links and measured results. |
+| 32 · [Helm and Argo CD lab](docs/gitops.md) | Disabled. Both charts render zero resources by default. Offline checks cover manual deployment configuration. No live rollout has been tested. |
 
 The public site serves a static tour and guest demo only. A custom domain and remote access to a private notebook remain separate deployment decisions.
 
