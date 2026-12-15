@@ -26,8 +26,12 @@ def get(port, path):
 
 def database():
     try:
+        pointer = ROOT / ".memora-delivery/current"
+        name = pointer.read_text().strip() if pointer.is_file() else "memora"
+        if not name.replace("_", "").isalnum():
+            return False
         result = subprocess.run(["docker", "compose", "exec", "-T", "postgres", "pg_isready",
-                                 "-U", "memora", "-d", "memora"], cwd=ROOT, timeout=8,
+                                 "-U", "memora", "-d", name], cwd=ROOT, timeout=8,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return result.returncode == 0
     except (OSError, subprocess.TimeoutExpired):

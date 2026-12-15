@@ -14,9 +14,9 @@ archive=$(./scripts/backup.sh) && printf '%s\n' "$archive"
 The first command runs PostgreSQL 17's `pg_dump` in the Compose container using the running service's credentials. The database stays online. Each successful run creates a private, timestamped directory under `$HOME/.memora/backups`. Keep both `snapshot.dump` and `snapshot.dump.sha256` together.
 
 - Set `MEMORA_BACKUP_DIR` to an absolute path outside the checkout to choose another destination.
-- Set `MEMORA_BACKUP_DATABASE` to select a different local database for testing. The default is `memora`.
+- Set `MEMORA_BACKUP_DATABASE` to select a different local database for testing. The default is `memora` until [managed delivery](delivery.md) selects a database in `.memora-delivery/current`.
 - Files receive owner-only permissions on file systems that support them. The archive has **no built-in encryption**. Use encrypted storage and keep a separate encrypted copy away from the primary disk.
-- Snapshots are manual. Plan retention and free space yourself. A note removed from the live app can still exist in older snapshots.
+- Managed delivery takes an encrypted snapshot before each upgrade. Other snapshots are manual. Plan retention and free space yourself. A note removed from the live app can still exist in older snapshots or database copies.
 
 ## Verify recovery
 

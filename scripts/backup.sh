@@ -9,6 +9,9 @@ fi
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
 database=${MEMORA_BACKUP_DATABASE:-memora}
+if [ -z "${MEMORA_BACKUP_DATABASE:-}" ] && [ -f .memora-delivery/current ]; then
+    database=$(cat .memora-delivery/current)
+fi
 case "$database" in
     ''|*[!a-zA-Z0-9_]*) echo "Invalid local database name." >&2; exit 2 ;;
 esac
