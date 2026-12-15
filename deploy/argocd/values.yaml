@@ -1,0 +1,6 @@
+# Registration and workload rendering are independent. Neither enables automatic sync.
+enabled: false
+revision: ""
+workload:
+  enabled: false
+  workers: 1

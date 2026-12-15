@@ -1,0 +1,5 @@
+apiVersion: v2
+name: memora-lab
+description: Disposable Memora web and text import lab
+type: application
+version: 0.1.0

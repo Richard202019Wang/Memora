@@ -1,0 +1,5 @@
+apiVersion: v2
+name: memora-bootstrap
+description: Manual Argo CD registration for the disposable Memora lab
+type: application
+version: 0.1.0
