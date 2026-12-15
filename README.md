@@ -143,9 +143,13 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 
 The public site serves a static tour and guest demo only. A custom domain and remote access to a private notebook remain separate deployment decisions.
 
+## Phase 33 · [Continuous delivery](docs/delivery.md)
+
+The [workflow](.github/workflows/verify.yml) builds and tests the server image on pull requests. Green pushes to `main` publish ARM64 and AMD64 images to GHCR. A matching version tag on main also publishes a GitHub Release. The [local launcher](start.sh) requires explicit approval to upgrade a private installation. It verifies an encrypted backup, tests the new release on a database copy and automatically restarts the previous version if the rollout fails before cutover. GitHub has no access to the Mac or its database.
+
 ## Verification
 
-See [Contributing](CONTRIBUTING.md) for local checks and the [acceptance guide](scripts/e2e/README.md) for isolated integration tests. GitHub Actions runs on pull requests and pushes to `main`. It uses standard Ubuntu runners with synthetic data. The Mac hosts the running application independently.
+See [Contributing](CONTRIBUTING.md) for local checks and the [acceptance guide](scripts/e2e/README.md) for isolated integration tests. GitHub Actions uses standard Ubuntu runners with synthetic data. The Mac hosts the running application independently.
 
 ```sh
 python3 scripts/health.py

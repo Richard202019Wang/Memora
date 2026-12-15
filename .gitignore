@@ -17,6 +17,7 @@ client_secret*.json
 .memora-ollama-install.*/
 
 .memora-reranker/
+.memora-delivery/
 
 # Local database snapshots and browser QA artifacts
 *.dump

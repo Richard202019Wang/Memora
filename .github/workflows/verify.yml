@@ -3,15 +3,18 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
 permissions:
   contents: read
 concurrency:
   group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.bundle.outputs.version }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -41,6 +44,27 @@ jobs:
       - name: Test and package the application
         working-directory: memora-server
         run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Assemble the tested files and validate the release tag
+        id: bundle
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=("$GITHUB_REF_NAME"); fi
+          version=$(python3 scripts/release.py pack "$RUNNER_TEMP/bundle" "${args[@]}")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Exercise the image, encrypted recovery and automatic rollback
+        run: |
+          sh scripts/test-publish.sh "$RUNNER_TEMP/bundle"
+          python3 scripts/test-delivery.py "$RUNNER_TEMP/bundle"
+      - name: Pass the verified files to delivery jobs
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: memora-${{ github.sha }}
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
   mobile:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -63,3 +87,53 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: '1'
           EXPO_OFFLINE: '1'
+  image:
+    needs: [verify, mobile]
+    if: github.event_name == 'push' && github.repository == 'Richard202019Wang/Memora'
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: memora-${{ github.sha }}
+          path: ${{ runner.temp }}/bundle
+      - name: Check main ancestry and package integrity
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python3 scripts/release.py verify "$RUNNER_TEMP/bundle" "$VERSION"
+      - name: Publish the tested JAR for ARM64 and AMD64
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-image.sh
+  release:
+    needs: image
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: memora-${{ github.sha }}
+          path: ${{ runner.temp }}/bundle
+      - name: Create the GitHub Release and attach verified files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.image.outputs.image }}
+        run: bash scripts/publish-release.sh

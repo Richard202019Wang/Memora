@@ -29,7 +29,7 @@ def ensure_keys():
         if args.action != "create":
             raise SystemExit("Restore the original recovery keys first.")
         keys.mkdir(mode=0o700, parents=True)
-        openssl("req", "-quiet", "-new", "-x509", "-newkey", "rsa:3072", "-noenc",
+        openssl("req", "-new", "-x509", "-newkey", "rsa:3072", "-noenc",
                 "-keyout", key, "-out", cert, "-days", "3650", "-subj", "/CN=Memora Backup")
     if not key.is_file() or not cert.is_file() or key.stat().st_mode & 0o077:
         raise SystemExit("Check the original private recovery key and certificate. Private key access must be owner-only.")
