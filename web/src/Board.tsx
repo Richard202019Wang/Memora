@@ -10,6 +10,8 @@ import { Batch } from './Batch';
 import { Reader, Editor } from './Editor';
 import { SourceFilter } from './Connections';
 import { sourceName, type Connector } from './connectors';
+import { Glyph, label } from './ReaderControls';
+import { Places } from './PrivateMap';
 
 type Page = { notes: Note[]; more: boolean };
 const filters = {
@@ -189,8 +191,15 @@ function useLayout(notes: Note[], grid: boolean, visible: boolean) {
 }
 
 type Selection = { mode: 'edit'; note?: Note } | { mode: 'read'; note: Note; history?: number[] };
-type Props = { visible: boolean; query: string; clear: () => void; create: number; providers: Connector[] };
-export function Board({ visible, query, clear, create, providers }: Props) {
+type Props = {
+  visible: boolean;
+  places: boolean;
+  query: string;
+  clear: () => void;
+  create: number;
+  providers: Connector[];
+};
+export function Board({ visible, places, query, clear, create, providers }: Props) {
   const [selection, select] = useState<Selection>();
   const [grid, showGrid] = useState(() => localStorage.getItem('memora.view') !== 'list');
   const [purpose, setPurpose] = useState('');
@@ -222,7 +231,7 @@ export function Board({ visible, query, clear, create, providers }: Props) {
   }
   async function visit(id: number, history: number[] = []) {
     const target = await read<Note>(endpoint + '/' + id);
-    if (!visible) location.hash = '#notes';
+    if (!visible && !places) location.hash = '#notes';
     select({ mode: 'read', note: target, history });
   }
   useEffect(() => {
@@ -334,6 +343,7 @@ export function Board({ visible, query, clear, create, providers }: Props) {
   const filtered = !!(query.trim() || purpose || source || filter !== 'all');
   return (
     <>
+      {places && <Places revision={revision} open={visit} />}
       <section id="workspace" hidden={!visible}>
         <div className="board-heading">
           <h1>
@@ -416,6 +426,10 @@ export function Board({ visible, query, clear, create, providers }: Props) {
               size(20);
             }}
           />
+          <a id="places-open" href="#places" aria-label={label('My map', '私人地图')}>
+            <Glyph name="place" />
+            <span>{label('My map', '私人地图')}</span>
+          </a>
           <ReminderCenter open={(id) => visit(id)} visible={visible} />
         </div>
         <p id="favorite-error" role="alert">

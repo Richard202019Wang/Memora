@@ -53,10 +53,14 @@ async function run(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   let filter;
+  let place;
   await page.route('**/*', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    if (url.origin !== origin) return route.abort();
+    if (url.origin !== origin) {
+      errors.push('Unexpected external request');
+      return route.abort();
+    }
     if (url.pathname === '/assets/memora.js')
       return route.fulfill({ contentType: 'text/javascript', body: app });
     if (!url.pathname.startsWith(api)) {
@@ -91,6 +95,14 @@ async function run(page) {
       return respond({ notes: filter && filter !== 'rednote' ? [] : [note], more: false });
     }
     if (key === 'memories/111') return respond(note);
+    if (key === 'memories/111/place') {
+      if (req.method() === 'PUT') {
+        place = { memoryId: note.id, provider: 'rednote', title: note.title, ...req.postDataJSON() };
+      } else if (req.method() === 'DELETE') place = undefined;
+      else if (place) return respond(place);
+      return route.fulfill({ status: 204 });
+    }
+    if (key === 'places') return respond(place ? [place] : []);
     return respond([]);
   });
   page.setDefaultTimeout(10000);
@@ -102,7 +114,7 @@ async function run(page) {
       await page.evaluate(() =>
         [
           document.documentElement,
-          ...document.querySelectorAll('dialog[open], .connection, .organize-bar'),
+          ...document.querySelectorAll('dialog[open], .connection, .organize-bar, .atlas'),
         ].every((e) => e.scrollWidth <= e.clientWidth + 1),
       ),
     );
@@ -124,7 +136,38 @@ async function run(page) {
   await page.click('.collection-card');
   assert.equal(await el('.note-origin a').getAttribute('href'), note.source.url);
   await layout(390);
+  await page.click('.pin-toggle');
+  await el('.pin-form input').first().fill('Blue Lake');
+  await el('.pin-form input').last().fill('91, 0');
+  await page.click('.pin-form button[type=submit]');
+  await el('.pin-form [role=alert]').waitFor();
+  assert.equal(place, undefined);
+  await el('.pin-form input').last().fill('45.25， -79.125');
+  await page.click('.pin-form button[type=submit]');
+  await el('.pin-toggle').filter({ hasText: 'Blue Lake' }).waitFor();
+  assert.equal(place.longitude, -79.125);
   await page.click('#close-reader');
+  await page.click('#places-open');
+  await page.click('.map-marker');
+  await layout(320);
+  await page.click('.map-tools button[aria-label="Zoom in"]');
+  assert.equal(await el('.map-tools span').innerText(), '2×');
+  const beforePan = await el('.land').getAttribute('style');
+  await el('.world-frame').press('ArrowRight');
+  assert.notEqual(await el('.land').getAttribute('style'), beforePan);
+  await page.click('.place-select');
+  await layout(1320);
+  await page.click('.place-open');
+  await page.click('.pin-toggle');
+  assert.equal(await el('.pin-form input').last().inputValue(), '45.25, -79.125');
+  await page.click('.pin-form .unpin');
+  assert.ok(place);
+  await page.click('.pin-form .unpin');
+  await el('.pin-toggle').filter({ hasText: 'Add to my map' }).waitFor();
+  await page.click('#close-reader');
+  await el('.map-marker').waitFor({ state: 'detached' });
+  assert.equal(place, undefined);
+  await page.click('#places-page .back-notes');
   await page.click('#batch-open');
   await page.click('#batch-dialog .connections-link');
   await el('#connections-page').waitFor();
@@ -206,7 +249,7 @@ async function run(page) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     await run(await browser.newPage({ reducedMotion: 'reduce' }));
-    console.log('Connector UI passed with three simulated providers in English and Simplified Chinese.');
+    console.log('Private map and connector UI passed with three simulated providers in English and Simplified Chinese.');
   } finally {
     await browser.close();
   }

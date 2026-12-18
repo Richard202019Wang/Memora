@@ -1,6 +1,9 @@
 package com.memora.connector;
 
 import com.memora.memory.MemoryService;
+import com.memora.memory.OrganizationController;
+import com.memora.account.Accounts;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,42 @@ class ConnectorPostgresTests {
     @Autowired SourceImports imports;
     @Autowired MemoryService memories;
     @Autowired JdbcClient db;
+    @Autowired Accounts accounts;
+
+    @Test
+    void relatedCanCrossProvidersButNeverOwners() {
+        String alice = UUID.randomUUID().toString(), bob = UUID.randomUUID().toString();
+        long anchor = 0, match = 0;
+        String vector = "[1" + ",0".repeat(1023) + "]";
+        for (String user : List.of(alice,bob)) {
+            db.sql("INSERT INTO accounts(username,password_hash) VALUES (?,'unused')").param(user).update();
+            for (String source : List.of("rednote","github")) {
+                String token = links.exchange(links.pair(user,source).code()).token();
+                String run = links.poll(token).run();
+                String account = "c".repeat(64);
+                links.known(token,run,account);
+                boolean repo = "github".equals(source);
+                String key = repo ? "123" : "f".repeat(24);
+                var item = new SourceImports.Item(run,account,key,"Example","Reference","Writer",
+                        repo ? "https://github.com/example/guide" : "https://www.rednote.com/explore/"+key,
+                        repo ? "link" : "post",0);
+                assertTrue(imports.ingest(token,item,List.of()));
+                long id = memories.browse(user,"","all",null,"",source).notes().getFirst().id();
+                db.sql("INSERT INTO note_chunks(memory_id,ordinal,model,excerpt,embedding) VALUES (?,0,'test','Reference',CAST(? AS vector))")
+                        .params(id,vector).update();
+                if (user.equals(alice)) {
+                    if (repo) match = id;
+                    else anchor = id;
+                }
+            }
+        }
+        // Exercise the production pgvector query without running Ollama or any background job.
+        var organizer = new OrganizationController(accounts,db,"test",true);
+        var auth = UsernamePasswordAuthenticationToken.authenticated(alice,"",List.of());
+        var related = organizer.related(auth,anchor);
+        assertEquals(1,related.size());
+        assertEquals(match,related.getFirst().id());
+    }
 
     @Test
     void flywayAndRealPostgresLifecycle() {

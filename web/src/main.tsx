@@ -9,8 +9,9 @@ import { usePreferences } from './Preferences';
 import { Assistant } from './assistant';
 import { Connections, useConnections } from './Connections';
 
-type Route = 'ask' | 'profile' | 'notes' | 'connections';
+type Route = 'ask' | 'profile' | 'notes' | 'connections' | 'places';
 function route(): Route {
+  if (location.hash === '#places') return 'places';
   if (location.hash === '#connections') return 'connections';
   return location.hash === '#ask' ? 'ask' : location.hash === '#profile' ? 'profile' : 'notes';
 }
@@ -39,6 +40,7 @@ function Notebook({
       </section>
       <Board
         visible={page === 'notes'}
+        places={page === 'places'}
         query={query}
         clear={clear}
         create={create}
