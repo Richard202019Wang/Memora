@@ -1,5 +1,4 @@
 import { openRednote } from './rednote.mjs';
-
 import { openGitHub } from './github.mjs';
 import { openBookmarks } from './bookmarks.mjs';
 

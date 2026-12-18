@@ -28,7 +28,7 @@ class Connections {
 
     Connections(JdbcClient db, List<SourceProvider> providers) {
         this.db = db;
-        this.providers = providers;
+        this.providers = List.copyOf(providers);
     }
 
     SourceProvider provider(String id) {
@@ -124,7 +124,8 @@ class Connections {
         provider(id);
         db.sql("""
                 UPDATE source_connections SET token_hash=NULL,pairing_hash=NULL,pairing_until=NULL,account_key=NULL,
-                interval_minutes=0,state='disconnected',active_run=NULL,last_seen=NULL
+                interval_minutes=0,state='disconnected',active_run=NULL,last_seen=NULL,
+                last_sync=NULL,last_full=NULL,expected=NULL,scanned=0,failed=0,partial_inventory=FALSE
                 WHERE owner_name=? AND provider=?
                 """).params(owner, id).update();
     }
@@ -197,6 +198,10 @@ class Connections {
 
     record Result(String run, boolean full, String status, Integer expected, int scanned, int failed) {}
 
+    private static OffsetDateTime timestamp(Instant value) {
+        return value == null ? null : value.atOffset(java.time.ZoneOffset.UTC);
+    }
+
     @Transactional
     void finish(String token, Result result) {
         Link l = requireRun(token, result.run);
@@ -215,8 +220,8 @@ class Connections {
         db.sql("""
                 UPDATE source_connections SET state=?,active_run=NULL,expected=?,scanned=?,failed=?,last_sync=?,last_full=?,partial_inventory=?
                 WHERE owner_name=? AND provider=?
-                """).params(state, expected, scanned, result.failed, paused ? l.synced : now,
-                inventory ? now : l.full, inventory ? state.equals("partial") : l.partial, l.owner, l.provider).update();
+                """).params(state, expected, scanned, result.failed, timestamp(paused ? l.synced : now),
+                timestamp(inventory ? now : l.full), inventory ? state.equals("partial") : l.partial, l.owner, l.provider).update();
     }
 
     static ResponseStatusException unauthorized() { return new ResponseStatusException(HttpStatus.UNAUTHORIZED); }

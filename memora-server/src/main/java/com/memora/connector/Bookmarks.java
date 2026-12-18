@@ -8,6 +8,7 @@ import java.util.HexFormat;
 import org.springframework.stereotype.Component;
 
 @Component
+@org.springframework.core.annotation.Order(20)
 final class Bookmarks implements SourceProvider {
     public String id() { return "bookmarks"; }
     public String name() { return "Browser bookmarks"; }

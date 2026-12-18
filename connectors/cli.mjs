@@ -1,10 +1,10 @@
 import { createInterface } from 'node:readline/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { stdin, stdout } from 'node:process';
 import { Writable } from 'node:stream';
 import { isAbsolute, join } from 'node:path';
-import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { providers } from './providers/index.mjs';
 import { agent, synchronize } from './runner.mjs';
@@ -41,10 +41,12 @@ async function localPath(message, directory = false) {
   return path;
 }
 
+const accountSlot = owner => createHash('sha256').update(owner).digest('hex');
+
 async function save(config) {
   const tmp = join(root, randomUUID());
   await writeFile(tmp, JSON.stringify(config), {flag:'wx', mode:0o600});
-  await rename(tmp, join(root, config.provider + '.json'));
+  await rename(tmp, join(root, config.provider + '-' + config.slot + '.json'));
 }
 
 async function pair() {
@@ -60,18 +62,26 @@ async function pair() {
   }
   const options = await providers.get(provider).setup(ask, localPath);
   // Every new pairing starts with a fresh, isolated browser profile.
-  const config = { provider, token, options, profile:randomUUID() };
+  const config = { provider, token, options, profile:randomUUID(), slot:accountSlot(owner) };
   await save(config);
   return config;
 }
 
 async function resume(name) {
   if (!providers.has(name)) throw new Error();
-  const file = join(root, name + '.json');
+  const prefix = name + '-';
+  const matches = (await readdir(root)).filter(file => file.startsWith(prefix) && file.endsWith('.json'));
+  let selected = matches[0];
+  if (matches.length > 1) {
+    if (!stdin.isTTY) throw new Error();
+    selected = prefix + accountSlot(await ask('Which Memora username should resume? ')) + '.json';
+  }
+  if (!matches.includes(selected)) throw new Error();
+  const file = join(root, selected);
   const info = await lstat(file);
   if (!info.isFile() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error();
   const config = JSON.parse(await readFile(file,'utf8'));
-  if (config.provider !== name || !/^[a-f0-9-]{36}$/.test(config.profile)
+  if (config.provider !== name || !/^[a-f0-9]{64}$/.test(config.slot) || selected !== prefix + config.slot + '.json' || !/^[a-f0-9-]{36}$/.test(config.profile)
       || !/^[a-f0-9]{64}$/.test(config.token)) throw new Error();
   return config;
 }
@@ -99,10 +109,15 @@ async function main(args) {
       offline = false;
       if (result) {
         console.log('Status', result.status, '| Saved', result.created, '| Skipped', result.skipped, '| Failed', result.failed);
-        if (options.snapshotDir && ['complete','partial'].includes(result.status) && !result.failed) {
+        if (['verification','login','error'].includes(result.status)) {
+          console.log('Check the source and choose Sync now in Memora to retry. Do not retry while rate limited.');
+        }
+        if (result.status === 'wrong-account') console.log('Disconnect, pair again and sign in with the intended account.');
+        if (options.snapshotDir && ['complete','partial'].includes(result.status)) {
           delete options.snapshotDir;
           await save(config);
-          console.log('Snapshot complete. Choose Sync now to sign in with the same account in Chrome.');
+          console.log('Snapshot processed. Choose Sync now to sign in with the same account in Chrome.');
+          if (result.failed) console.log('Uncommitted items can be retried from the live feed.');
         }
       }
     } catch (e) {

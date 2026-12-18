@@ -68,7 +68,7 @@ export async function synchronize({ request, open, options = {}, onProgress = ()
         // Recover isolated unavailable items. Stop on site limits, authentication,
         // lost ownership, transport errors and repeated layout failures.
         if (!(error.code === 'incomplete' || error.code === 'unavailable'
-            || [400,413,422].includes(error.status)) || ++consecutive >= 3) throw error;
+            || [400,413,422].includes(error.status)) || (++consecutive >= 3 && !options.snapshotDir)) throw error;
       }
     }
     result.status = shelf.complete && !result.failed ? 'complete' : 'partial';

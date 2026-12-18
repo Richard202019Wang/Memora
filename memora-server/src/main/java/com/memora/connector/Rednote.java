@@ -3,6 +3,7 @@ package com.memora.connector;
 import org.springframework.stereotype.Component;
 
 @Component
+@org.springframework.core.annotation.Order(10)
 final class Rednote implements SourceProvider {
     public String id() { return "rednote"; }
     public String name() { return "Rednote"; }

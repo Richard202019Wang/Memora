@@ -3,6 +3,7 @@ package com.memora.connector;
 import org.springframework.stereotype.Component;
 
 @Component
+@org.springframework.core.annotation.Order(30)
 final class GitHubStars implements SourceProvider {
     public String id() { return "github"; }
     public String name() { return "GitHub Stars"; }
