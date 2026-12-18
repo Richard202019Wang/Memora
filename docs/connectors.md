@@ -52,7 +52,7 @@ Enter a public GitHub username. The helper uses the [public stars endpoint](http
 
 The board can filter by source independently of note type. Title and body are searchable immediately. The existing local worker embeds and organizes imported notes in the background. Related notes use the same account-scoped index across sources. Search by author and original link on the board. An imported article cannot schedule a personal reminder automatically. You can add a reminder yourself. The importer keeps originals and generates previews on demand without running OCR or the vision model on each photo. Text that appears only in a photo is not indexed by this path.
 
-Open a note and choose **Add to my map**. Name the place and enter decimal latitude and longitude, for example `43.65, -79.38`. You can request the device's location explicitly on a supported browser. Verify the coordinates and save. One pin belongs to each pinned note. Editing or removing the pin leaves the note intact. Deleting the note removes its pin. The map uses bundled land outlines without an external tile service or address lookup. It is intended for organizing places, not turn-by-turn directions.
+Open a note and choose **Add to my map**. Name the place and enter decimal latitude and longitude, for example `43.65, -79.38`. You can request the device's location explicitly on a supported browser. Verify the coordinates and save. Each note can now have multiple pins. Editing or removing the pin leaves the note intact. Deleting the note removes its pin. See [My map](private-map.md) for local AI suggestions, offline address data, optional street tiles and radius-based questions.
 
 ![Private map with fictional example locations](images/private-map.png)
 

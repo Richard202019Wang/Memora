@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Phases 40–42 separate the personal board from connected saves and add [local place extraction and nearby questions](docs/private-map.md). Flyway V27–28 preserve existing pins and support multiple locations per note. The map starts with offline reference data. Street requests require explicitly switching to the online layer. PostGIS remains optional.
+
 Phases 34–39 add [connected accounts](docs/connectors.md) to the private web client. The optional Mac helper supports visible Rednote posts, browser bookmark exports and public GitHub Stars. Imported notes retain the source and survive replays or disconnection. The private map stores user-confirmed pins. Gallery limits are now 20 PNG, JPEG or WebP images and 24 total attachments per note, with the existing byte and pixel limits. Flyway V25 and V26 add connection records and pins. Back up before upgrading.
 
 Phases 16 and 17 add [note types, related notes and in-app reminders](docs/organization.md) to the private web client. Flyway V23–V24 add organization metadata and reminder storage. Make and verify an encrypted backup before upgrading. The local worker checks existing indexed notes in the background. Automatic detection can miss dates or select irrelevant ones.
