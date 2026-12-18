@@ -1,63 +1,99 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { endpoint, photoTitle, text, write } from './client';
+import { endpoint, photoTitle, text, write, read } from './client';
 import type { Note } from './types';
 import { Glyph, label } from './ReaderControls';
-import { coordinates, formatPoint, type Pin } from './places';
+import { coordinates, formatPoint, type Pin, type Place, type Match, type Suggestion } from './places';
 
 export function PlacePin({ note }: { note: Note }) {
   const url = endpoint + '/' + note.id + '/place';
-  const [pin, setPin] = useState<Pin | null>();
+  const [pins, show] = useState<Place[]>();
+  const [suggestions, suggest] = useState<Suggestion[]>([]);
+  const [editing, edit] = useState<Place | Suggestion | 'new'>();
   const [error, fail] = useState(false);
   const [version, reload] = useState(0);
-  const [editing, edit] = useState(false);
   useEffect(() => {
-    const request = new AbortController();
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
     fail(false);
-    fetch(url, {
-      cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]),
-    })
-      .then(async (response) => {
-        if (response.status === 401) location.reload();
-        if (!response.ok) throw Error();
-        const current = response.status === 204 ? null : await response.json();
-        if (!request.signal.aborted) setPin(current);
+    Promise.all([
+      read<Place[]>('/api/v1/places?memoryId=' + note.id, signal),
+      read<Suggestion[]>('/api/v1/places/suggestions?memoryId=' + note.id, signal),
+    ])
+      .then(([pins, proposals]) => {
+        if (controller.signal.aborted) return;
+        show(pins);
+        suggest(proposals);
       })
       .catch(() => {
-        if (!request.signal.aborted) fail(true);
+        if (!controller.signal.aborted) fail(true);
       });
-    return () => request.abort();
-  }, [url, version]);
+    return () => controller.abort();
+  }, [note.id, version, note.organized]);
+  function refresh() {
+    edit(undefined);
+    reload((n) => n + 1);
+    document.dispatchEvent(new Event('memora:places'));
+  }
+  async function dismiss(item: Suggestion) {
+    try {
+      if (!(await write('/api/v1/places/suggestions/' + item.id, 'DELETE')).ok) throw Error();
+      refresh();
+    } catch {
+      fail(true);
+    }
+  }
   if (error)
     return (
-      <button className="pin-toggle error" type="button" onClick={() => reload(version + 1)}>
-        {label('Retry loading place', '重新加载地点')}
+      <button type="button" className="pin-toggle error" onClick={refresh}>
+        {label('Retry loading places', '重新加载地点')}
       </button>
     );
-  if (pin === undefined) return null;
+  if (!pins) return null;
+  const draft = editing && editing !== 'new' ? editing : null;
+  const pin = draft && 'latitude' in draft ? draft : null;
+  const proposal = draft && 'matches' in draft ? draft : null;
   return (
     <div className="note-place">
-      <button
-        type="button"
-        className="pin-toggle"
-        aria-expanded={editing}
-        onClick={() => edit(!editing)}
-      >
-        <Glyph name="place" />
-        {pin ? pin.label : label('Add to my map', '添加到私人地图')}
-        {pin && <Glyph name="edit" />}
-      </button>
+      <div className="pin-buttons">
+        {pins.map((p) => (
+          <button key={p.id} type="button" className="pin-toggle" onClick={() => edit(p)}>
+            <Glyph name="place" />
+            {p.label}
+            <Glyph name="edit" />
+          </button>
+        ))}
+        <button type="button" className="pin-toggle" onClick={() => edit('new')}>
+          <Glyph name="place" />
+          {pins.length ? label('Add a place', '添加地点') : label('Add to my map', '添加到私人地图')}
+        </button>
+      </div>
+      {!editing && !!suggestions.length && (
+        <div className="place-proposals">
+          <strong>{label('Places found in this note', '笔记中提到的地点')}</strong>
+          <p>
+            {label('Review a suggestion before adding it to your map.', '确认地点后才会添加到地图。')}
+          </p>
+          {suggestions.map((item) => (
+            <div key={item.id}>
+              <button type="button" onClick={() => edit(item)}>
+                {item.label} ↗
+              </button>
+              <button type="button" onClick={() => dismiss(item)}>
+                {label('Dismiss', '忽略')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {editing && (
         <PinForm
-          url={url}
-          title={photoTitle(note)}
+          key={pin ? 'pin' + pin.id : proposal ? 'idea' + proposal.id : 'new'}
+          url={pin ? url + '/' + pin.id : url}
           pin={pin}
-          cancel={() => edit(false)}
-          saved={(value) => {
-            setPin(value);
-            edit(false);
-            document.dispatchEvent(new Event('memora:places'));
-          }}
+          proposal={proposal}
+          title={photoTitle(note)}
+          cancel={() => edit(undefined)}
+          saved={refresh}
         />
       )}
     </div>
@@ -68,16 +104,36 @@ function PinForm({
   url,
   title,
   pin,
+  proposal,
   cancel,
   saved,
 }: {
   url: string;
   title: string;
-  pin: Pin | null;
+  pin: Place | null;
+  proposal: Suggestion | null;
   cancel: () => void;
-  saved: (value: Pin | null) => void;
+  saved: () => void;
 }) {
-  const [name, setName] = useState(pin?.label ?? title);
+  const [matches, setMatches] = useState<Match[] | undefined>(proposal?.matches);
+  const [selected, select] = useState<Match>();
+  async function lookup() {
+    wait(true);
+    report(undefined);
+    try {
+      const response = await write('/api/v1/places/lookup', 'POST', {
+        label: name,
+        context: proposal?.context,
+      });
+      if (!response.ok) throw Error();
+      setMatches(await response.json());
+    } catch {
+      report('failed');
+    } finally {
+      wait(false);
+    }
+  }
+  const [name, setName] = useState(pin?.label ?? proposal?.label ?? title);
   const [point, change] = useState(pin ? formatPoint(pin) : '');
   const [busy, wait] = useState(false);
   const [locating, locate] = useState(false);
@@ -88,6 +144,7 @@ function PinForm({
     locate(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        select(undefined);
         change(formatPoint(coords));
         locate(false);
       },
@@ -102,9 +159,11 @@ function PinForm({
     wait(true);
     report(undefined);
     try {
-      const response = input ? await write(url, 'PUT', input) : await write(url, 'DELETE');
+      const response = input
+        ? await write(url, pin ? 'PUT' : 'POST', { ...input, suggestionId: proposal?.id })
+        : await write(url, 'DELETE');
       if (!response.ok) throw Error();
-      saved(input);
+      saved();
     } catch {
       report('failed');
     } finally {
@@ -119,16 +178,63 @@ function PinForm({
   }
   return (
     <form className="pin-form" onSubmit={submit}>
+      {proposal && <blockquote>{proposal.context}</blockquote>}
       <label>
         {label('Place name', '地点名称')}
         <input
           required
           maxLength={120}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            setMatches(undefined);
+            if (selected) {
+              change('');
+              select(undefined);
+            }
+          }}
           disabled={busy}
         />
       </label>
+      <button
+        className="locate"
+        type="button"
+        onClick={lookup}
+        disabled={busy || locating || !name.trim()}
+      >
+        {label('Look up on this Mac', '在本机查找地点')}
+      </button>
+      {matches &&
+        (matches.length ? (
+          <div className="local-results">
+            {matches.map((m, i) => (
+              <button
+                type="button"
+                key={i}
+                disabled={busy || locating}
+                aria-pressed={selected === m}
+                onClick={() => {
+                  select(m);
+                  change(formatPoint(m));
+                  report(undefined);
+                }}
+              >
+                <strong>{m.label}</strong>
+                <small>
+                  {m.area} ·{' '}
+                  {m.city ? label('City center', '城市中心') : label('Local map', '本地地图')}
+                </small>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p>
+            {label(
+              'No local match. Try a city, load a regional map, or paste coordinates.',
+              '未找到本地匹配。可输入城市名、加载区域地图或粘贴坐标。',
+            )}
+          </p>
+        ))}
       <label>
         {label('Latitude, longitude', '纬度，经度')}
         <input
@@ -137,7 +243,10 @@ function PinForm({
           maxLength={100}
           autoComplete="off"
           placeholder="43.65, -79.38"
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => {
+            select(undefined);
+            change(e.target.value);
+          }}
           disabled={busy || locating}
         />
       </label>
@@ -148,8 +257,8 @@ function PinForm({
       )}
       <p>
         {label(
-          'Paste coordinates, then save to pin this note to your private map.',
-          '粘贴坐标后点击保存，这条笔记就会标在你的私人地图上。',
+          'Check the coordinates before saving. A city center is an approximate location.',
+          '保存前请核对坐标，城市中心只表示大致位置。',
         )}
       </p>
       {issue && (

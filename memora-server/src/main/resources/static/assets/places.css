@@ -180,3 +180,99 @@
   .place-list { padding:16px; }
   .map-instructions,.place-open { padding:12px; }
 }
+
+/* The map and its review queue use the same paper, ink and yellow tabs as the board. */
+.pin-buttons, .near-tools, .near-tools label, .ask-nearby form {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.pin-buttons { gap:0 8px; }
+.place-proposals, .ask-nearby {
+  margin-top:16px;
+  background:#fbf8ee;
+  border-radius:14px;
+  padding:16px;
+}
+.place-proposals strong, .ask-nearby h3 { font-size:15px; font-weight:680; }
+.place-proposals p, .ask-nearby p, .pending-places p { color:var(--muted); font-size:13px; line-height:1.55; }
+.place-proposals div { display:flex; gap:10px; justify-content:space-between; }
+.place-proposals div button { padding:9px 0; font-weight:620; font-size:14px; text-align:left; overflow-wrap:anywhere; }
+.place-proposals div button + button { flex:none; font-size:13px; color:var(--muted); }
+.pin-form blockquote { margin:0 0 14px; border-left:3px solid var(--sun); padding-left:10px; color:var(--muted); font-size:14px; overflow-wrap:anywhere; }
+.pin-form .locate { padding:7px 0; font-size:13px; }
+.local-results { display:grid; gap:6px; max-height:166px; overflow:auto; margin-bottom:12px; }
+.local-results button { display:grid; text-align:left; background:white; border-radius:9px; padding:8px 12px; font-size:14px; gap:3px; }
+.local-results button[aria-pressed=true] { background:var(--wash); }
+.local-results small { color:var(--muted); }
+.near-tools { margin:20px 0; gap:10px; }
+.near-tools label, .near-tools button, .ask-nearby form button {
+  background:white;
+  border:1px solid var(--line);
+  border-radius:24px;
+  padding:9px 15px;
+  font-size:14px;
+  font-weight:620;
+  min-height:42px;
+}
+.near-tools select { background:none; padding:0; min-height:0; width:auto; font:inherit; color:inherit; border:0; }
+.near-tools button:first-of-type, .ask-nearby form button { background:var(--sun); border-color:transparent; }
+.near-tools button:hover, .map-tools button[aria-pressed=true] { background:var(--wash); }
+.place-stack { min-width:0; display:grid; gap:18px; }
+.place-list.pending-places { border-top:4px solid var(--sun); }
+.pending-places ul { margin-top:12px; max-height:260px; }
+.pending-places li:hover { background:#fff7d9; }
+.ask-nearby form { margin-top:10px; flex-wrap:nowrap; }
+.ask-nearby form input { flex:1; width:0; min-width:0; padding:10px 14px; border:1px solid var(--line); border-radius:25px; background:white; }
+.ask-nearby .place-open { margin-top:10px; background:white; }
+.canvas-wrap {
+  position:relative;
+  min-height:310px;
+  height:clamp(310px,51vh,550px);
+  border-radius:12px;
+  overflow:hidden;
+  background:#dfeaf0;
+  isolation:isolate;
+}
+.canvas-wrap .private-canvas { position:absolute; inset:0; width:100%; height:100%; }
+.simple-map { height:auto; min-height:0; aspect-ratio:2; }
+.simple-map .land { inset:0; }
+.place-cluster, .near-dot, .map-name { position:absolute; transform:translate(-50%,-50%); }
+.place-cluster, .near-dot {
+  min-width:38px;
+  height:38px;
+  padding:0 8px;
+  border-radius:24px;
+  background:var(--sun);
+  color:var(--ink);
+  font-weight:730;
+  border:2px solid white;
+  box-shadow:0 0 0 5px #fac8324d,0 3px 10px #71571851;
+}
+.canvas-wrap .place-cluster:active { transform:translate(-50%,-50%); }
+.map-name {
+  pointer-events:none;
+  color:#77715c;
+  font-size:11px;
+  font-weight:600;
+  text-shadow:0 0 4px #fff,0 0 4px #fff;
+  max-width:104px;
+  text-align:center;
+  line-height:1.1;
+}
+.near-dot { pointer-events:none; min-width:15px; height:15px; background:#3475c6; padding:0; box-shadow:0 0 0 9px #3375c62e; }
+.osm-credit { position:absolute; bottom:0; right:0; background:#ffffffed; color:#242424; font-size:11px; padding:2px 5px; z-index:4; }
+.map-tools button:nth-child(3) { font-size:13px; padding:8px 12px; }
+.atlas-main .map-credit { line-height:1.5; margin:8px 0 12px; }
+.map-credit a { text-decoration:underline; }
+@media (max-width:540px) {
+  .canvas-wrap:not(.simple-map) { height:36vh; min-height:245px; }
+  .near-tools { gap:6px; }
+  .near-tools label,.near-tools button { font-size:13px; padding:8px 10px; }
+  .map-tools button:nth-child(3),.map-tools button:last-child { font-size:12px; padding-inline:8px; }
+}
+
+.connect-shortcut { margin-right:auto; }
+.map-detail-tip { margin:8px 0; font-size:13px; line-height:1.5; color:var(--ink); }
+.canvas-wrap .maplibregl-ctrl-scale { background:#fffdf6db; border-color:#746f62; font-size:11px; }

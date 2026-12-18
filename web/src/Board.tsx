@@ -3,7 +3,7 @@ import type { Note } from './types';
 import { language, photoTitle, text, read, write, endpoint } from './client';
 import { filePath } from './attachments';
 import { PhotoStatus } from './Photo';
-import { ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
+import { Icon, ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
 import { purposeName } from './organization';
 import { tasks } from './files';
 import { Batch } from './Batch';
@@ -443,7 +443,7 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
             <SourceFilter providers={providers} value={source} change={switchSource} />
           ) : (
             <a className="type-filter connect-shortcut" href="#connections">
-              {label('Sources', '关联账号')}
+              <Icon name="link" />{label('Sources', '关联账号')}
             </a>
           )}
           <a id="places-open" href="#places" aria-label={label('My map', '私人地图')}>
