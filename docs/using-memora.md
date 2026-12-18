@@ -39,7 +39,7 @@ Select **Import** beside **New note** to preview up to 50 UTF-8 text or Markdown
 
 ## Photos and screenshots
 
-Choose **New note** and **Add photos or screenshots** or drop or paste one or more PNG or JPEG files. Each note accepts up to ten images, each at most 10 MiB and 24 megapixels. Use the arrows or drag to reorder. Choose **Set cover** to change the board preview. Removing a file from the draft only takes effect when you save. Tap the thumbnails to switch attachments.
+Choose **New note** and **Add photos or screenshots** or drop or paste one or more PNG, JPEG or WebP files. Each note accepts up to 20 images, each at most 10 MiB and 24 megapixels. Use the arrows or drag to reorder. Choose **Set cover** to change the board preview. Removing a file from the draft only takes effect when you save. Tap the thumbnails to switch attachments.
 
 The Mac extracts image text locally and uses Qwen3-VL 2B for automatic descriptions. Leave the title blank for automatic naming. Generated titles can combine the first two distinct file titles and a count of remaining titles. Existing captions have English and Simplified Chinese variants. An edited title takes precedence. A low-resolution overview saves computation and can miss fine details. Processing status remains visible after the original has been saved.
 

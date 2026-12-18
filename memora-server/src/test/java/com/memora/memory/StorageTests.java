@@ -2,6 +2,7 @@ package com.memora.memory;
 
 import java.io.ByteArrayOutputStream;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -30,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StorageTests {
     @Autowired MockMvc mvc;
     @Autowired MemoryService service;
+    @Autowired GalleryImport galleries;
     @Autowired JdbcClient db;
     private final CreateMemoryRequest note = new CreateMemoryRequest("Picture", "");
 
@@ -42,6 +44,24 @@ class StorageTests {
 
     private LocalOcr.Image image(int size) {
         return new LocalOcr.Image("image/png", new byte[size], "");
+    }
+
+    @Test
+    void importedGalleryRollsBackEveryOriginalOnCorruptionOrQuotaFailure() throws Exception {
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var good = new MockMultipartFile("files", png.toByteArray());
+        var bad = new MockMultipartFile("files", new byte[]{1, 2, 3});
+        var invalid = assertThrows(ResponseStatusException.class,
+                () -> galleries.create("first", note, List.of(good, bad)));
+        assertEquals(415, invalid.getStatusCode().value());
+        assertEquals(0, service.imageUsage("first").usedBytes());
+        assertTrue(service.recent("first").isEmpty());
+        var full = assertThrows(ResponseStatusException.class,
+                () -> galleries.create("first", note, List.of(good)));
+        assertEquals(507, full.getStatusCode().value());
+        assertEquals(0, service.imageUsage("first").usedBytes());
+        assertTrue(service.recent("first").isEmpty());
     }
 
     @Test

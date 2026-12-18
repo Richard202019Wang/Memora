@@ -59,7 +59,7 @@ class NoteOrganizer {
             throw new IllegalArgumentException("Organization requires local Ollama");
     }
 
-    record Job(String owner, long id, long revision, String title, String chosen) {}
+    record Job(String owner, long id, long revision, String title, String chosen, boolean imported) {}
     record Neighbor(String purpose, double similarity) {}
     record Decision(String purpose, List<ReminderDates.Candidate> reminders) {}
 
@@ -87,13 +87,13 @@ class NoteOrganizer {
 
     private Job claim() {
         var job = db.sql("""
-                SELECT m.owner_name,m.id,m.content_revision,m.title,m.chosen_purpose
+                SELECT m.owner_name,m.id,m.content_revision,m.title,m.chosen_purpose,m.source_provider IS NOT NULL
                 FROM memories m WHERE m.organized_revision<>m.content_revision
                 AND m.analysis_status<>'pending' AND m.organize_after<=CURRENT_TIMESTAMP
                 AND EXISTS (SELECT 1 FROM note_chunks c WHERE c.memory_id=m.id AND c.ordinal=0 AND c.model=?)
                 ORDER BY m.id DESC LIMIT 1 FOR UPDATE OF m SKIP LOCKED
                 """).param(embeddingModel).query((r,i) ->
-                new Job(r.getString(1),r.getLong(2),r.getLong(3),r.getString(4),r.getString(5))).optional();
+                new Job(r.getString(1),r.getLong(2),r.getLong(3),r.getString(4),r.getString(5),r.getBoolean(6))).optional();
         job.ifPresent(j -> db.sql("UPDATE memories SET organize_after=CURRENT_TIMESTAMP + interval '2 minutes' WHERE id=?")
                 .param(j.id()).update());
         return job.orElse(null);
@@ -107,7 +107,8 @@ class NoteOrganizer {
         if (pieces.isEmpty()) return;
         String source = job.title()+"\n"+String.join("\n",pieces);
         source = source.substring(0,source.offsetByCodePoints(0, Math.min(1800,source.codePointCount(0,source.length()))));
-        var dates = ReminderDates.find(source,Clock.systemDefaultZone());
+        // Publication dates and other people's plans must not create personal reminders.
+        var dates = job.imported() ? List.<ReminderDates.Candidate>of() : ReminderDates.find(source,Clock.systemDefaultZone());
         String vote = job.chosen() == null ? vote(examples(job)) : null;
         Decision result = dates.isEmpty() && (vote != null || job.chosen() != null)
                 ? new Decision(vote,List.of()) : decide(source,dates,vote);

@@ -38,8 +38,8 @@ final class ImageStore {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
-        if (!db.sql("SELECT EXISTS(SELECT 1 FROM image_originals WHERE owner_name=? AND digest=?)")
-                .params(owner, digest).query(Boolean.class).single()) {
+        if (db.sql("SELECT 1 FROM image_originals WHERE owner_name=? AND digest=?")
+                .params(owner, digest).query(Integer.class).optional().isEmpty()) {
             db.sql("INSERT INTO image_originals(owner_name,digest,image_bytes) VALUES (?,?,?)")
                     .params(owner, digest, bytes).update();
         }
