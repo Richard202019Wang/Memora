@@ -14,6 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Metadata is loaded by page. Only the selected original ever needs to travel to the client. */
 final class Attachments {
+    static final int MAX_FILES = 24;
+    static final int MAX_PHOTOS = 20;
+    static final long MAX_BYTES = 150L * 1024 * 1024;
+
     private final JdbcClient db;
     private final ImageStore blobs;
 
@@ -55,11 +59,19 @@ final class Attachments {
         return notes.stream().map(note -> note.withAttachments(groups.getOrDefault(note.id(), List.of()))).toList();
     }
 
+    static Upload photo(String baseName, LocalOcr.Image photo) {
+        String extension = switch (photo.type()) {
+            case "image/webp" -> ".webp";
+            case "image/png" -> ".png";
+            case "image/jpeg" -> ".jpg";
+            default -> throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        };
+        return new Upload("image", baseName + extension, photo.type(), photo.bytes(), "", photo.language(), photo.text());
+    }
+
     // Single-photo clients replace only the cover, preserving all other attachments.
     void replaceCover(String owner, long id, LocalOcr.Image photo) {
-        var incoming = new Slot(null, true, () -> new Upload("image",
-                photo.type().equals("image/png") ? "photo.png" : "photo.jpg",
-                photo.type(), photo.bytes(), "", photo.language(), photo.text()));
+        var incoming = new Slot(null, true, () -> photo("photo", photo));
         var slots = new ArrayList<Slot>();
         for (var item : current(owner, id)) {
             slots.add(item.cover() ? incoming : new Slot(item.id(), false, null));
@@ -69,7 +81,7 @@ final class Attachments {
     }
 
     void replace(String owner, long id, List<Slot> slots) {
-        if (slots.size() > 14) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        if (slots.size() > MAX_FILES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         long before = blobs.usage(owner).usedBytes();
         Map<Long, Existing> old = current(owner, id).stream().collect(Collectors.toMap(Existing::id, v -> v));
         // Free all ordinals before swapping positions. Each change lives inside the locked note transaction.
@@ -89,7 +101,7 @@ final class Attachments {
                 db.sql("UPDATE memory_attachments SET ordinal=? WHERE owner_name=? AND memory_id=? AND id=?")
                         .params(i, owner, id, key).update();
             } else {
-                // Validate and persist one bounded upload at a time, including in a 10-image note.
+                // Validate and persist one bounded upload at a time, even for a full gallery.
                 var upload = item.file().get();
                 kind = upload.kind();
                 key = add(owner, id, i, upload);
@@ -100,7 +112,7 @@ final class Attachments {
                 cover = key;
             }
         }
-        if (photos.size() > 10) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        if (photos.size() > MAX_PHOTOS) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         if (!photos.isEmpty()) {
             db.sql("UPDATE memory_attachments SET is_cover=TRUE WHERE id=?")
                     .param(cover == null ? photos.getFirst() : cover).update();
@@ -123,7 +135,7 @@ final class Attachments {
                 FROM memory_attachments a JOIN image_originals o ON a.owner_name=o.owner_name AND a.digest=o.digest
                 WHERE a.memory_id=?
                 """).param(memory).query(Long.class).single();
-        if (size > 150L * 1024 * 1024) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        if (size > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
     }
 
     private long add(String owner, long memory, int ordinal, Upload upload) {

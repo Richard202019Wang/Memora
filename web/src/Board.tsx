@@ -8,6 +8,10 @@ import { purposeName } from './organization';
 import { tasks } from './files';
 import { Batch } from './Batch';
 import { Reader, Editor } from './Editor';
+import { SourceFilter } from './Connections';
+import { sourceName, type Connector } from './connectors';
+import { Glyph, label } from './ReaderControls';
+import { Places } from './PrivateMap';
 
 type Page = { notes: Note[]; more: boolean };
 const filters = {
@@ -55,6 +59,9 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
   const date = (
     <time dateTime={note.createdAt}>
       {timeFormat[language].format(new Date(note.createdAt))}
+      {note.source && (
+        <span className="tile-purpose">{sourceName(note.source.provider, language)}</span>
+      )}
       {note.purpose && note.purpose !== 'other' && (
         <span className="tile-purpose">{purposeName(note.purpose, language)}</span>
       )}
@@ -184,11 +191,19 @@ function useLayout(notes: Note[], grid: boolean, visible: boolean) {
 }
 
 type Selection = { mode: 'edit'; note?: Note } | { mode: 'read'; note: Note; history?: number[] };
-type Props = { visible: boolean; query: string; clear: () => void; create: number };
-export function Board({ visible, query, clear, create }: Props) {
+type Props = {
+  visible: boolean;
+  places: boolean;
+  query: string;
+  clear: () => void;
+  create: number;
+  providers: Connector[];
+};
+export function Board({ visible, places, query, clear, create, providers }: Props) {
   const [selection, select] = useState<Selection>();
   const [grid, showGrid] = useState(() => localStorage.getItem('memora.view') !== 'list');
   const [purpose, setPurpose] = useState('');
+  const [source, setSource] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [pageSize, size] = useState(20);
   const [page, show] = useState<Page>({ notes: [], more: false });
@@ -205,6 +220,7 @@ export function Board({ visible, query, clear, create }: Props) {
     clear();
     setFilter('all');
     setPurpose('');
+    setSource('');
     size(20);
     refresh();
   }
@@ -215,7 +231,7 @@ export function Board({ visible, query, clear, create }: Props) {
   }
   async function visit(id: number, history: number[] = []) {
     const target = await read<Note>(endpoint + '/' + id);
-    if (!visible) location.hash = '#notes';
+    if (!visible && !places) location.hash = '#notes';
     select({ mode: 'read', note: target, history });
   }
   useEffect(() => {
@@ -258,7 +274,7 @@ export function Board({ visible, query, clear, create }: Props) {
       clearTimeout(timer);
     };
   }, [savedId]);
-  const loaded = useRef({ filter, query, purpose, revision, pageSize: 0 });
+  const loaded = useRef({ filter, query, purpose, source, revision, pageSize: 0 });
   useLayoutEffect(() => {
     const controller = new AbortController();
     const prior = loaded.current;
@@ -266,6 +282,7 @@ export function Board({ visible, query, clear, create }: Props) {
     const append =
       prior.filter === filter &&
       prior.purpose === purpose &&
+      prior.source === source &&
       prior.query === query &&
       prior.revision === revision &&
       prior.pageSize < pageSize &&
@@ -276,6 +293,7 @@ export function Board({ visible, query, clear, create }: Props) {
     async function load() {
       const params = new URLSearchParams({ q: query.trim(), type: filter });
       if (purpose) params.set('purpose', purpose);
+      if (source) params.set('source', source);
       const notes: Note[] = [...start];
       start = [];
       let more = false;
@@ -290,7 +308,7 @@ export function Board({ visible, query, clear, create }: Props) {
           notes.push(...result.notes);
           more = result.more && result.notes.length > 0;
         } while (more && notes.length < pageSize);
-        loaded.current = { filter, query, purpose, revision, pageSize };
+        loaded.current = { filter, query, purpose, source, revision, pageSize };
         show({ notes, more });
         report(notes.length ? '' : 'empty');
         if (notes.some((n) => n.analysisStatus === 'pending' || n.organized === false)) {
@@ -309,7 +327,7 @@ export function Board({ visible, query, clear, create }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filter, purpose, query, pageSize, revision]);
+  }, [filter, purpose, source, query, pageSize, revision]);
   async function toggle(note: Note) {
     warn(false);
     try {
@@ -322,9 +340,10 @@ export function Board({ visible, query, clear, create }: Props) {
       warn(true);
     }
   }
-  const filtered = !!(query.trim() || purpose || filter !== 'all');
+  const filtered = !!(query.trim() || purpose || source || filter !== 'all');
   return (
     <>
+      {places && <Places revision={revision} open={visit} />}
       <section id="workspace" hidden={!visible}>
         <div className="board-heading">
           <h1>
@@ -399,6 +418,18 @@ export function Board({ visible, query, clear, create }: Props) {
               size(20);
             }}
           />
+          <SourceFilter
+            providers={providers}
+            value={source}
+            change={(v) => {
+              setSource(v);
+              size(20);
+            }}
+          />
+          <a id="places-open" href="#places" aria-label={label('My map', '私人地图')}>
+            <Glyph name="place" />
+            <span>{label('My map', '私人地图')}</span>
+          </a>
           <ReminderCenter open={(id) => visit(id)} visible={visible} />
         </div>
         <p id="favorite-error" role="alert">

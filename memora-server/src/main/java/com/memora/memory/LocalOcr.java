@@ -1,10 +1,12 @@
 package com.memora.memory;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
-import java.io.ByteArrayInputStream;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
@@ -52,7 +54,12 @@ public class LocalOcr {
                 try {
                     reader.setInput(stream);
                     var name = reader.getFormatName().toLowerCase(Locale.ROOT);
-                    if (name.equals("jpeg") || name.equals("png")) {
+                    if (name.equals("jpeg") || name.equals("png") || name.equals("webp")) {
+                        // WebP decoders can tolerate truncated streams. Require the complete RIFF container.
+                        if (name.equals("webp")
+                                && ByteBuffer.wrap(input).order(ByteOrder.LITTLE_ENDIAN).getInt(4) != input.length - 8) {
+                            throw new IOException("Invalid WebP length");
+                        }
                         if ((long) reader.getWidth(0) * reader.getHeight(0) > 24_000_000) {
                             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
                         }
@@ -62,7 +69,7 @@ public class LocalOcr {
                         reader.read(0, settings);
                         return "image/" + name;
                     }
-                } catch (IOException e) {
+                } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException e) {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid image", e);
                 } finally {
                     reader.dispose();

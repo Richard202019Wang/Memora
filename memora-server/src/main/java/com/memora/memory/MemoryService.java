@@ -20,12 +20,14 @@ public class MemoryService {
             row.getString("alternate_language"), row.getString("alternate_title"), row.getString("alternate_description"),
             row.getBoolean("favorite"), row.getBoolean("voice"), row.getLong("content_revision"), row.getLong("edit_revision"),
             row.getString("purpose"), row.getString("chosen_purpose") != null, row.getLong("purpose_revision"),
-            row.getLong("organized_revision") == row.getLong("content_revision"), List.of());
+            row.getLong("organized_revision") == row.getLong("content_revision"), List.of(),
+            row.getString("source_provider") == null ? null : new Memory.Source(row.getString("source_provider"),
+                    row.getString("source_author"),row.getString("source_link"),row.getString("source_kind")));
 
     private static final String PURPOSE =
             "COALESCE(chosen_purpose, CASE WHEN organized_revision=content_revision THEN suggested_purpose END)";
     private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description, favorite, voice, content_revision, edit_revision,"
-            + "chosen_purpose,purpose_revision,organized_revision," + PURPOSE + " AS purpose";
+            + "source_provider,source_author,source_link,source_kind,chosen_purpose,purpose_revision,organized_revision," + PURPOSE + " AS purpose";
 
     private final JdbcClient db;
     private final ImageStore images;
@@ -125,6 +127,10 @@ public class MemoryService {
     }
 
     public Page browse(String owner, String query, String type, Long before, String purpose) {
+        return browse(owner, query, type, before, purpose, "");
+    }
+
+    public Page browse(String owner, String query, String type, Long before, String purpose, String source) {
         String filter = switch (type) {
             case "photos" -> " AND image_type IS NOT NULL";
             case "text" -> " AND image_type IS NULL AND voice = FALSE";
@@ -135,7 +141,7 @@ public class MemoryService {
         if (!query.isEmpty()) {
             filter += """
                      AND (POSITION(LOWER(CAST(? AS VARCHAR)) IN LOWER(CONCAT_WS(CHR(10), title, content,
-                          ocr_text, photo_description, alternate_title, alternate_description))) > 0 OR EXISTS
+                          ocr_text, photo_description, alternate_title, alternate_description, source_provider, source_author, source_link))) > 0 OR EXISTS
                           (SELECT 1 FROM memory_attachments a LEFT JOIN attachment_segments s ON s.attachment_id=a.id
                            WHERE a.memory_id=memories.id AND a.owner_name=memories.owner_name AND
                            POSITION(LOWER(CAST(? AS VARCHAR)) IN LOWER(CONCAT_WS(CHR(10),a.name,a.source_url,
@@ -143,14 +149,17 @@ public class MemoryService {
                     """;
         }
         if (!purpose.isEmpty()) filter += " AND COALESCE(" + PURPOSE + ",'other') = ?";
+        if (source.equals("local")) filter += " AND source_provider IS NULL";
+        else if (!source.isEmpty()) filter += " AND source_provider=?";
         var request = db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? AND id < ?"
                 + filter + " ORDER BY id DESC LIMIT 21")
                 .params(owner, before == null ? Long.MAX_VALUE : before);
         if (!query.isEmpty()) request = request.params(query, query);
         if (!purpose.isEmpty()) request = request.param(purpose);
+        if (!source.isEmpty() && !source.equals("local")) request = request.param(source);
         var result = request.query(ROW).list();
         var notes = attachments.include(owner, result.subList(0, Math.min(result.size(), 20)), false);
-        if (before == null && query.isEmpty() && type.equals("all")) {
+        if (before == null && query.isEmpty() && type.equals("all") && source.isEmpty()) {
             events.publishEvent(new CollectionOpened(owner, notes));
         }
         return new Page(notes, result.size() > 20);

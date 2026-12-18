@@ -24,7 +24,7 @@ public class OrganizationController {
     private final String model;
     private final boolean indexing;
 
-    OrganizationController(Accounts accounts, JdbcClient db,
+    public OrganizationController(Accounts accounts, JdbcClient db,
             @Value("${spring.ai.ollama.embedding.model:qwen3-embedding:0.6b}") String model,
             @Value("${memora.search.background-index:true}") boolean indexing) {
         this.accounts = accounts;

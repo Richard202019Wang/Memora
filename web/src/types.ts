@@ -26,6 +26,7 @@ export interface Locator {
   name: string;
 }
 export interface Note {
+  source?: import('./connectors').Source | null;
   purpose?: string | null;
   confirmedPurpose?: boolean;
   organized?: boolean;

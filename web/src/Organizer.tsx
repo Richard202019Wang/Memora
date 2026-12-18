@@ -13,6 +13,7 @@ import {
   type Related,
 } from './organization';
 import { useDialog } from './hooks';
+import { PlacePin } from './PlacePin';
 
 const glyphs = {
   type: 'M3 4h8l10 10-7 7L3 10z M8 8h.1',
@@ -542,7 +543,7 @@ export function ReminderCenter({ open, visible }: { open: Open; visible: boolean
       {visible && (
         <button type="button" id="reminders-open" onClick={view} data-due={due.length > 0}>
           <Icon name="bell" />
-          {t.reminders}
+          <span>{t.reminders}</span>
           {!!active.length && <b>{due.length || active.length}</b>}
         </button>
       )}
@@ -603,6 +604,7 @@ export function Organizer({
   return (
     <div className="organizer">
       <PurposePicker note={note} custom={custom} changed={changed} />
+      <PlacePin note={note} />
       <section className="note-agenda">
         <h3>
           <Icon name="bell" />

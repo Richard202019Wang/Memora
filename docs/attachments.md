@@ -1,6 +1,8 @@
 # Phases 24–29 · Attachments and source locations
 
-A note can hold up to **14 attachments**, including at most **10 images**. The per-note limit is 150 MiB, counting retained files as well as new uploads. PNG and JPEG files are limited to 10 MiB and 24 megapixels each. PDF and audio originals can each occupy up to 30 MiB. See [media processing](media.md) for extraction limits and local tools.
+A note can hold up to **24 attachments**, including at most **20 images**. The per-note limit is 150 MiB, counting retained files as well as new uploads. PNG, JPEG and WebP files are limited to 10 MiB and 24 megapixels each. PDF and audio originals can each occupy up to 30 MiB. See [media processing](media.md) for extraction limits and local tools.
+
+Connector imports preserve the supplied image order and use the first image as the cover. The server validates each image in turn and preserves the original bytes. An invalid image or a gallery over the limit rejects the entire note. The title and body are searchable. Imported galleries skip OCR and generated captions to keep a backfill from queuing thousands of image analysis jobs. Ordinary editor uploads keep their usual analysis workflow.
 
 ## Save or edit a note
 
