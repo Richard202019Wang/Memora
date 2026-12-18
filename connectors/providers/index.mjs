@@ -1,5 +1,7 @@
 import { openRednote } from './rednote.mjs';
 
+import { openBookmarks } from './bookmarks.mjs';
+
 export const providers = new Map([
   ['rednote', {
     open: openRednote,
@@ -9,6 +11,12 @@ export const providers = new Map([
       if (mode !== 'snapshot') throw new Error('Invalid selection');
       const snapshotDir = await path('Absolute path to the local snapshot directory: ', true);
       return { snapshotDir };
+    }
+  }],
+  ['bookmarks', {
+    open: openBookmarks,
+    async setup(_ask, path) {
+      return {file:await path('Absolute path to your exported Chrome or Safari bookmarks HTML file: ')};
     }
   }]
 ]);
