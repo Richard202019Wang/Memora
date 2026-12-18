@@ -7,9 +7,11 @@ import { Auth } from './Auth';
 import { Account } from './Account';
 import { usePreferences } from './Preferences';
 import { Assistant } from './assistant';
+import { Connections, useConnections } from './Connections';
 
-type Route = 'ask' | 'profile' | 'notes';
+type Route = 'ask' | 'profile' | 'notes' | 'connections';
 function route(): Route {
+  if (location.hash === '#connections') return 'connections';
   return location.hash === '#ask' ? 'ask' : location.hash === '#profile' ? 'profile' : 'notes';
 }
 
@@ -27,13 +29,21 @@ function Notebook({
   create: number;
 }) {
   const { form, ...preferences } = usePreferences();
+  const connections = useConnections(page === 'connections');
   return (
     <>
       {page === 'profile' && <Account user={user}>{form}</Account>}
+      {page === 'connections' && <Connections {...connections} />}
       <section id="ask-page" hidden={page !== 'ask'}>
         <Assistant {...preferences} />
       </section>
-      <Board visible={page === 'notes'} query={query} clear={clear} create={create} />
+      <Board
+        visible={page === 'notes'}
+        query={query}
+        clear={clear}
+        create={create}
+        providers={connections.items ?? []}
+      />
     </>
   );
 }

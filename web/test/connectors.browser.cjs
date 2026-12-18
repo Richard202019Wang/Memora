@@ -1,0 +1,216 @@
+// Optional browser check. Requires npm ci in web and connectors and a local Chrome.
+// No server, profile, network service or personal data is used.
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const path = require('node:path');
+const { chromium } = createRequire(path.resolve(__dirname, '../../connectors/package.json'))(
+  'playwright-core',
+);
+const { buildSync } = require('esbuild');
+
+const root = path.resolve(__dirname, '../../memora-server/src/main/resources/static');
+const origin = 'http://memora.test';
+const api = '/api/v1/';
+const code = 'a'.repeat(32);
+const now = new Date().toISOString();
+const account = { username: 'fixture', displayName: 'Evelyn', mailMode: 'disabled', noteCount: 1 };
+const note = {
+  id: 111,
+  title: 'A weekend by the lake',
+  content: 'Walk along the trail by the water.',
+  createdAt: now,
+  purpose: 'idea',
+  organized: true,
+  source: {
+    provider: 'rednote',
+    kind: 'post',
+    url: 'https://www.rednote.com/explore/1234567890abcdef01234567',
+    author: 'River',
+  },
+};
+const providers = ['rednote', 'bookmarks', 'github'].map((provider) => ({
+  provider,
+  name: provider,
+  connected: false,
+  status: 'disconnected',
+  intervalMinutes: 0,
+  imported: 0,
+  images: 0,
+  expected: null,
+  scanned: 0,
+  failed: 0,
+  lastSync: null,
+  lastSeen: null,
+}));
+const app = buildSync({
+  entryPoints: [path.resolve(__dirname, '../src/main.tsx')],
+  write: false,
+  bundle: true,
+  define: { 'process.env.NODE_ENV': '"production"' },
+}).outputFiles[0].text;
+
+async function run(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let filter;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/assets/memora.js')
+      return route.fulfill({ contentType: 'text/javascript', body: app });
+    if (!url.pathname.startsWith(api)) {
+      const file = path.join(root, url.pathname === '/' ? 'index.html' : url.pathname);
+      if (!file.startsWith(root + path.sep)) return route.abort();
+      return route.fulfill({ path: file });
+    }
+    const respond = (json) => route.fulfill({ json });
+    const key = url.pathname.slice(api.length);
+    if (req.method() !== 'GET') assert.equal(req.headers()['x-csrf-token'], 'fixture');
+    if (key === 'session') return respond({ ...account, csrfToken: 'fixture' });
+    if (key === 'connectors') return respond(providers);
+    if (key.startsWith('connectors/')) {
+      const [, id, action] = key.split('/');
+      const item = providers.find((p) => p.provider === id);
+      assert.ok(item);
+      if (action === 'pair')
+        return respond({ code, expiresAt: new Date(Date.now() + 600000).toISOString() });
+      if (action === 'sync') item.status = 'queued';
+      if (req.method() === 'PUT') item.intervalMinutes = req.postDataJSON().intervalMinutes;
+      if (req.method() === 'DELETE')
+        Object.assign(item, { connected: false, status: 'disconnected', intervalMinutes: 0 });
+      return route.fulfill({ status: 204 });
+    }
+    if (key === 'profile') return respond(account);
+    if (key === 'profile/storage')
+      return respond({ imageCount: 10, usedBytes: 510000, quotaBytes: 200000000 });
+    if (key === 'profile/preferences') return respond({ answerLanguage: 'auto' });
+    if (key === 'imports/latest') return route.fulfill({ status: 204 });
+    if (key === 'memories/browse') {
+      filter = url.searchParams.get('source');
+      return respond({ notes: filter && filter !== 'rednote' ? [] : [note], more: false });
+    }
+    if (key === 'memories/111') return respond(note);
+    return respond([]);
+  });
+  page.setDefaultTimeout(10000);
+  const el = (selector) => page.locator(selector);
+  async function layout(width) {
+    await page.setViewportSize({ width, height: 840 });
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await page.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll('dialog[open], .connection, .organize-bar'),
+        ].every((e) => e.scrollWidth <= e.clientWidth + 1),
+      ),
+    );
+  }
+  const choose = async (value) => {
+    const next = page.waitForResponse(
+      (res) =>
+        res.url().includes('memories/browse?') &&
+        new URL(res.url()).searchParams.get('source') === value,
+    );
+    await page.selectOption('.source-filter select', value);
+    await next;
+    assert.equal(filter, value);
+  };
+  await page.goto(origin);
+  await el('.tile').first().waitFor();
+  await layout(320);
+  await choose('rednote');
+  await page.click('.collection-card');
+  assert.equal(await el('.note-origin a').getAttribute('href'), note.source.url);
+  await layout(390);
+  await page.click('#close-reader');
+  await page.click('#batch-open');
+  await page.click('#batch-dialog .connections-link');
+  await el('#connections-page').waitFor();
+  await layout(1320);
+
+  for (const provider of providers) {
+    const card = el('[data-provider="' + provider.provider + '"]');
+    const button = card.locator('.sync-button');
+    await button.click();
+    assert.equal(await card.locator('.pairing code').last().textContent(), code);
+    assert.ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('a'.repeat(32))));
+    assert.match(
+      await card.locator('.pairing li').last().innerText(),
+      { rednote: /Chrome/, bookmarks: /HTML/, github: /public GitHub username/ }[provider.provider],
+    );
+    await layout(375);
+    if (provider.provider === 'rednote') {
+      await card.locator('.pairing > button').click();
+      await card.locator('.pairing').waitFor({ state: 'hidden' });
+      await button.click();
+      await card.locator('.pairing').waitFor();
+    }
+    Object.assign(provider, {
+      connected: true,
+      status: 'partial',
+      scanned: 24,
+      expected: 30,
+      imported: 19,
+      failed: 1,
+      lastSync: now,
+      lastSeen: now,
+    });
+    await card.locator('.sync-frequency').waitFor();
+    assert.equal(await card.locator('.pairing').count(), 0);
+    assert.match(
+      await card.innerText(),
+      provider.provider === 'bookmarks' ? /Skipped 6 unsupported/ : /6 items were missing/,
+    );
+    assert.match(await card.innerText(), /1 failed to import/);
+    const menu = card.locator('.sync-frequency select');
+    if (provider.provider === 'bookmarks') {
+      assert.equal(await menu.count(), 0);
+    } else {
+      await menu.selectOption('360');
+      await card.locator('select:has(option[value="360"]:checked)').waitFor();
+      assert.equal(provider.intervalMinutes, 360);
+    }
+    await card.locator('.helper-resume summary').click();
+    assert.ok((await card.locator('code').innerText()).endsWith('--resume ' + provider.provider));
+    await button.click();
+    await card.getByRole('status').filter({ hasText: 'Queued' }).waitFor();
+    assert.ok(await button.isDisabled());
+    provider.status = 'complete';
+  }
+  const first = el('[data-provider="rednote"]');
+  providers[0].status = 'syncing';
+  providers[0].lastSeen = new Date(Date.now() - 301000).toISOString();
+  await first.getByRole('status').filter({ hasText: 'Sync interrupted' }).waitFor();
+  assert.ok(await first.locator('.sync-button').isEnabled());
+  providers[0].status = 'verification';
+  await page.click('#language');
+  await first.getByText(/点击“立即同步”重新打开 Chrome/).waitFor();
+  await layout(320);
+  await first.locator('.connection-foot button').click();
+  await first.locator('.connection-confirm button:last-child').click();
+  await first.locator('.sync-frequency').waitFor({ state: 'hidden' });
+  assert.match(await first.innerText(), /未关联/);
+  assert.match(await first.innerText(), /19/);
+  await page.click('#account-link');
+  await page.click('.profile-heading .connections-link');
+  await page.click('#connections-page .back-notes');
+  for (const name of ['bookmarks', 'github', 'local', 'rednote']) await choose(name);
+  await page.selectOption('.source-filter select', '#connections');
+  await el('#connections-page').waitFor();
+  assert.deepEqual(errors, []);
+}
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    await run(await browser.newPage({ reducedMotion: 'reduce' }));
+    console.log('Connector UI passed with three simulated providers in English and Simplified Chinese.');
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
