@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Phases 16 and 17 add [note types, related notes and in-app reminders](docs/organization.md) to the private web client. Flyway V23–V24 add organization metadata and reminder storage. Make and verify an encrypted backup before upgrading. The local worker checks existing indexed notes in the background. Automatic detection can miss dates or select irrelevant ones.
+
 Phase 32 adds [Helm and Argo CD templates](docs/gitops.md) for a disposable web and import lab. Both charts are off by default. No local runtime, release workflow or private data changes are required.
 
 ## 1.0.0-rc.2 · December 14, 2026

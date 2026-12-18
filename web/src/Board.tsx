@@ -3,6 +3,8 @@ import type { Note } from './types';
 import { language, photoTitle, text, read, write, endpoint } from './client';
 import { filePath } from './attachments';
 import { PhotoStatus } from './Photo';
+import { ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
+import { purposeName } from './organization';
 import { tasks } from './files';
 import { Batch } from './Batch';
 import { Reader, Editor } from './Editor';
@@ -51,20 +53,34 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
     '';
   const items = tasks(content);
   const date = (
-    <time dateTime={note.createdAt}>{timeFormat[language].format(new Date(note.createdAt))}</time>
+    <time dateTime={note.createdAt}>
+      {timeFormat[language].format(new Date(note.createdAt))}
+      {note.purpose && note.purpose !== 'other' && (
+        <span className="tile-purpose">{purposeName(note.purpose, language)}</span>
+      )}
+    </time>
   );
   const pending = note.analysisStatus !== 'ready' && ['Photo', '照片'].includes(note.title);
   const kind = note.voice ? 'voice' : items ? 'checklist' : content.length < 85 ? 'short' : '';
   return (
     <div className="tile">
       {note.hasImage && !failed ? (
-        <button type="button" className="collection-card photo-card" aria-label={title} onClick={open}>
+        <button
+          type="button"
+          className="collection-card photo-card"
+          aria-label={title}
+          onClick={open}
+        >
           <span className={'card-cover' + (note.recognizedText ? ' document-cover' : '')}>
             <img
               alt=""
               loading="lazy"
               decoding="async"
-              src={cover ? filePath(note.id, cover.id) + '/thumbnail' : endpoint + '/' + note.id + '/image'}
+              src={
+                cover
+                  ? filePath(note.id, cover.id) + '/thumbnail'
+                  : endpoint + '/' + note.id + '/image'
+              }
               onError={() => setFailed(true)}
             />
           </span>
@@ -96,8 +112,10 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
           {info && (
             <span className="attachment-summary">
               {info}
-              {note.analysisStatus === 'pending' && (language === 'zh' ? ' · 正在处理' : ' · Processing')}
-              {note.analysisStatus === 'failed' && (language === 'zh' ? ' · 需要重试' : ' · Check files')}
+              {note.analysisStatus === 'pending' &&
+                (language === 'zh' ? ' · 正在处理' : ' · Processing')}
+              {note.analysisStatus === 'failed' &&
+                (language === 'zh' ? ' · 需要重试' : ' · Check files')}
             </span>
           )}
           {items ? (
@@ -165,11 +183,12 @@ function useLayout(notes: Note[], grid: boolean, visible: boolean) {
   return ref;
 }
 
-type Selection = { mode: 'edit'; note?: Note } | { mode: 'read'; note: Note };
+type Selection = { mode: 'edit'; note?: Note } | { mode: 'read'; note: Note; history?: number[] };
 type Props = { visible: boolean; query: string; clear: () => void; create: number };
 export function Board({ visible, query, clear, create }: Props) {
   const [selection, select] = useState<Selection>();
   const [grid, showGrid] = useState(() => localStorage.getItem('memora.view') !== 'list');
+  const [purpose, setPurpose] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [pageSize, size] = useState(20);
   const [page, show] = useState<Page>({ notes: [], more: false });
@@ -177,6 +196,7 @@ export function Board({ visible, query, clear, create }: Props) {
   const [error, warn] = useState(false);
   const [busy, wait] = useState(true);
   const [revision, update] = useState(0);
+  const custom = useCustomTypes(revision);
   const [savedId, saved] = useState<number>();
   const [notice, announce] = useState('');
   const refresh = () => update((v) => v + 1);
@@ -184,6 +204,7 @@ export function Board({ visible, query, clear, create }: Props) {
   function reset() {
     clear();
     setFilter('all');
+    setPurpose('');
     size(20);
     refresh();
   }
@@ -192,6 +213,14 @@ export function Board({ visible, query, clear, create }: Props) {
     announce('');
     select({ mode: 'edit', note });
   }
+  async function visit(id: number, history: number[] = []) {
+    const target = await read<Note>(endpoint + '/' + id);
+    if (!visible) location.hash = '#notes';
+    select({ mode: 'read', note: target, history });
+  }
+  useEffect(() => {
+    document.dispatchEvent(new Event('memora:agenda'));
+  }, [revision]);
   useLayoutEffect(() => {
     if (create) edit();
   }, [create]);
@@ -229,21 +258,24 @@ export function Board({ visible, query, clear, create }: Props) {
       clearTimeout(timer);
     };
   }, [savedId]);
-  const loaded = useRef({ filter, query, revision, pageSize: 0 });
+  const loaded = useRef({ filter, query, purpose, revision, pageSize: 0 });
   useLayoutEffect(() => {
     const controller = new AbortController();
     const prior = loaded.current;
     // A load-more request continues the current cursor. Polls and edits refresh the full visible window.
     const append =
       prior.filter === filter &&
+      prior.purpose === purpose &&
       prior.query === query &&
       prior.revision === revision &&
       prior.pageSize < pageSize &&
       prior.pageSize > 0;
     let start = append ? page.notes : [];
     let timer: number;
+    let interval = 5000;
     async function load() {
       const params = new URLSearchParams({ q: query.trim(), type: filter });
+      if (purpose) params.set('purpose', purpose);
       const notes: Note[] = [...start];
       start = [];
       let more = false;
@@ -258,10 +290,13 @@ export function Board({ visible, query, clear, create }: Props) {
           notes.push(...result.notes);
           more = result.more && result.notes.length > 0;
         } while (more && notes.length < pageSize);
-        loaded.current = { filter, query, revision, pageSize };
+        loaded.current = { filter, query, purpose, revision, pageSize };
         show({ notes, more });
         report(notes.length ? '' : 'empty');
-        if (notes.some((n) => n.analysisStatus === 'pending')) timer = window.setTimeout(load, 5000);
+        if (notes.some((n) => n.analysisStatus === 'pending' || n.organized === false)) {
+          timer = window.setTimeout(load, interval);
+          interval = Math.min(60000, interval * 1.5);
+        }
       } catch {
         if (!controller.signal.aborted) report('loadError');
       } finally {
@@ -274,7 +309,7 @@ export function Board({ visible, query, clear, create }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filter, query, pageSize, revision]);
+  }, [filter, purpose, query, pageSize, revision]);
   async function toggle(note: Note) {
     warn(false);
     try {
@@ -287,7 +322,7 @@ export function Board({ visible, query, clear, create }: Props) {
       warn(true);
     }
   }
-  const filtered = !!(query.trim() || filter !== 'all');
+  const filtered = !!(query.trim() || purpose || filter !== 'all');
   return (
     <>
       <section id="workspace" hidden={!visible}>
@@ -354,6 +389,17 @@ export function Board({ visible, query, clear, create }: Props) {
             ))}
           </div>
           <Batch onRefresh={refresh} />
+        </div>
+        <div className="organize-bar">
+          <TypeFilter
+            value={purpose}
+            custom={custom}
+            change={(v) => {
+              setPurpose(v);
+              size(20);
+            }}
+          />
+          <ReminderCenter open={(id) => visit(id)} visible={visible} />
         </div>
         <p id="favorite-error" role="alert">
           {error && text('favoriteError')}
@@ -427,9 +473,18 @@ export function Board({ visible, query, clear, create }: Props) {
       )}
       {selection?.mode === 'read' && (
         <Reader
+          key={selection.note.id}
           note={page.notes.find((n) => n.id === selection.note.id) ?? selection.note}
+          custom={custom}
+          open={(id) => visit(id, [...(selection.history ?? []), selection.note.id].slice(-24))}
+          back={
+            selection.history?.length
+              ? () => visit(selection.history!.at(-1)!, selection.history!.slice(0, -1))
+              : undefined
+          }
+          changed={refresh}
           close={() => select(undefined)}
-          edit={() => edit(page.notes.find((n) => n.id === selection.note.id) ?? selection.note)}
+          edit={edit}
           removed={() => {
             select(undefined);
             refresh();

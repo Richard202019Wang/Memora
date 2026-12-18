@@ -18,9 +18,14 @@ public class MemoryService {
             row.getLong("id"), row.getString("title"), row.getString("content"),
             row.getTimestamp("created_at").toInstant(), row.getString("image_type") != null, row.getString("ocr_text"), row.getString("photo_description"), row.getString("analysis_status"),
             row.getString("alternate_language"), row.getString("alternate_title"), row.getString("alternate_description"),
-            row.getBoolean("favorite"), row.getBoolean("voice"), row.getLong("content_revision"), row.getLong("edit_revision"), List.of());
+            row.getBoolean("favorite"), row.getBoolean("voice"), row.getLong("content_revision"), row.getLong("edit_revision"),
+            row.getString("purpose"), row.getString("chosen_purpose") != null, row.getLong("purpose_revision"),
+            row.getLong("organized_revision") == row.getLong("content_revision"), List.of());
 
-    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description, favorite, voice, content_revision, edit_revision";
+    private static final String PURPOSE =
+            "COALESCE(chosen_purpose, CASE WHEN organized_revision=content_revision THEN suggested_purpose END)";
+    private static final String FIELDS = "id, title, content, created_at, image_type, ocr_text, photo_description, analysis_status, alternate_language, alternate_title, alternate_description, favorite, voice, content_revision, edit_revision,"
+            + "chosen_purpose,purpose_revision,organized_revision," + PURPOSE + " AS purpose";
 
     private final JdbcClient db;
     private final ImageStore images;
@@ -116,6 +121,10 @@ public class MemoryService {
 
     // Keyset pagination keeps page boundaries stable when another device adds notes.
     public Page browse(String owner, String query, String type, Long before) {
+        return browse(owner, query, type, before, "");
+    }
+
+    public Page browse(String owner, String query, String type, Long before, String purpose) {
         String filter = switch (type) {
             case "photos" -> " AND image_type IS NOT NULL";
             case "text" -> " AND image_type IS NULL AND voice = FALSE";
@@ -133,10 +142,12 @@ public class MemoryService {
                                a.generated_title,a.alternate_title,s.excerpt)))>0))
                     """;
         }
+        if (!purpose.isEmpty()) filter += " AND COALESCE(" + PURPOSE + ",'other') = ?";
         var request = db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? AND id < ?"
                 + filter + " ORDER BY id DESC LIMIT 21")
                 .params(owner, before == null ? Long.MAX_VALUE : before);
         if (!query.isEmpty()) request = request.params(query, query);
+        if (!purpose.isEmpty()) request = request.param(purpose);
         var result = request.query(ROW).list();
         var notes = attachments.include(owner, result.subList(0, Math.min(result.size(), 20)), false);
         if (before == null && query.isEmpty() && type.equals("all")) {

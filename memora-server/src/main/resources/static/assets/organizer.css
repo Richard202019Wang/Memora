@@ -1,0 +1,528 @@
+/* Use the same ink, paper and ochre as the notebook and its source reader. */
+.board-heading {
+  margin-bottom: 24px;
+}
+.organize-bar,
+.type-filter,
+#reminders-open,
+.purpose-label,
+.time-options,
+.time-actions,
+.agenda-head,
+.reminder-row,
+.purpose-label button,
+.organizer h3,
+.agenda h2,
+.agenda-empty,
+.due-alert {
+  display: flex;
+  align-items: center;
+}
+.organize-bar {
+  gap: 12px;
+  margin-bottom: 34px;
+  justify-content: space-between;
+}
+.type-filter,
+#reminders-open {
+  min-height: 38px;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  padding: 7px 15px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 620;
+  background: var(--paper);
+}
+.type-filter {
+  min-width: 0;
+  max-width: min(52%, 310px);
+  cursor: pointer;
+}
+.type-filter select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.type-filter:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.type-filter span,
+.tile-purpose {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.type-filter .icon:last-of-type,
+.purpose-label .icon:last-child,
+.reminder-time .icon {
+  width: 14px;
+  height: 14px;
+}
+.type-filter[data-selected='true'],
+#reminders-open[data-due='true'],
+#reminders-open:hover,
+.type-filter:hover {
+  background: var(--wash);
+  border-color: #e7ce66;
+}
+#reminders-open {
+  flex: none;
+}
+#reminders-open b {
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 6px;
+  background: var(--sun);
+}
+.organize-bar .icon,
+.purpose .icon,
+.organizer h3 .icon,
+.add-reminder .icon {
+  width: 16px;
+  height: 16px;
+}
+.tile-purpose {
+  max-width: 140px;
+  display: inline-block;
+  vertical-align: bottom;
+}
+.tile-purpose:before {
+  content: '·';
+  margin: 0 6px;
+}
+[data-view='grid'] .tile-purpose {
+  max-width: 100%;
+}
+[data-view='list'] .tile-purpose {
+  max-width: 94px;
+}
+.reader-top .note-back {
+  background: transparent;
+  width: auto;
+  flex: none;
+  font-size: 14px;
+  text-align: left;
+  gap: 6px;
+}
+.note-back + .reader-top time {
+  margin-right: auto;
+}
+.organizer {
+  font-size: 14px;
+}
+.organizer h3,
+.agenda h3 {
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 670;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.organizer section,
+.agenda section {
+  margin-top: 21px;
+}
+.purpose-label {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.purpose-label button,
+.type-options button,
+.add-reminder,
+.type-editor button,
+.time-options button,
+.note-agenda .add-reminder {
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 610;
+  border-radius: 24px;
+  padding: 7px 12px;
+  overflow-wrap: anywhere;
+}
+.purpose-label button {
+  background: #f3f0e8;
+  max-width: 100%;
+}
+.purpose-label button[aria-expanded='true'],
+.purpose-label button:hover,
+.type-options button:hover,
+.type-options button[aria-pressed='true'],
+.type-editor button[type='submit'],
+.time-actions button[type='submit'] {
+  background: var(--sun);
+}
+.purpose-label .confirm-purpose {
+  background: none;
+  color: #674309;
+  padding-inline: 6px;
+  gap: 5px;
+}
+.purpose small,
+.reminder-copy small,
+.agenda-help,
+.agenda-empty p,
+.time-form label small,
+.type-editor p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.type-editor,
+.time-form {
+  background: #f6f4ed;
+  margin: 12px 0 4px;
+  padding: 16px;
+  border-radius: 16px;
+}
+.type-editor form,
+.type-options {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.type-editor form {
+  flex-wrap: nowrap;
+}
+.type-editor button[type='submit'] {
+  flex: none;
+  padding-inline: 18px;
+}
+.type-editor input:not([type='checkbox']) {
+  padding: 9px 13px;
+  font-size: 16px;
+}
+.type-options button,
+.time-options button {
+  background: white;
+  box-shadow: inset 0 0 0 1px #0000000d;
+}
+.organizer .note-agenda,
+.related {
+  border-top: 1px solid #e9e5dc;
+  padding-top: 18px;
+}
+.note-agenda h3 {
+  margin-bottom: 8px;
+}
+.note-agenda:not(:has(.reminder-entry, .time-form)) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.note-agenda:not(:has(.reminder-entry, .time-form)) h3 {
+  margin: 0;
+}
+.note-agenda .add-reminder {
+  background: #fff4bd;
+  color: #513e09;
+  gap: 5px;
+}
+.reminder-entry + .add-reminder {
+  margin-top: 8px;
+}
+.note-agenda .add-reminder:hover,
+.time-options button:hover {
+  background: var(--sun);
+}
+.reminder-entry + .reminder-entry {
+  border-top: 1px solid #ece9e1;
+}
+.reminder-row {
+  gap: 15px;
+  min-height: 74px;
+  padding: 10px 0;
+}
+.day-print {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 48px;
+  height: 52px;
+  flex: none;
+  color: #4f390b;
+  font: 660 21px/1.05 var(--sans);
+  background: #fff2ac;
+  border-radius: 12px;
+  gap: 3px;
+}
+.day-print span {
+  font: 720 11px/1.1 var(--sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.reminder-row[data-off='true'] .day-print {
+  background: #eeeae3;
+  color: #615e54;
+}
+.reminder-copy {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 3px;
+}
+.reminder-copy button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.reminder-time {
+  font-size: 15px;
+  min-height: 26px;
+}
+.reminder-title {
+  font-weight: 690;
+  font-size: 16px;
+}
+.reminder-title:hover,
+.reminder-time:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.reminder-time .icon,
+.reminder-title + .reminder-time {
+  color: var(--muted);
+}
+.reminder-copy small {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.reminder-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  justify-content: start;
+}
+.reminder-switch span {
+  width: 44px;
+  height: 25px;
+  border-radius: 22px;
+  background: #b4b0a8;
+  padding: 3px;
+  box-shadow: inset 0 1px 2px #382d161f;
+}
+.reminder-switch span:after {
+  display: block;
+  content: '';
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+  transition: transform 0.16s;
+}
+.reminder-switch[aria-checked='true'] span {
+  background: var(--sun);
+}
+.reminder-switch[aria-checked='true'] span:after {
+  background: var(--ink);
+  transform: translateX(19px);
+}
+.time-form label small {
+  display: inline-block;
+  font-size: 12px;
+  margin-left: 9px;
+  font-weight: 440;
+}
+.time-form input[type='datetime-local'] {
+  margin-top: 9px;
+  min-width: 0;
+  max-width: 100%;
+  appearance: none;
+  min-height: 44px;
+}
+.time-options,
+.time-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.time-actions {
+  justify-content: end;
+}
+.time-actions button {
+  padding: 10px 14px;
+  min-height: 40px;
+  border-radius: 30px;
+  font-size: 14px;
+}
+.time-actions button[type='submit'] {
+  font-weight: 660;
+}
+.remove-reminder {
+  color: var(--clay);
+  font-size: 13px;
+  min-height: 40px;
+  margin-bottom: 6px;
+}
+.related h3 {
+  margin-bottom: 12px;
+}
+.related button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 12px 15px;
+  text-align: left;
+  font-size: 14px;
+  background: #f6f4ed;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+}
+.related button:hover {
+  background: var(--wash);
+}
+.related button + button {
+  margin-top: 6px;
+}
+.agenda {
+  width: min(510px, 94vw);
+  padding: 28px;
+}
+.agenda-head {
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.agenda-head h2 {
+  gap: 12px;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+.agenda-head h2 .icon {
+  width: 42px;
+  height: 42px;
+  background: var(--sun);
+  padding: 10px;
+  border-radius: 50%;
+}
+.agenda-head button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f0eee7;
+}
+.agenda h3 {
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.agenda .reminder-entry {
+  padding: 6px 0;
+}
+.agenda-help {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 10px;
+}
+.agenda-empty {
+  flex-direction: column;
+  padding: 28px 10px;
+  gap: 8px;
+  text-align: center;
+  max-width: 34ch;
+  margin: auto;
+}
+.agenda-empty strong {
+  font:
+    560 23px/1.2 Fraunces,
+    serif;
+}
+.due-alert {
+  position: fixed;
+  z-index: 5;
+  right: 4vw;
+  bottom: 24px;
+  padding: 6px;
+  background: var(--sun);
+  border-radius: 40px;
+  box-shadow: 0 6px 32px #36290432;
+}
+.due-alert button {
+  padding: 10px 14px;
+  font-weight: 650;
+}
+.due-alert button + button {
+  padding: 9px;
+  border-radius: 50%;
+  background: #ffffff63;
+}
+@media (max-width: 760px) {
+  .board-heading {
+    margin-bottom: 14px;
+  }
+  .organize-bar {
+    margin-bottom: 28px;
+    gap: 8px;
+  }
+  .type-filter,
+  #reminders-open {
+    font-size: 13px;
+    gap: 6px;
+    padding: 7px 11px;
+  }
+  .tile-purpose {
+    display: block;
+    max-width: 100%;
+    margin-top: 3px;
+  }
+  .tile-purpose:before {
+    display: none;
+  }
+  [data-view='list'] .tile-purpose {
+    display: inline-block;
+    margin: 0 0 0 8px;
+  }
+  .reminder-row {
+    gap: 10px;
+  }
+  .reminder-time {
+    font-size: 14px;
+  }
+  .time-form {
+    padding: 12px;
+  }
+  .time-options button {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+  .agenda {
+    padding: 21px;
+  }
+  .due-alert {
+    bottom: calc(94px + env(safe-area-inset-bottom));
+  }
+  .note-agenda .add-reminder {
+    min-height: 40px;
+  }
+}
+@media (max-width: 370px) {
+  .reminder-row .day-print {
+    width: 37px;
+    height: 46px;
+    font-size: 17px;
+    gap: 3px;
+  }
+  .reminder-row .day-print span {
+    font-size: 10px;
+  }
+  .reminder-row {
+    gap: 8px;
+  }
+  .reminder-time {
+    font-size: 13px;
+  }
+  .purpose-label {
+    gap: 6px;
+  }
+}
