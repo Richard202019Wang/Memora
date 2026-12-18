@@ -6,6 +6,13 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 
 | Method | Path | Behavior |
 | --- | --- | --- |
+| GET | `/api/v1/connectors` | List source capabilities, owner-scoped saved counts, the last full inventory and worker state. |
+| POST | `/api/v1/connectors/{provider}/pair` | Issue a single-use code valid for 10 minutes. A new code supersedes a pending code. |
+| PUT | `/api/v1/connectors/{provider}` | Set `intervalMinutes` to 0 (manual), 30, 60, 360 or 1440. File exports only accept 0. |
+| POST | `/api/v1/connectors/{provider}/sync` | Request a full scan by the paired local worker. Returns 409 for an active run. |
+| DELETE | `/api/v1/connectors/{provider}` | Revoke access. Keep imports and replay receipts. |
+| GET | `/api/v1/places` | Return the current account's pins, note IDs, titles and source names. |
+| GET, PUT, DELETE | `/api/v1/memories/{id}/place` | Read, save or remove a confirmed pin. Supply `label` (1–120 characters), `latitude` and `longitude`. An absent pin returns 204. |
 | GET | `/api/v1/session` | Returns the username, `needsUsername`, `needsLink`, `linkBlocked`, enabled providers, and a CSRF token. |
 | GET | `/api/v1/profile` | Return the current account’s private profile, login method flags, and note count. |
 | PUT | `/api/v1/profile` | Save `displayName` (1–60 characters) and optional `bio` (up to 240 characters). |
@@ -37,7 +44,7 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the current revision in the PUT body or as a DELETE query parameter. Conflicting edits return 409. |
 | GET | `/api/v1/assistant/feedback/notes` | Search your notebook for supporting sources by `q`, up to 50 at a time. |
 | PUT | `/api/v1/memories/{id}/favorite` | Set the signed-in owner’s preference using `{"favorite":true}` or `{"favorite":false}`. Returns 204 on success. |
-| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, favorites, photos, text, voice). Use `purpose` for an independent type filter. Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
+| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, favorites, photos, text, voice). Use `purpose` for a type filter and `source` for a provider ID or `local` for non-imported notes. Imported notes include `source` with provider, author, kind and URL. Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
 | GET | `/api/v1/purposes` | Custom values in use by this account. |
 | PUT | `/api/v1/memories/{id}/purpose` | Send `value`, `version` (the note's `purposeRevision`) and `revision` (the note's content revision). Choose `plan`, `order`, `reference`, `idea`, `other`, `custom:Name` or `auto` to resume automatic choice. Conflicts return 409. |
 | GET | `/api/v1/memories/{id}/related` | Up to four other notes in the same account. |
@@ -56,3 +63,10 @@ See [attachment routes, upload limits and response fields](attachments.md) for m
 Text notes require a title. Multipart image uploads accept an omitted title and body. Titles accept up to 120 characters. The note body accepts up to 10,000 characters and may be empty for image notes. Use the multipart field `image` and optional `title`, `content`, and `language` (`en` or `zh`) to upload. Ordinary JSON edits preserve the image. The server derives ownership from the authenticated session. Missing notes and notes owned by another user both return 404.
 
 Run `mvn test` from `memora-server` for the [API tests](../memora-server/src/test/java/com/memora/memory/MemoryApiTests.java). They run the Flyway migration on an isolated in-memory H2 database in PostgreSQL compatibility mode.
+
+
+## Local helper
+
+The [helper](connectors.md) uses POST requests below `/api/v1/connector-agent/` without a browser session. This interface accepts a local loopback peer and a dedicated bearer credential. Remote forwarding headers and browser origins are rejected. Never put codes or helper credentials in URLs.
+
+A pairing code is exchanged once at `exchange`. The resulting capability can call `poll` for a run, `heartbeat` to renew the lease, `known` to bind a stable account and obtain its receipt keys, `item` for one multipart note and `finish` for a coverage report. The worker only transmits validated public links, metadata and ordered image uploads. Login cookies stay in the helper's dedicated profile.

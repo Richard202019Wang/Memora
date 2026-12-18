@@ -133,3 +133,8 @@ A direct vote records a rating. Only an explicit correction can supply an answer
 Unreviewed notes still go through the ordinary reader. Edited or deleted references make the old correction stale. A free-standing correction without linked sources stays valid until the owner changes it. Feedback can contain personal details and remains in PostgreSQL until deleted. User-written answers keep their original language. Matching can miss a paraphrase or apply an incorrect correction.
 
 See [retrieval and evaluation](retrieval.md) for indexing details, model configuration and benchmarks.
+
+
+## Saved items from other apps
+
+In your profile, open **Connected accounts**. Pair the local helper and choose which source to import. On the board, filter by source, open a saved note and use its original link. Select **Add to my map** in a note to save a place you have confirmed. For scheduling, limitations, storage and disconnection, see [Connected accounts](connectors.md).

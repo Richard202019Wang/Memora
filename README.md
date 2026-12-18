@@ -138,7 +138,7 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 22 · Guest demo | Temporary edits and cited examples. An optional loopback-only reader selects evidence from sample notes. |
 | 23 · Engineering portfolio | [System and data diagrams](docs/architecture.md), interactive reader comparison, recorded failures and a self-contained demo export. |
 | 24 · Unified storage | Per-account deduplication, ordered attachments, quota, revision checks and byte-range downloads. |
-| 25 · Photo gallery | Select, paste and reorder up to ten photos, choose a cover and open each original. |
+| 25 · Photo gallery | Select, paste and reorder up to 20 PNG, JPEG or WebP photos, choose a cover and open each original. |
 | 26 · PDF | Original downloads and text by page with links into supported viewers. |
 | 27 · Voice | Uploaded recordings and timestamped local transcripts with playback. |
 | 28 · Article capture | Optional capture of public readable text, preview, recurring terms and paragraph links. |
@@ -152,6 +152,19 @@ The public site serves a static tour and guest demo only. A custom domain and re
 ## Phase 33 · [Continuous delivery](docs/delivery.md)
 
 The [workflow](.github/workflows/verify.yml) builds and tests the server image on pull requests. Green pushes to `main` publish ARM64 and AMD64 images to GHCR. A matching version tag on main also publishes a GitHub Release. The [local launcher](start.sh) requires explicit approval to upgrade a private installation. It verifies an encrypted backup, tests the new release on a database copy and automatically restarts the previous version if the rollout fails before cutover. GitHub has no access to the Mac or its database.
+
+## Phases 34–39 · [Connected accounts and private places](docs/connectors.md)
+
+The signed-in web app imports visible Rednote posts and web images, Chrome or Safari bookmark exports, and public GitHub Stars. Choose **Connected accounts** in the profile. The optional [local helper](connectors/) runs on the Mac. It starts with manual sync and a single-use pairing code. The [setup guide](docs/connectors.md) explains how to resume, what gets saved and why coverage may be partial.
+
+| Phase | Scope |
+| --- | --- |
+| 34 · Connectors | Account-bound pairing, revocable leases, incremental sync and receipts that preserve edits and deletions. |
+| 35 · Rednote | A dedicated Chrome profile or a local archive. Video posts retain their descriptions and links only. Interactive verification can interrupt a sync. |
+| 36 · Bookmarks | Import supported HTTPS bookmarks from a selected HTML file. |
+| 37 · GitHub Stars | Read public repository metadata by username. |
+| 38 · [Video platform assessment](docs/platform-feasibility.md) | Documentation review only. No automatic YouTube or Bilibili connection. |
+| 39 · Private places | Filter by source, open the original from a citation, explore related notes, and pin confirmed coordinates to a locally rendered map. |
 
 ## Verification
 

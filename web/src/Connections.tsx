@@ -424,8 +424,8 @@ function Connection({
           <ol>
             <li>
               {label(
-                'Open a new Terminal in the Memora project folder and run',
-                '在 Memora 项目目录新开一个终端窗口，运行以下命令',
+                'Open Connect Sources.command in the Memora folder and choose 1, or run this in Terminal',
+                '在 Memora 目录双击 Connect Sources.command 并选择 1，或在该目录的终端运行以下命令',
               )}
               <Copy
                 value={installed ? 'cd connectors && npm start' : 'cd connectors && npm ci && npm start'}
@@ -541,8 +541,8 @@ function Connection({
               <summary>{label('Restart the local helper', '重新启动同步助手')}</summary>
               <p>
                 {label(
-                  'Run this in a new Terminal from the Memora project folder to reuse this connection.',
-                  '在 Memora 项目目录新开一个终端，运行以下命令即可恢复已有连接。',
+                  'Choose this source in Connect Sources.command, or run the command below from the Memora folder.',
+                  '打开 Connect Sources.command 并选择对应来源，或在 Memora 目录的终端运行以下命令。',
                 )}
               </p>
               <Copy value={'cd connectors && npm start -- --resume ' + item.provider} />
