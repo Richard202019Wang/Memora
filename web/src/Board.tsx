@@ -3,7 +3,7 @@ import type { Note } from './types';
 import { language, photoTitle, text, read, write, endpoint } from './client';
 import { filePath } from './attachments';
 import { PhotoStatus } from './Photo';
-import { ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
+import { Icon, ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
 import { purposeName } from './organization';
 import { tasks } from './files';
 import { Batch } from './Batch';
@@ -203,7 +203,15 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
   const [selection, select] = useState<Selection>();
   const [grid, showGrid] = useState(() => localStorage.getItem('memora.view') !== 'list');
   const [purpose, setPurpose] = useState('');
-  const [source, setSource] = useState('');
+  const [source, setSource] = useState('local');
+  const scope = source === 'local' || !source ? source : 'imported';
+  function switchSource(next: string) {
+    if (next === source) return;
+    setSource(next);
+    size(20);
+    show({ notes: [], more: false });
+    report('loading');
+  }
   const [filter, setFilter] = useState<Filter>('all');
   const [pageSize, size] = useState(20);
   const [page, show] = useState<Page>({ notes: [], more: false });
@@ -216,11 +224,11 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
   const [notice, announce] = useState('');
   const refresh = () => update((v) => v + 1);
   const ref = useLayout(page.notes, grid, visible);
-  function reset() {
+  function reset(next = scope) {
     clear();
     setFilter('all');
     setPurpose('');
-    setSource('');
+    switchSource(next);
     size(20);
     refresh();
   }
@@ -340,7 +348,7 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
       warn(true);
     }
   }
-  const filtered = !!(query.trim() || purpose || source || filter !== 'all');
+  const filtered = !!(query.trim() || purpose || source !== scope || filter !== 'all');
   return (
     <>
       {places && <Places revision={revision} open={visit} />}
@@ -409,6 +417,19 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
           </div>
           <Batch onRefresh={refresh} />
         </div>
+        <div className="library-sections" role="group" aria-label={label('Library sections', '笔记分区')}>
+          {([
+            ['local', label('My notes', '我的笔记')],
+            ['imported', label('Collections', '第三方收藏')],
+            ['', label('All', '全部')],
+          ] as const).map(([value, title]) => (
+            <button key={value} data-scope={value || 'all'} type="button" aria-pressed={scope === value}
+              onClick={() => switchSource(value)}>
+              {title}
+            </button>
+          ))}
+          <span>{label('Ask Memora searches all sources', '问笔记仍会搜索全部来源')}</span>
+        </div>
         <div className="organize-bar">
           <TypeFilter
             value={purpose}
@@ -418,14 +439,13 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
               size(20);
             }}
           />
-          <SourceFilter
-            providers={providers}
-            value={source}
-            change={(v) => {
-              setSource(v);
-              size(20);
-            }}
-          />
+          {scope === 'imported' ? (
+            <SourceFilter providers={providers} value={source} change={switchSource} />
+          ) : (
+            <a className="type-filter connect-shortcut" href="#connections">
+              <Icon name="link" />{label('Sources', '关联账号')}
+            </a>
+          )}
           <a id="places-open" href="#places" aria-label={label('My map', '私人地图')}>
             <Glyph name="place" />
             <span>{label('My map', '私人地图')}</span>
@@ -453,10 +473,15 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
                 <i />
                 <i />
               </div>
-              <h3>{text(filtered ? 'noMatches' : 'noNotes')}</h3>
-              <p>{text(filtered ? 'tryAnother' : 'empty')}</p>
-              <button type="button" onClick={filtered ? reset : () => edit()}>
-                {text(filtered ? 'clearFilters' : 'emptyAction')}
+              <h3>{filtered ? text('noMatches') : scope === 'imported' ? label('No saved items yet', '还没有第三方收藏') : text('noNotes')}</h3>
+              <p>{filtered ? text('tryAnother') : scope === 'imported'
+                ? label('Connect a source to bring your saves here.', '关联来源后，收藏会出现在这里。') : text('empty')}</p>
+              <button type="button" onClick={() => {
+                if (filtered) reset();
+                else if (scope === 'imported') location.hash = '#connections';
+                else edit();
+              }}>
+                {filtered ? text('clearFilters') : scope === 'imported' ? label('Connect a source', '关联来源') : text('emptyAction')}
               </button>
             </>
           ) : status ? (
@@ -498,7 +523,7 @@ export function Board({ visible, places, query, clear, create, providers }: Prop
           saved={(id) => {
             select(undefined);
             saved(id);
-            reset();
+            reset(selection.note?.source?.provider ?? 'local');
           }}
         />
       )}

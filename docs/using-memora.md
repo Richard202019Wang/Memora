@@ -138,3 +138,7 @@ See [retrieval and evaluation](retrieval.md) for indexing details, model configu
 ## Saved items from other apps
 
 In your profile, open **Connected accounts**. Pair the local helper and choose which source to import. On the board, filter by source, open a saved note and use its original link. Select **Add to my map** in a note to save a place you have confirmed. For scheduling, limitations, storage and disconnection, see [Connected accounts](connectors.md).
+
+## Browse your library and ask nearby
+
+The board opens on **My notes**. Choose **Collections** for connected saves or **All** to combine them. Ask Memora searches your whole notebook. On **My map**, review detected names and confirm the intended location. **Search this area** limits the nearby list and the map question form to pins within the chosen radius. For coverage, street detail and privacy, see [My map](private-map.md).

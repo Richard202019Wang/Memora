@@ -103,6 +103,22 @@ class ConnectorTests {
     }
 
     @Test
+    void sectionsFilterBeforePaginationWithoutChangingTheAccountLibrary() {
+        var local = notes.create("alice",new CreateMemoryRequest("Coffee","Walking route"));
+        links.known(token,run,ACCOUNT);
+        for (int i=1;i<=22;i++) imports.ingest(token,item("%024d".formatted(i)),List.of());
+        var first = notes.browse("alice","coffee","all",null,"","imported");
+        assertTrue(first.more());
+        assertEquals(20,first.notes().size());
+        var next = notes.browse("alice","coffee","all",first.notes().getLast().id(),"","imported");
+        assertEquals(2,next.notes().size());
+        assertTrue(next.notes().stream().allMatch(n -> n.source()!=null));
+        assertEquals(local.id(),notes.browse("alice","","all",null,"","local").notes().getFirst().id());
+        assertTrue(notes.browse("bob","","all",null,"","imported").notes().isEmpty());
+        assertEquals(3,notes.browse("alice","coffee","all",first.notes().getLast().id(),"","").notes().size());
+    }
+
+    @Test
     void parallelRetriesCreateOneRecord() throws Exception {
         links.known(token,run,ACCOUNT);
         try (var threads = Executors.newFixedThreadPool(4)) {

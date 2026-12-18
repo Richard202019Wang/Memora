@@ -55,4 +55,32 @@ class NoteOrganizerTests {
                 {"purpose":"custom:invented","date1":"active"}
                 """,dates,null,json));
     }
+
+    @Test
+    void onlyVerbatimPlaceNamesAndContextsCanReachReview() {
+        var result = new ObjectMapper().readTree("""
+                {"places":["故宫","故宫","Imaginary Tower","Blue Cafe",{"label":"fake","latitude":49},123," "]}
+                """);
+        String original="北京的故宫。Meet at Blue Cafe.";
+        assertEquals(List.of(new Mention("故宫",original),new Mention("Blue Cafe",original)),mentions(original,result));
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="MEMORA_TEST_PLACE_MODEL",matches="1")
+    void localReaderWithSyntheticBilingualNotes() throws Exception {
+        var reader = new NoteOrganizer(null,null,org.mockito.Mockito.mock(ShortNoteReader.class),new ObjectMapper(),
+                "http://127.0.0.1:11434","unused","qwen3:4b-instruct");
+        try {
+            for (String sample : List.of("Dinner at Harbour Bistro, 15 Lake Road, Toronto.",
+                    "下次去成都，想看看杜甫草堂和宽窄巷子。","Finish the quarterly report and review the spreadsheet.",
+                    "Meet at Union Station in Toronto and then head to the Royal Ontario Museum.",
+                    "周末想和大家一起去上海博物馆、世纪公园和豫园。",
+                    "Boarding pass saved in the folder. Notes are due Friday.",
+                    "Pick up tickets at Kyoto Station before walking to Higashi Honganji.")) {
+                var decision = reader.decide(sample,List.of(),null);
+                System.out.println("Synthetic place check "+decision.places());
+                assertTrue(decision.places().stream().allMatch(place->sample.contains(place.label())));
+            }
+        } finally { reader.stop(); }
+    }
 }
