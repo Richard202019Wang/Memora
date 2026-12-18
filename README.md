@@ -69,6 +69,8 @@ The [mobile web app](docs/phone.md) uses the same React client. Tap a source to 
 
 ## The private notebook
 
+**Upgrading from RC2?** Verify an [encrypted backup](docs/backup.md) first. Migrations V23–V24 add local [organization and reminders](docs/organization.md). Background processing includes older indexed notes. The signed-in web app shows reminders when open and on return.
+
 **Updating from v1.0.0-rc.1?** Stop older writers and verify a private backup before the first launch. The current server applies [attachment migrations V20–V22](docs/attachments.md). New imports can keep their originals. Older extracted text survives, but discarded originals cannot be recreated automatically.
 
 In the signed-in web app, [add multiple photos, PDF files, audio or public articles](docs/media.md) to a note. Follow an answer to an image, page, timestamp or paragraph. **Check for more** keeps the previous answer for comparison without asking you to write a correction. The guest tour remains separate.
@@ -126,7 +128,10 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 12 · Native client | Preview. Hardware testing and signed distribution are pending. Use the web for feedback editing, PDF, voice and batch imports. |
 | 13 · Offline synchronization | Deferred. The mobile web scratchpad can export a temporary draft. |
 | 14 · Grafana | Optional local dashboard for API, model stages and Java heap. |
-| 15–18 · Further proposals | Backup scheduling, note relationships, proactive reminders and wider cluster deployment remain proposals. |
+| 15 · Scheduled backups | Proposed. Encrypted snapshots and restore drills are available manually and during managed upgrades. |
+| 16 · [Note types and connections](docs/organization.md) | Local purpose suggestions, editable categories, filters and related notes in the private web app. |
+| 17 · [Reminders](docs/organization.md#phase-17--reminders) | In-app reminders for detected events, individual switches, manual times and an agenda. |
+| 18 · Wider cluster deployment | Proposed. The worker lab runs with synthetic data. |
 | 19 · OpenTelemetry and Tempo | Optional per-request timing with a local trace viewer. |
 | 20 · Release | Release candidate. See [validation and limitations](CHANGELOG.md). |
 | 21 · Product site | Independent bilingual website with a product tour and links to the source. |

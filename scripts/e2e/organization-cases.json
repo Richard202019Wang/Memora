@@ -1,0 +1,44 @@
+[
+  [
+    ["Kyoto weekend", "On our Kyoto trip, explore the canal before lunch, then visit the pottery studio.", "plan", []],
+    ["Kyoto hotel", "Confirmed booking for two guests on our Kyoto trip. Check in 2031-04-12 at 15:00, reservation QX48.", "order", ["2031-04-12T18:30:00Z"]],
+    ["京都旅行随想", "下次去京都旅行时也许可以做一本运河边陶艺工作室的摄影集。", "idea", []],
+    ["京都旅行交通指南", "从京都站搭巴士到运河边的陶艺工作室，全程约二十分钟。", "reference", []],
+    ["Prototype", "What if we could fold the map into a lampshade?", "idea", []],
+    ["排练", "钢琴排练定在2031年5月6日下午3点，请准时到二楼。", "plan", ["2031-05-06T18:30:00Z"]],
+    ["修好相机", "定金已付，维修订单 #29341，总额 60 加元。", "order", []],
+    ["Reference manual", "This article was published on March 15, 2031. It covers ocean currents.", "reference", []],
+    ["Optometrist", "My eye exam on 2031-09-10 at 10:15 was cancelled.", "other", []],
+    ["Garden club", "Attend the seed exchange on May 18, 2031 at 11:00 am. Return the keys on May 19, 2031 at 3:00 pm.", "plan", ["2031-05-18T14:30:00Z", "2031-05-19T18:30:00Z"]],
+    ["编织构想", "我在想，能否用几种不同的纱线模拟极光的颜色？", "idea", []],
+    ["Bicycle repair", "Before the next ride, replace the chain and adjust the brakes.", "plan", []]
+  ],
+  [
+    ["Lighthouse field trip", "Visit the lighthouse on the north shore. Meet the guide at the entrance on September 8, 2032 at 10:00 am.", "plan", ["2032-09-08T13:30:00Z"]],
+    ["Lighthouse ferry", "Paid booking for our north shore lighthouse field trip. Ferry departs 2032-09-08 08:15.", "order", ["2032-09-08T11:45:00Z"]],
+    ["灯塔写生笔记", "北岸灯塔近海的礁石纹理很特别，可以试试用木炭来画。", "idea", []],
+    ["北岸灯塔地图", "从北岸码头沿路向西就能找到灯塔入口。", "reference", []],
+    ["家庭医生", "复诊改到了2032年4月8日 14:20，原定2032年4月6日 10:00的预约已取消。", "plan", ["2032-04-08T17:50:00Z"]],
+    ["Lease renewal", "Unsigned example contract. Example renewal date 2032-03-20.", "reference", []],
+    ["客户发票", "收据编号 711。已支付 59.80 元，交易日期 2022年6月18日。", "order", []],
+    ["Recycling", "The blue bin takes cardboard, paper, and clean cans.", "reference", []],
+    ["Lighting concept", "Maybe we could light the stage through a bowl of moving water.", "idea", []],
+    ["截止时间", "请在2033年9月30日前完成并提交报名表。", "plan", ["2033-09-30T13:00:00Z"]],
+    ["Sculpture", "Pack the tools, check the kiln, then send the photo to the studio.", "plan", []],
+    ["Concert tickets", "Payment received. Two seats reserved for our show on July 6, 2033 at 8 pm.", "order", ["2033-07-06T23:30:00Z"]]
+  ],
+  [
+    ["Ceramics reservation", "Order confirmed. My seat for the evening ceramics workshop is reserved for 2032-02-11 18:30.", "order", ["2032-02-11T23:00:00Z"]],
+    ["Ceramics supplies", "Before the ceramics workshop, find a sponge, bring a spare apron and weigh out clay.", "plan", []],
+    ["陶艺工具设计", "能不能把修坯刀的刀把做成可拆卸的？", "idea", []],
+    ["陶艺工作室地址", "陶艺工作室位于东街32号，旁边有收费停车场。", "reference", []],
+    ["排班表", "我值班的日期是2030年5月1日上午9点和2030年5月3日下午4点。", "plan", ["2030-05-01T12:30:00Z", "2030-05-03T19:30:00Z"]],
+    ["Swimming", "The swim meet on 2030-08-10 has been called off.", "other", []],
+    ["维修指南", "换滤芯前先断电，逆时针旋转外壳。", "reference", []],
+    ["Phone stand", "Could a magnetic kickstand double as a handle on the train?", "idea", []],
+    ["图书馆", "请在2031年11月12日之前归还借阅的书籍。", "plan", ["2031-11-12T14:00:00Z"]],
+    ["Order receipt", "Order #4821, paid in full for an electric kettle.", "order", []],
+    ["Volunteer shift", "My volunteer shift was moved from June 13, 2032 at 4 pm to June 17, 2032 at 3 pm.", "plan", ["2032-06-17T18:30:00Z"]],
+    ["Museum archive", "Press release published on May 1, 2032. A short history of textile dyes.", "reference", []]
+  ]
+]

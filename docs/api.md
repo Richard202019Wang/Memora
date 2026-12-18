@@ -37,7 +37,14 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET, PUT, DELETE | `/api/v1/assistant/feedback/{id}` | Read, update or remove one entry. Supply the current revision in the PUT body or as a DELETE query parameter. Conflicting edits return 409. |
 | GET | `/api/v1/assistant/feedback/notes` | Search your notebook for supporting sources by `q`, up to 50 at a time. |
 | PUT | `/api/v1/memories/{id}/favorite` | Set the signed-in owner’s preference using `{"favorite":true}` or `{"favorite":false}`. Returns 204 on success. |
-| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, favorites, photos, text, voice). Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
+| GET | `/api/v1/memories/browse` | Search by `q` and `type` (all, favorites, photos, text, voice). Use `purpose` for an independent type filter. Pass the last ID as `before` for the next page of 20. Returns `notes` and `more`. |
+| GET | `/api/v1/purposes` | Custom values in use by this account. |
+| PUT | `/api/v1/memories/{id}/purpose` | Send `value`, `version` (the note's `purposeRevision`) and `revision` (the note's content revision). Choose `plan`, `order`, `reference`, `idea`, `other`, `custom:Name` or `auto` to resume automatic choice. Conflicts return 409. |
+| GET | `/api/v1/memories/{id}/related` | Up to four other notes in the same account. |
+| GET | `/api/v1/reminders` | Up to 100 active items. Use `includeOff=true` to include paused items, or `memoryId` for both states on a single note. |
+| POST | `/api/v1/memories/{id}/reminders` | Send `dueAt` as an ISO instant in the future. Manual reminders start enabled. |
+| PUT | `/api/v1/reminders/{id}` | Send the reminder's `revision`, `enabled` and optionally a new `dueAt`. Stale writes return 409. |
+| DELETE | `/api/v1/reminders/{id}?revision=…` | Remove one manual reminder. Switch an automatic reminder off to retain the choice. |
 | GET | `/api/v1/memories/{id}` | Read one note. |
 | POST | `/api/v1/memories/{id}/retry-analysis` | Retry background analysis of a saved photo after its automatic attempts have failed. |
 | PUT | `/api/v1/memories/{id}` | Update the title, content and optional attachments. Use the edit revision as described below. |

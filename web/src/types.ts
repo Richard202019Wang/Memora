@@ -26,6 +26,10 @@ export interface Locator {
   name: string;
 }
 export interface Note {
+  purpose?: string | null;
+  confirmedPurpose?: boolean;
+  organized?: boolean;
+  purposeRevision?: number;
   revision?: number;
   editRevision?: number;
   attachments?: Attachment[];
