@@ -98,13 +98,13 @@
 }
 .map-marker {
   position:absolute;
-  transform:translate(-50%,-50%);
+  transform:translate(-50%,-85%);
   width:34px;
   height:34px;
   border-radius:50%;
   z-index:1;
 }
-.map-marker:active:enabled { transform:translate(-50%,-50%); }
+.map-marker:active:enabled { transform:translate(-50%,-85%); }
 .map-marker svg {
   width:27px;
   height:27px;

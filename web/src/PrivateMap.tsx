@@ -145,7 +145,7 @@ function Atlas({ places, open }: { places: Place[]; open: (id: number) => Promis
                 key={p.memoryId}
                 style={{
                   left: `clamp(14px, ${left * 100}%, 100% - 14px)`,
-                  top: `clamp(14px, ${top * 100}%, 100% - 14px)`,
+                  top: `clamp(29px, ${top * 100}%, 100% - 5px)`,
                 }}
                 aria-pressed={selected === p.memoryId}
                 aria-label={p.label}
