@@ -67,4 +67,59 @@ class PlaceTests {
         mvc.perform(get("/api/v1/memories/"+id)).andExpect(status().isOk());
         mvc.perform(get("/api/v1/places")).andExpect(jsonPath("$").isEmpty());
     }
+
+    @Test
+    void reviewIsIsolatedRevisionBoundAndCanCreateSeveralPlaces() throws Exception {
+        db.sql("""
+                INSERT INTO place_suggestions(owner_name,memory_id,source_revision,label,context_text)
+                SELECT owner_name,id,content_revision,'多伦多','多伦多' FROM memories WHERE id=?
+                """).param(id).update();
+        long suggestion = db.sql("SELECT id FROM place_suggestions WHERE memory_id=?").param(id).query(Long.class).single();
+        mvc.perform(get("/api/v1/places/suggestions").with(user("bob"))).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(delete("/api/v1/places/suggestions/"+suggestion).with(user("bob")).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/places/suggestions").param("memoryId",String.valueOf(id))).andExpect(jsonPath("$[0].matches[0].label").value("Toronto"));
+        mvc.perform(get("/api/v1/places")).andExpect(jsonPath("$").isEmpty());
+        String confirm = PIN.replace("}",",\"suggestionId\":"+suggestion+"}");
+        mvc.perform(post(url).with(csrf()).contentType(APPLICATION_JSON).content(confirm)).andExpect(status().isNoContent());
+        mvc.perform(post(url).with(csrf()).contentType(APPLICATION_JSON).content(confirm)).andExpect(status().isConflict());
+        mvc.perform(post(url).with(csrf()).contentType(APPLICATION_JSON).content(PIN.replace("Central Park","Garden").replace("40.78","40.79"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/places")).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/v1/places/suggestions")).andExpect(jsonPath("$").isEmpty());
+        long other = db.sql("SELECT MAX(id) FROM place_pins WHERE memory_id=?").param(id).query(Long.class).single();
+        mvc.perform(delete(url+"/"+other).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(url)).andExpect(jsonPath("$.label").value("Central Park"));
+    }
+
+    @Test
+    void nearbyCheckRespectsDistanceOwnershipAndDateline() throws Exception {
+        String area = """
+                {"latitude":0,"longitude":179.999,"radiusKm":1}
+                """;
+        mvc.perform(post(url).with(csrf()).contentType(APPLICATION_JSON).content(PIN)).andExpect(status().isNoContent());
+        mvc.perform(post(url).with(csrf()).contentType(APPLICATION_JSON)
+                .content(PIN.replace("40.78","0").replace("-73.96","-179.999"))).andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/places/nearby").with(csrf()).contentType(APPLICATION_JSON).content(area))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].meters").isNumber());
+        mvc.perform(post("/api/v1/places/nearby").with(user("bob")).with(csrf()).contentType(APPLICATION_JSON).content(area))
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(post("/api/v1/places/nearby").with(csrf()).contentType(APPLICATION_JSON)
+                .content(area.replace(":1}",":-1}"))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/places/ask").with(user("bob")).with(csrf()).contentType(APPLICATION_JSON)
+                .content("{\"area\":"+area+",\"input\":{\"question\":\"Any photos?\",\"language\":\"en\"}}"))
+                .andExpect(jsonPath("$.findings").isEmpty());
+    }
+
+    @Test
+    void suggestedPlacesExpireOnEditAndRejectStaleConfirmation() throws Exception {
+        db.sql("""
+                INSERT INTO place_suggestions(owner_name,memory_id,source_revision,label,context_text)
+                SELECT owner_name,id,content_revision,'Example','Example' FROM memories WHERE id=?
+                """).param(id).update();
+        long suggestion=db.sql("SELECT id FROM place_suggestions WHERE memory_id=?").param(id).query(Long.class).single();
+        notes.update("alice",id,new CreateMemoryRequest("Edited","Different plans"));
+        mvc.perform(get("/api/v1/places/suggestions")).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(post(url).with(csrf()).contentType(APPLICATION_JSON)
+                .content(PIN.replace("}",",\"suggestionId\":"+suggestion+"}"))).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/places")).andExpect(jsonPath("$").isEmpty());
+    }
 }

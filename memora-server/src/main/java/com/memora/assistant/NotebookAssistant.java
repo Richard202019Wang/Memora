@@ -132,12 +132,21 @@ class NotebookAssistant {
     }
 
     Answer ask(String owner, String question, String language, Progress progress, boolean scanAll) {
+        return scoped(owner,question,language,progress,scanAll,null);
+    }
+
+    Answer nearby(String owner,String question,String language,Set<Long> ids) {
+        if (ids.isEmpty()) return new Answer("insufficient",List.of());
+        return scoped(owner,question,language,null,false,ids);
+    }
+
+    private Answer scoped(String owner,String question,String language,Progress progress,boolean scanAll,Set<Long> ids) {
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Assistant is busy");
         try {
             shortReader.foreground(true);
             if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
             var match = RequestMetrics.stage(Stage.FEEDBACK, () ->
-                    feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question));
+                    ids != null || feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question));
             // Avoid streaming a provisional rejected answer. Corrections never enter the baseline cache.
             Progress preview = match.isEmpty() || progress == null ? progress : new Progress() {
                 public void finding(Finding finding) {}
@@ -145,7 +154,7 @@ class NotebookAssistant {
                 public void draft(String text) {}
                 public void reviewed(int count) { progress.reviewed(count); }
             };
-            Answer answer = baseline(owner, question, language, preview, scanAll);
+            Answer answer = baseline(owner, question, language, preview, scanAll, ids);
             if (match.isEmpty()) return answer;
             return RequestMetrics.stage(Stage.VERIFY, () -> feedback.apply(owner, match.get(), answer));
         } catch (org.springframework.ai.retry.NonTransientAiException | org.springframework.web.client.RestClientException e) {
@@ -156,10 +165,11 @@ class NotebookAssistant {
         }
     }
 
-    private Answer baseline(String owner, String question, String language, Progress progress, boolean scanAll) {
+    private Answer baseline(String owner, String question, String language, Progress progress, boolean scanAll, Set<Long> ids) {
         if (scanAll) return RequestMetrics.stage(Stage.FULL_SCAN, () -> scanAll(owner, question, language, progress));
-        var hits = RequestMetrics.stage(Stage.RETRIEVAL, () -> index.retrieve(owner, question));
-        var key = hits.size() <= 8 && hits.stream().noneMatch(h -> h.origin()!=null) ? new Question(owner, question, language, List.copyOf(hits)) : null;
+        var hits = RequestMetrics.stage(Stage.RETRIEVAL, () -> ids==null
+                ? index.retrieve(owner,question) : index.retrieve(owner,question,ids));
+        var key = ids == null && hits.size() <= 8 && hits.stream().noneMatch(h -> h.origin()!=null) ? new Question(owner, question, language, List.copyOf(hits)) : null;
         var cached = key == null ? null : recentAnswers.get(key);
         if (cached != null && cached.findings().stream().allMatch(f -> current(owner, f))) return cached;
         var ranked = RequestMetrics.stage(Stage.RANKING, () -> reranker == null ? hits : reranker.rank(question, hits));
@@ -183,7 +193,7 @@ class NotebookAssistant {
                 }
             }
             var first = read(owner, question, language, ranked, progress);
-            if (!groupReader || !verifyShort || !first.status().equals("insufficient")) return first;
+            if (ids != null || !groupReader || !verifyShort || !first.status().equals("insufficient")) return first;
             return checkOmissions(owner, question, language, ranked, progress, first);
         });
         if (key != null && !answer.findings().isEmpty() && answer.findings().stream()
