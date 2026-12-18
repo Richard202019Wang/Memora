@@ -1,13 +1,19 @@
 export type Coordinates = { latitude: number; longitude: number };
-export type Pin = Coordinates & { label: string };
-export type Place = Pin & {
+export type Pin = { label: string; address: string } & (
+  Coordinates | { latitude: null; longitude: null }
+);
+export type SavedPlace = Pin & {
   id: number;
   memoryId: number;
   title: string;
   provider: string | null;
   meters?: number;
 };
-export type Match = Pin & { area: string; city: boolean };
+export type Place = SavedPlace & Coordinates;
+export function isMapped(place: SavedPlace): place is Place {
+  return place.latitude != null && place.longitude != null;
+}
+export type Match = Coordinates & { label: string; area: string; city: boolean; saved?: boolean };
 export type Suggestion = {
   id: number;
   memoryId: number;

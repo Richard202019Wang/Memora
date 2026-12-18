@@ -36,6 +36,7 @@ type Props = {
   onSelect: (p: Place) => void;
   onCenter: (p: Coordinates) => void;
   near?: Area;
+  picker?: { target?: Coordinates; choose: (point: Coordinates) => void };
 };
 
 function labels(map: WebMap, cities: City[]) {
@@ -57,13 +58,14 @@ function labels(map: WebMap, cities: City[]) {
   return visible;
 }
 
-export function MapCanvas({ pins, focus, onSelect, onCenter, near }: Props) {
+export function MapCanvas({ pins, focus, onSelect, onCenter, near, picker }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<WebMap>();
   const [fallback, fail] = useState(false);
   const [streets, toggle] = useState(false);
   const [notice, warn] = useState(false);
   const [regional, hasRegion] = useState(false);
+  const [detail, setDetail] = useState(false);
   const [cities, showCities] = useState<City[]>([]);
   const [regionLabels, showRegionLabels] = useState<City[]>([]);
   const [, draw] = useState(0);
@@ -149,6 +151,14 @@ export function MapCanvas({ pins, focus, onSelect, onCenter, near }: Props) {
         onCenter({ longitude: c.lng, latitude: c.lat });
         render();
       };
+      view.on('idle', () => {
+        if (cancel.signal.aborted) return;
+        setDetail(
+          !!view.getLayer('roads') &&
+            view.getZoom() >= 10 &&
+            view.queryRenderedFeatures({ layers: ['roads', 'building', 'park'] }).length > 0,
+        );
+      });
       view.on('move', render);
       view.on('moveend', update);
       view.on('resize', render);
@@ -290,6 +300,19 @@ export function MapCanvas({ pins, focus, onSelect, onCenter, near }: Props) {
       if (map.getSource('radius-area')) map.removeSource('radius-area');
     };
   }, [map, near]);
+  useEffect(() => {
+    if (map && picker?.target) map.jumpTo({ center: point(picker.target), zoom: 14 });
+  }, [map, picker?.target]);
+  useEffect(() => {
+    if (!map || !picker) return;
+    const moveToTap = (event: import('maplibre-gl').MapMouseEvent) => {
+      map.panTo(event.lngLat, { duration: 0 });
+    };
+    map.on('click', moveToTap);
+    return () => {
+      map.off('click', moveToTap);
+    };
+  }, [map, !!picker]);
   const zoom = map?.getZoom() ?? 0;
   const clusters = map
     ? cluster.getClusters(
@@ -321,6 +344,31 @@ export function MapCanvas({ pins, focus, onSelect, onCenter, near }: Props) {
             {name}
           </span>
         ))}
+        {map && picker && !streets && !detail && zoom >= 10 && (
+          <div className="street-hint">
+            <strong>{label('No local streets here', '这里还没有本地街道数据')}</strong>
+            <span>
+              {label(
+                'Online streets share this area with OpenStreetMap.',
+                '开启在线街道图会向 OpenStreetMap 发送当前区域。',
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                toggle(true);
+                warn(false);
+              }}
+            >
+              {label('Show online streets', '开启在线街道图')}
+            </button>
+          </div>
+        )}
+        {map && picker && (
+          <span className="pick-target" aria-hidden="true">
+            <Glyph name="place" />
+          </span>
+        )}
         {map && near && (
           <span
             className="near-dot"
@@ -427,12 +475,27 @@ export function MapCanvas({ pins, focus, onSelect, onCenter, near }: Props) {
           </button>
         </div>
       )}
+      {map && picker && (
+        <button
+          type="button"
+          className="use-center"
+          disabled={zoom < 10}
+          onClick={() => {
+            const center = map.getCenter();
+            picker.choose({ latitude: center.lat, longitude: center.lng });
+          }}
+        >
+          {zoom < 10
+            ? label('Zoom in to choose a spot', '放大地图后选点')
+            : label('Use this spot', '选定此处')}
+        </button>
+      )}
       {fallback && (
         <p className="map-credit">
           {label('WebGL unavailable. Showing an overview.', '当前设备不支持 WebGL，已切换到概览图。')}
         </p>
       )}
-      {!streets && !regional && zoom >= 8 && (
+      {!picker && !streets && !detail && zoom >= 8 && (
         <p className="map-detail-tip">
           {label(
             'For street detail, enable Online streets or load an offline area on your Mac.',

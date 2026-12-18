@@ -32,12 +32,15 @@ class MapPostgresTests {
         String vector="[1"+",0".repeat(1023)+"]";
         for (int i=0;i<3;i++) {
             var note=notes.create(owner,new CreateMemoryRequest("Morning coffee","Coffee near the lake"));
+            if (i==2) db.sql("INSERT INTO place_pins(owner_name,memory_id,label,address) VALUES (?,?,?,?)")
+                    .params(owner,note.id(),"Unlocated","22 Garden Avenue").update();
             if (i!=0) db.sql("UPDATE memories SET source_provider='test' WHERE id=?").param(note.id()).update();
             db.sql("INSERT INTO note_chunks(memory_id,ordinal,model,excerpt,embedding) VALUES (?,0,'test','Coffee near the lake',CAST(? AS vector))")
                     .params(note.id(),vector).update();
             db.sql("INSERT INTO place_pins(owner_name,memory_id,label,latitude,longitude) VALUES (?,?,?,0,?)")
                     .params(owner,note.id(),"Cafe "+i,i==2 ? 0 : -179.999).update();
         }
+        assertEquals(1,places.within(owner,new NearbyPlaces.Area(0d,0d,1d)).size());
         var nearby=places.within(owner,new NearbyPlaces.Area(0d,179.999,1d));
         assertEquals(2,nearby.size());
         assertEquals(222.39,nearby.getFirst().meters(),0.1);

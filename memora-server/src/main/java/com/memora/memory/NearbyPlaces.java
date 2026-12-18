@@ -12,14 +12,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class NearbyPlaces {
     public record Area(Double latitude,Double longitude,Double radiusKm) {}
     public record Place(long id,long memoryId,String title,String provider,String label,
-                        double latitude,double longitude,Double meters) {}
+                        String address,Double latitude,Double longitude,Double meters) {}
     private static final String SELECT = """
-            SELECT p.id,p.memory_id,m.title,m.source_provider,p.label,p.latitude,p.longitude
+            SELECT p.id,p.memory_id,m.title,m.source_provider,p.label,p.address,p.latitude,p.longitude
             FROM place_pins p JOIN memories m ON m.owner_name=p.owner_name AND m.id=p.memory_id
             WHERE p.owner_name=?
             """;
     private static final RowMapper<Place> ROW = (r,i) -> new Place(r.getLong(1),r.getLong(2),r.getString(3),
-            r.getString(4),r.getString(5),r.getDouble(6),r.getDouble(7),null);
+            r.getString(4),r.getString(5),r.getString(6),r.getObject(7,Double.class),r.getObject(8,Double.class),null);
     private final JdbcClient db;
     private final javax.sql.DataSource datasource;
     private volatile Boolean spatial;
@@ -41,9 +41,12 @@ public class NearbyPlaces {
         return spatial;
     }
 
-    List<Place> list(String owner,Long noteId) {
-        if (noteId==null) return db.sql(SELECT+" ORDER BY p.memory_id DESC,p.id").param(owner).query(ROW).list();
-        return db.sql(SELECT+" AND p.memory_id=? ORDER BY p.id").params(owner,noteId).query(ROW).list();
+    List<Place> list(String owner,Long noteId,boolean includeUnlocated) {
+        String sql = SELECT + (includeUnlocated ? "" : " AND p.latitude IS NOT NULL")
+                + (noteId==null ? "" : " AND p.memory_id=?") + " ORDER BY p.memory_id DESC,p.id";
+        var query = db.sql(sql).param(owner);
+        if (noteId!=null) query=query.param(noteId);
+        return query.query(ROW).list();
     }
 
     static boolean valid(Double lat,Double lon) {
@@ -56,10 +59,10 @@ public class NearbyPlaces {
         double limit = area.radiusKm*1000;
         // The GiST index is optional. Both paths apply the same final spherical distance and cutoff.
         var candidates = postgis() ? db.sql(SELECT+"""
-                AND ST_DWithin(ST_SetSRID(ST_MakePoint(p.longitude,p.latitude),4326)::geography,
+                AND p.latitude IS NOT NULL AND ST_DWithin(ST_SetSRID(ST_MakePoint(p.longitude,p.latitude),4326)::geography,
                                ST_SetSRID(ST_MakePoint(?,?),4326)::geography,?,false)
-                """).params(owner,area.longitude,area.latitude,limit+1).query(ROW).list() : list(owner,null);
-        return candidates.stream().map(p -> new Place(p.id,p.memoryId,p.title,p.provider,p.label,
+                """).params(owner,area.longitude,area.latitude,limit+1).query(ROW).list() : list(owner,null,false);
+        return candidates.stream().map(p -> new Place(p.id,p.memoryId,p.title,p.provider,p.label,p.address,
                 p.latitude,p.longitude,distance(area,p))).filter(p->p.meters<=limit)
                 .sorted(Comparator.comparingDouble(Place::meters).thenComparingLong(Place::id)).toList();
     }

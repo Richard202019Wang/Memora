@@ -18,7 +18,9 @@ class OfflineRegion(unittest.TestCase):
                 <tag k="name" v="Sample House"/><tag k="name:zh" v="示例小屋"/>
                 <tag k="addr:housenumber" v="22"/><tag k="addr:street" v="Garden Avenue"/>
               </node>
-              <node id="2" lat="32.001" lon="145.1"/>
+              <node id="2" lat="32.001" lon="145.1">
+                <tag k="addr:full" v="例市花园路12号"/>
+              </node>
               <node id="3" lat="32.001" lon="145.101"/>
               <way id="4"><nd ref="1"/><nd ref="2"/><tag k="highway" v="residential"/></way>
               <way id="5"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="1"/><tag k="building" v="yes"/></way>
@@ -27,6 +29,7 @@ class OfflineRegion(unittest.TestCase):
             search = (area / "places.tsv").read_text()
             self.assertIn("示例小屋", search)
             self.assertIn("22 Garden Avenue", search)
+            self.assertIn("例市花园路12号", search)
             features = json.loads((area / "region.geojson").read_text())["features"]
             self.assertEqual([f["properties"]["kind"] for f in features], ["point", "road", "building"])
             self.assertEqual(features[0]["geometry"]["coordinates"], [145.1, 32.0])

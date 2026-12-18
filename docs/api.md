@@ -11,16 +11,16 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | PUT | `/api/v1/connectors/{provider}` | Set `intervalMinutes` to 0 (manual), 30, 60, 360 or 1440. File exports only accept 0. |
 | POST | `/api/v1/connectors/{provider}/sync` | Request a full scan by the paired local worker. Returns 409 for an active run. |
 | DELETE | `/api/v1/connectors/{provider}` | Revoke access. Keep imports and replay receipts. |
-| GET | `/api/v1/places` | Owner-scoped confirmed pins with stable IDs. Optionally filter by `memoryId`. |
+| GET | `/api/v1/places` | Owner-scoped mapped places with stable IDs and addresses. Optionally filter by `memoryId`. Set `includeUnlocated=true` to include address-only entries with null coordinates. |
 | GET | `/api/v1/places/suggestions` | Up to 20 current-revision suggestions. Include `memoryId` for local coordinate matches and context. |
 | DELETE | `/api/v1/places/suggestions/{id}` | Dismiss an unconfirmed suggestion. |
-| POST | `/api/v1/places/lookup` | Look up `label` and optional `context` locally. No external geocoding. |
+| POST | `/api/v1/places/lookup` | Look up an address or name in `label` (up to 240 characters), with optional `context`. Up to six local matches, including the owner’s previously mapped exact matches marked `saved`. No external geocoding. |
 | GET | `/api/v1/places/region` | Authenticated public-reference GeoJSON layer or 204 when unavailable. |
 | POST | `/api/v1/places/nearby` | Send `latitude`, `longitude` and `radiusKm` (positive, at most 500). Results include straight-line `meters`. |
 | POST | `/api/v1/places/ask` | Send an `area` as above and `input` with `question` and `language`. The server scopes retrieval to the owner's matching notes. |
-| POST | `/api/v1/memories/{id}/place` | Add a pin with `label` (1–120 characters), `latitude`, `longitude` and optional `suggestionId`. A stale suggestion returns 409. |
-| PUT, DELETE | `/api/v1/memories/{id}/place/{pinId}` | Update or remove one confirmed place. |
-| GET, PUT, DELETE | `/api/v1/memories/{id}/place` | Older clients can read, set or remove the first pin. An absent pin returns 204 on GET. |
+| POST | `/api/v1/memories/{id}/place` | Send `address` (up to 240 characters), or both `latitude` and `longitude`, or all three. Supply `label` (1–120 characters) for points without an address. Otherwise it defaults to the first 120 characters of the address. A stale optional `suggestionId` returns 409. |
+| PUT, DELETE | `/api/v1/memories/{id}/place/{pinId}` | Update or remove a place by ID. Omitting `address` preserves it on update. Send both coordinates with a mapped place. Sending an address without coordinates clears the position. |
+| GET, PUT, DELETE | `/api/v1/memories/{id}/place` | Older clients can read, set or remove the first mapped pin. An absent pin returns 204 on GET. |
 | GET | `/api/v1/session` | Returns the username, `needsUsername`, `needsLink`, `linkBlocked`, enabled providers, and a CSRF token. |
 | GET | `/api/v1/profile` | Return the current account’s private profile, login method flags, and note count. |
 | PUT | `/api/v1/profile` | Save `displayName` (1–60 characters) and optional `bio` (up to 240 characters). |

@@ -27,14 +27,15 @@ class PlaceController {
         this.gazetteer = gazetteer;
     }
 
-    record Pin(String label, Double latitude, Double longitude, Long suggestionId) {}
+    record Pin(String label, String address, Double latitude, Double longitude, Long suggestionId) {}
     record Candidate(long id, long memoryId, String title, String label, String context,
                      List<LocalGazetteer.Match> matches) {}
     record Lookup(String label, String context) {}
 
     @GetMapping("/places")
-    List<NearbyPlaces.Place> list(Authentication auth, @RequestParam(required=false) Long memoryId) {
-        return places.list(accounts.requireUsername(auth), memoryId);
+    List<NearbyPlaces.Place> list(Authentication auth, @RequestParam(required=false) Long memoryId,
+                                   @RequestParam(defaultValue="false") boolean includeUnlocated) {
+        return places.list(accounts.requireUsername(auth),memoryId,includeUnlocated);
     }
 
     @PostMapping("/places/nearby")
@@ -53,10 +54,28 @@ class PlaceController {
 
     @PostMapping("/places/lookup")
     List<LocalGazetteer.Match> lookup(Authentication auth,@RequestBody Lookup query) {
-        accounts.requireUsername(auth);
+        String owner = accounts.requireUsername(auth);
         if (query.label==null || query.label.length()>240 || (query.context!=null && query.context.length()>240))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        return gazetteer.search(query.label,query.context==null ? "" : query.context,false);
+        String input = query.label.strip();
+        if (input.isEmpty()) return List.of();
+        // Keep personal matches out of the installation-wide reference index.
+        var matches = db.sql("""
+                SELECT DISTINCT label,address,latitude,longitude FROM place_pins
+                WHERE owner_name=? AND latitude IS NOT NULL
+                AND (LOWER(address)=LOWER(?) OR LOWER(label)=LOWER(?))
+                ORDER BY label,address,latitude,longitude LIMIT 6
+                """).params(owner,input,input)
+                .query((r,i) -> new LocalGazetteer.Match(r.getString(1),r.getString(2),
+                        r.getDouble(3),r.getDouble(4),false,true)).list();
+        var results = new java.util.ArrayList<>(matches);
+        for (var candidate : gazetteer.search(input,query.context==null ? "" : query.context,false)) {
+            if (results.size()>=6) break;
+            if (matches.stream().noneMatch(p -> p.latitude()==candidate.latitude()
+                    && p.longitude()==candidate.longitude() && p.label().equals(candidate.label())))
+                results.add(candidate);
+        }
+        return results;
     }
 
     @GetMapping("/places/suggestions")
@@ -82,7 +101,7 @@ class PlaceController {
     // Older clients edit the first pin. New clients use a stable pin ID for each operation.
     @GetMapping("/memories/{id}/place")
     ResponseEntity<NearbyPlaces.Place> get(Authentication auth, @PathVariable long id) {
-        return places.list(accounts.requireUsername(auth),id).stream().findFirst()
+        return places.list(accounts.requireUsername(auth),id,false).stream().findFirst()
                 .map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
@@ -101,33 +120,44 @@ class PlaceController {
     }
 
     private void save(String owner,long id,Long pinId,Pin pin,boolean create) {
-        if (pin.label==null || pin.label.isBlank() || pin.label.length()>120
-                || pin.label.codePoints().anyMatch(Character::isISOControl)
-                || !NearbyPlaces.valid(pin.latitude,pin.longitude)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        String address = pin.address==null ? "" : pin.address.strip();
+        boolean unlocated = pin.latitude==null && pin.longitude==null && !address.isBlank();
+        if (pin.address!=null && (pin.address.length()>240 || pin.address.codePoints().anyMatch(Character::isISOControl)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        String rawLabel = pin.label==null || pin.label.isBlank()
+                ? address.substring(0, Math.min(address.length(),120)) : pin.label;
+        if (rawLabel.isBlank() || rawLabel.length()>120
+                || rawLabel.codePoints().anyMatch(Character::isISOControl)
+                || (!unlocated && !NearbyPlaces.valid(pin.latitude,pin.longitude))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         long revision = db.sql("SELECT content_revision FROM memories WHERE owner_name=? AND id=? FOR UPDATE")
                 .params(owner,id).query(Long.class).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (pin.suggestionId!=null && db.sql("""
                 DELETE FROM place_suggestions WHERE owner_name=? AND memory_id=? AND source_revision=? AND id=?
                 """).params(owner,id,revision,pin.suggestionId).update()!=1) throw new ResponseStatusException(HttpStatus.CONFLICT);
         if (!create && pinId==null) pinId=first(owner,id);
-        String label=pin.label.strip();
-        Long same = db.sql("""
-                SELECT id FROM place_pins WHERE owner_name=? AND memory_id=? AND label=? AND latitude=? AND longitude=?
-                """).params(owner,id,label,pin.latitude,pin.longitude).query(Long.class).optional().orElse(null);
+        String label=rawLabel.strip();
+        // The note lock serializes duplicate checks even for null coordinates.
+        String match = "SELECT id FROM place_pins WHERE owner_name=? AND memory_id=? AND label=? AND ";
+        var duplicate = unlocated
+                ? db.sql(match+"latitude IS NULL AND address=?").params(owner,id,label,address)
+                : db.sql(match+"latitude=? AND longitude=?").params(owner,id,label,pin.latitude,pin.longitude);
+        Long same = duplicate.query(Long.class).optional().orElse(null);
         if (same!=null) {
-            if (pinId!=null && !same.equals(pinId)) throw new ResponseStatusException(HttpStatus.CONFLICT);
-            return;
+            if (pinId==null) return;
+            if (!same.equals(pinId)) throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         if (pinId==null) {
-            db.sql("INSERT INTO place_pins(owner_name,memory_id,label,latitude,longitude) VALUES (?,?,?,?,?)")
-                    .params(owner,id,label,pin.latitude,pin.longitude).update();
-        } else if (db.sql("UPDATE place_pins SET label=?,latitude=?,longitude=? WHERE owner_name=? AND memory_id=? AND id=?")
-                .params(label,pin.latitude,pin.longitude,owner,id,pinId).update()==0)
+            db.sql("INSERT INTO place_pins(owner_name,memory_id,label,address,latitude,longitude) VALUES (?,?,?,?,?,?)")
+                    .params(owner,id,label,address,pin.latitude,pin.longitude).update();
+        } else if (db.sql("""
+                UPDATE place_pins SET label=?,address=COALESCE(?,address),latitude=?,longitude=?
+                WHERE owner_name=? AND memory_id=? AND id=?
+                """).params(label,pin.address==null ? null : address,pin.latitude,pin.longitude,owner,id,pinId).update()==0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     private Long first(String owner,long id) {
-        return db.sql("SELECT id FROM place_pins WHERE owner_name=? AND memory_id=? ORDER BY id LIMIT 1")
+        return db.sql("SELECT id FROM place_pins WHERE owner_name=? AND memory_id=? AND latitude IS NOT NULL ORDER BY id LIMIT 1")
                 .params(owner,id).query(Long.class).optional().orElse(null);
     }
 

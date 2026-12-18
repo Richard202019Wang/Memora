@@ -15,9 +15,8 @@ The existing background organizer asks local Ollama for place names while it cla
 When the service is idle, the same worker processes indexed notes from earlier versions. It skips stale results after edits and preserves existing purposes, reminders and saved pins. The original connector import does not require a geocoding request or a new vision model. If Ollama is unavailable or background indexing is disabled, manual mapping still works.
 
 1. Open a note or choose a suggested name in **My map → Review places**. The map shows the latest 20 suggestions for review. Individual notes also show their own candidates.
-2. Check the exact text. Choose a proposed match or edit the name and use **Look up on this Mac**. The local lookup uses bundled city names and optional regional entries. It never asks the language model to invent coordinates.
-3. A city center is approximate. For a specific address, use a matching local map record, paste decimal coordinates, or explicitly use the device location on a supported secure browser.
-4. Choose **Save place** to confirm. Repeat for other places in the same note. Dismissal applies to that note revision. Removing a pin keeps the note. Deleting a note removes its pins and unreviewed suggestions.
+2. Check the quoted context. Select a proposed match or edit **Address or place** and choose **Find locally**. The model never generates map coordinates.
+3. Choose **Save place** to confirm the position or **Save address** to keep the text for later. Repeat for other places in the same note. Dismissal applies to that note revision. Removing a place keeps the note. Deleting a note removes its places and unreviewed suggestions.
 
 ![Review before saving a pin, with synthetic data](images/place-suggestion.png)
 
@@ -31,6 +30,15 @@ Open **My map** on the board. Zoom, pan and tap a group to expand overlapping pi
 - The nearby list shows confirmed points by straight-line distance. The circle is a visualization. The server makes the inclusion decision.
 - The question form below the map uses those note IDs to limit the existing lexical and semantic retrieval before ranking. Whole-notebook feedback, cached answers and broad fallback scans cannot add unrelated notes to this search. Answers link to their supporting notes. A multi-place note can mention other destinations in its text. The radius applies to the note's pins, not every sentence.
 - Normal AI search, classification and related notes continue to work across sources. AI can still miss relevant text. The nearby list remains available independently of model availability.
+
+## Phase 43 · Save an address
+
+Open any note and choose **Add to my map**. Enter a street address or business name. An optional short name makes the address easier to spot in a long list.
+
+- **Save address** works even without a street map. Search the text in **My map** under **Not on the map yet**. Open the note and select the saved address to add a position. Until then it has no marker and cannot affect distance searches or nearby answers.
+- **Find locally** checks your previously mapped names and addresses for an exact, case-insensitive match. It also checks the bundled cities and any regional reference data installed on the server. The top six candidates are offered for review. City centers are approximate. Street numbers and shops need coverage in the regional data or a previously confirmed match. For example, a regional entry for `22 Garden Avenue` can match `22 Garden Ave`.
+- **Pick on map** opens a movable marker. Find a city in **Move map to**, zoom in, tap or drag to position the marker and choose **Use this spot**. Moving the map preserves the address text. Confirm the place to save it. WebGL is required for this picker. Switching on online street tiles adds visual detail only. Address lookup stays local.
+- **Use my location** is available on supported secure browsers after a click. Manual decimal coordinates are under **Advanced options**. Editing the address clears the old position in the form. Select a new match, choose **Keep saved position**, or save the revised address without a point. Editing just the short name keeps the position.
 
 ### Offline and online detail
 
@@ -52,9 +60,9 @@ The converter accepts XML up to 64 MiB per file, 25 MiB of final GeoJSON, 12 MiB
 
 ### Database compatibility
 
-Flyway V27 copies existing pins into the multi-pin table, retires the old table and queues place review. V28 adds a PostgreSQL work index and a GiST expression index if PostGIS is installed. Back up before upgrading. Roll back the database and application together using the [recovery guide](backup.md).
+Flyway V27 copies existing pins into the multi-pin table, retires the old table and queues place review. V28 adds a PostgreSQL work index and a GiST expression index if PostGIS is installed. V29 adds an address field. Coordinates may be absent together when an address is present. Back up before upgrading. Roll back the database and application together using the [recovery guide](backup.md).
 
-The default pgvector installation computes spherical distance locally in Java. The optional [PostGIS](https://postgis.net/docs/ST_DWithin.html) path uses indexed geography proximity first and the same final distance cutoff. No database image switch is required for this feature.
+The default pgvector installation computes spherical distance locally in Java. The optional [PostGIS](https://postgis.net/docs/ST_DWithin.html) path uses indexed geography proximity first and the same final distance cutoff. For example, a 5 km search can skip distant markers in PostgreSQL before Java computes the final distances. This only affects radius filtering. Address lookup and model inference are independent. Small collections can keep the default image.
 
 For a new PostGIS installation or a separately tested upgrade, use the same Compose overlay throughout the installation. Set `COMPOSE_FILE=compose.yaml:compose.maps.yaml` in the local Docker Compose environment on macOS or Linux, including when starting Memora and verifying backups. Build the combined image before starting the database.
 

@@ -160,6 +160,26 @@ async function run(page) {
       } else if (req.method() === 'DELETE') place = undefined;
       return route.fulfill({ status: 204 });
     }
+    if (key === 'places/lookup') {
+      assert.equal(req.method(), 'POST');
+      assert.equal(url.search, '');
+      const query = req.postDataJSON().label;
+      if (query === 'Lakeview')
+        return respond([
+          { label: 'Lakeview', area: 'Example County', city: true, latitude: 45.2, longitude: -79.125 },
+        ]);
+      if (query === '22 Garden Ave')
+        return respond(
+          ['North', 'South'].map((area, i) => ({
+            label: 'Lakeside café',
+            area: '22 Garden Avenue, ' + area,
+            latitude: 45.25 + i,
+            longitude: -79.125,
+            city: false,
+          })),
+        );
+      return respond([]);
+    }
     if (key === 'places/region') return route.fulfill({ status: 204 });
     if (key === 'places/suggestions')
       return respond(
@@ -192,7 +212,10 @@ async function run(page) {
           { text: 'A lakeside walk', source: { id: 111, title: note.title, quote: note.content } },
         ],
       });
-    if (key === 'places') return respond(exampleMap ? examples : place ? [place] : []);
+    if (key === 'places') {
+      assert.equal(url.searchParams.get('includeUnlocated'), 'true');
+      return respond(exampleMap ? examples : place ? [place] : []);
+    }
     return respond([]);
   });
   page.setDefaultTimeout(10000);
@@ -233,20 +256,42 @@ async function run(page) {
   assert.equal(await el('.note-origin a').getAttribute('href'), note.source.url);
   await layout(390);
   await page.click('.place-proposals div button:first-child');
+  const address = el('.pin-form > fieldset > .address-search input');
+  const manual = el('.pin-advanced input');
   await el('.local-results button').click();
-  assert.equal(await el('.pin-form input').last().inputValue(), '45.25, -79.125');
-  await shot('review');
-  await el('.pin-form input').last().fill('91, 0');
-  await page.click('.pin-form button[type=submit]');
-  await el('.pin-form [role=alert]').waitFor();
+  assert.equal(await manual.isVisible(), false);
+  assert.equal(await manual.inputValue(), '45.25, -79.125');
+  await address.fill('22 Garden Ave');
+  assert.equal(await manual.inputValue(), '');
+  await address.press('Enter');
+  await el('.local-results button').nth(1).waitFor();
   assert.equal(place, undefined);
-  await el('.pin-form input').last().fill('45.25， -79.125');
+  await layout(320);
+  await layout(390);
+  await el('.pin-form').scrollIntoViewIfNeeded();
+  if (process.env.MEMORA_PREVIEWS)
+    await el('.pin-form').screenshot({
+      path: path.join(process.env.MEMORA_PREVIEWS, 'review.png'),
+    });
+  await el('.local-results button').first().click();
+  assert.equal(await address.inputValue(), '22 Garden Avenue, North');
+  await el('.place-label').fill('Blue Lake');
+  assert.equal(await manual.inputValue(), '45.25, -79.125');
+  await shot('address');
   await page.click('.pin-form button[type=submit]');
   await el('.pin-toggle').filter({ hasText: 'Blue Lake' }).waitFor();
   assert.equal(place.longitude, -79.125);
   assert.equal(place.suggestionId, 3);
+  assert.equal(place.address, '22 Garden Avenue, North');
   await page.click('#close-reader');
   await page.click('#places-open');
+  const filterPlaces = el('.place-list input[type=search]');
+  await filterPlaces.fill('Garden Avenue');
+  await el('.map-marker').waitFor();
+  assert.match(await el('.place-select').innerText(), /Garden Avenue/);
+  await filterPlaces.fill('Missing');
+  await el('.map-marker').waitFor({ state: 'detached' });
+  await filterPlaces.fill('');
   await page.click('.map-marker');
   await layout(320);
   await page.click('.map-tools button[aria-label="Zoom in"]');
@@ -269,15 +314,67 @@ async function run(page) {
   await layout(1320);
   await page.click('.place-open');
   await el('.pin-toggle').filter({ hasText: 'Blue Lake' }).click();
-  assert.equal(await el('.pin-form input').last().inputValue(), '45.25, -79.125');
+  assert.equal(await address.inputValue(), '22 Garden Avenue, North');
+  await page.click('.pin-advanced summary');
+  await manual.fill('91, 0');
+  await page.click('.pin-form button[type=submit]');
+  await el('.pin-form [role=alert]').waitFor();
+  assert.equal(place.latitude, 45.25);
+  await manual.fill('45.25， -79.125');
+  await address.fill('未收录街道');
+  assert.equal(await manual.inputValue(), '');
+  await page.getByRole('button', { name: 'Keep saved position' }).click();
+  assert.equal(await manual.inputValue(), '45.25, -79.125');
+  await address.fill('未收录街道六号');
+  await page.click('.pin-form .local-lookup');
+  await el('.address-search [role=status]').waitFor();
+  await page.click('.pin-form button[type=submit]');
+  await el('.pin-toggle small').waitFor();
+  assert.equal(place.latitude, null);
+  assert.equal(place.longitude, null);
+  await page.click('#close-reader');
+  await el('.map-marker').waitFor({ state: 'detached' });
+  await page.click('#language');
+  await page.getByRole('heading', { name: '待标记地址' }).waitFor();
+  await el('.waiting-places .place-select').click();
+  await el('.pin-toggle').filter({ hasText: 'Blue Lake' }).click();
+  assert.equal(await address.inputValue(), '未收录街道六号');
+  await layout(390);
+  if (process.env.MEMORA_PREVIEWS)
+    await el('.pin-form').screenshot({
+      path: path.join(process.env.MEMORA_PREVIEWS, 'address-zh.png'),
+    });
+  await page.getByRole('button', { name: '地图选点' }).click();
+  const jump = el('.point-picker input');
+  await jump.fill('Lakeview');
+  await jump.press('Enter');
+  await el('.point-picker .local-results button').click();
+  await el('.point-picker .use-center:enabled').waitFor();
+  assert.equal(await manual.inputValue(), '');
+  await layout(320);
+  await layout(390);
+  await el('.point-picker .street-hint').waitFor();
+  assert.equal(tileRequests, 0);
+  await el('.point-picker').scrollIntoViewIfNeeded();
+  await shot('picker-phone');
+  await el('.point-picker canvas').click({ position: { x: 60, y: 185 } });
+  await el('.point-picker .use-center').click();
+  assert.notEqual(await manual.inputValue(), '45.2, -79.125');
+  await page.click('.pin-form button[type=submit]');
+  await el('.pin-form').waitFor({ state: 'detached' });
+  assert.equal(place.address, '未收录街道六号');
+  assert.ok(Math.abs(place.latitude - 45.2) < 0.02);
+  await el('.pin-toggle').filter({ hasText: 'Blue Lake' }).click();
   await page.click('.pin-form .unpin');
   assert.ok(place);
   await page.click('.pin-form .unpin');
-  await el('.pin-toggle').filter({ hasText: 'Add to my map' }).waitFor();
+  await el('.pin-toggle').filter({ hasText: '添加到私人地图' }).waitFor();
   await page.click('#close-reader');
   await el('.map-marker').waitFor({ state: 'detached' });
   assert.equal(place, undefined);
+  await page.click('#language');
   await page.click('#places-page .back-notes');
+  await layout(1320);
   exampleMap = true;
   await page.click('#places-open');
   await el('.place-cluster').first().waitFor();
@@ -286,8 +383,8 @@ async function run(page) {
   await layout(390);
   await page.waitForTimeout(500);
   await page.click('#language');
-  await page.getByRole('heading',{name:'私人地图'}).waitFor();
-  await page.setViewportSize({width:390,height:980});
+  await page.getByRole('heading', { name: '私人地图' }).waitFor();
+  await page.setViewportSize({ width: 390, height: 980 });
   await page.waitForTimeout(350);
   await shot('cluster-phone');
   await page.click('#language');

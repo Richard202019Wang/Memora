@@ -24,13 +24,19 @@ def parse(path):
     nodes, rows, features = {}, [], []
 
     def index(tags, x, y):
-        address = " ".join(tags.get("addr:" + key, "") for key in
-                           ("housenumber", "street", "city", "postcode"))
-        area = clean(address)
+        def field(key):
+            return clean(tags.get("addr:" + key, ""))
+
+        street = field("street") or field("place")
+        short = clean(field("housenumber") + " " + street)
+        parts = (short, field("city"), field("state"), field("postcode"), field("country"))
+        area = field("full") or " ".join(part for part in parts if part)[:240]
         names = [clean(tags.get(k, "")) for k in ("name", "name:en", "name:zh", "alt_name")]
-        short = clean(tags.get("addr:housenumber", "") + " " + tags.get("addr:street", ""))
-        if short and "addr:street" in tags:
-            names.extend([short, clean(short + " " + tags.get("addr:city", "")), area])
+        if street:
+            names.extend([short, clean(short + " " + field("city")),
+                          clean(field("city") + street + field("housenumber"))])
+        if area and (street or field("full")):
+            names.append(clean(area))
         names = list(dict.fromkeys(n for n in names if n))
         if names:
             rows.append("\t".join(["-1", area, str(y), str(x), *names]))

@@ -35,9 +35,92 @@
   padding:16px;
   background:#f6f4ed;
 }
-.pin-form label + label, .pin-form p { margin-top:10px; }
-.pin-form label input { margin-top:5px; }
-.pin-form .locate { min-height:36px; text-decoration:underline; text-underline-offset:3px; }
+.pin-form fieldset { border:none; min-width:0; padding:0; margin:0; }
+.pin-form p { margin-top:10px; }
+.pin-form label { display:block; min-width:0; font-size:13px; font-weight:620; }
+.pin-form label input {
+  margin-top:6px;
+  width:100%;
+  min-width:0;
+  height:44px;
+  padding:0 12px;
+  font-weight:400;
+  font-size:16px;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:11px;
+}
+.address-search {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:8px;
+  margin-bottom:14px;
+}
+.address-search > p, .address-search .local-results { grid-column:1/-1; margin:0; }
+.local-lookup, .use-center {
+  padding:0 14px;
+  min-height:44px;
+  border-radius:11px;
+  background:var(--sun);
+  font-size:13px;
+  font-weight:650;
+}
+.local-lookup:enabled:hover, .use-center:enabled:hover { background:#ffcf36; }
+.pin-options, .pin-status { display:flex; align-items:center; gap:8px; }
+.pin-status { min-height:24px; line-height:1.5; }
+.pin-status svg { flex:none; fill:var(--sun); color:var(--ink); }
+.pin-options { flex-wrap:wrap; margin-top:10px; }
+.pin-options button {
+  padding:8px 12px;
+  min-height:38px;
+  font-size:13px;
+  font-weight:570;
+  border:1px solid var(--line);
+  border-radius:25px;
+  background:var(--paper);
+}
+.pin-options button:hover, .pin-options button[aria-expanded=true] { background:var(--wash); }
+.pin-advanced summary { font-size:13px; padding:12px 0; cursor:pointer; color:var(--muted); }
+.pin-form .time-actions { margin-top:3px; border-top:1px solid var(--line); padding-top:12px; }
+.pin-toggle small { font-size:11px; font-weight:500; color:var(--muted); }
+.point-picker { margin-top:12px; }
+.point-picker .canvas-wrap:not(.simple-map) { height:330px; min-height:0; margin-top:6px; }
+.point-picker .map-tools { flex-wrap:wrap; }
+.point-picker .map-credit { font-size:12px; line-height:1.4; }
+.street-hint {
+  position:absolute;
+  inset:8px 8px auto;
+  display:grid;
+  text-align:center;
+  gap:4px;
+  padding:10px;
+  border:1px solid var(--line);
+  background:#fffef9f2;
+  border-radius:12px;
+  font-size:13px;
+  line-height:1.25;
+}
+.street-hint span { font-size:12px; color:var(--muted); }
+.street-hint button { font-weight:620; text-decoration:underline; text-underline-offset:3px; min-height:30px; }
+.point-picker .use-center { width:100%; }
+.pick-target {
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-89%);
+  pointer-events:none;
+}
+.pick-target svg { display:block; width:34px; height:34px; fill:var(--sun); filter:drop-shadow(0 2px 2px #43331144); }
+.waiting-places h3 { margin-top:16px; font-size:14px; color:var(--muted); }
+.waiting-places .place-select { justify-content:space-between; }
+.waiting-places .place-select svg { fill:none; }
+@media (max-width:480px) {
+  .pin-form { padding:12px; }
+  .pin-form .time-actions button { padding:8px 10px; font-size:13px; }
+  .address-search { grid-template-columns:minmax(0,1fr); }
+  .local-lookup { min-height:39px; }
+}
 .pin-form p:not([role=alert]) { color:var(--muted); font-size:13px; }
 .pin-form .unpin { color:var(--clay); }
 .pin-form .unpin:first-child { margin-right:auto; }
@@ -201,10 +284,9 @@
 .place-proposals div button { padding:9px 0; font-weight:620; font-size:14px; text-align:left; overflow-wrap:anywhere; }
 .place-proposals div button + button { flex:none; font-size:13px; color:var(--muted); }
 .pin-form blockquote { margin:0 0 14px; border-left:3px solid var(--sun); padding-left:10px; color:var(--muted); font-size:14px; overflow-wrap:anywhere; }
-.pin-form .locate { padding:7px 0; font-size:13px; }
 .local-results { display:grid; gap:6px; max-height:166px; overflow:auto; margin-bottom:12px; }
-.local-results button { display:grid; text-align:left; background:white; border-radius:9px; padding:8px 12px; font-size:14px; gap:3px; }
-.local-results button[aria-pressed=true] { background:var(--wash); }
+.local-results button { overflow-wrap:anywhere; justify-content:start; display:grid; text-align:left; background:white; border-radius:9px; padding:8px 12px; font-size:14px; gap:3px; }
+.local-results button:hover { background:var(--wash); }
 .local-results small { color:var(--muted); }
 .near-tools { margin:20px 0; gap:10px; }
 .near-tools label, .near-tools button, .ask-nearby form button {

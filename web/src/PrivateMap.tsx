@@ -2,12 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { language, read, text, write } from './client';
 import { Glyph, label } from './ReaderControls';
 import { sourceName } from './connectors';
-import { formatPoint, type Area, type Coordinates, type Place, type Suggestion } from './places';
+import {
+  isMapped,
+  type SavedPlace,
+  type Area,
+  type Coordinates,
+  type Place,
+  type Suggestion,
+} from './places';
 import { MapCanvas } from './MapCanvas';
 import type { Finding } from './assistant/model';
 
 export function Places({ open, revision }: { open: (id: number) => Promise<void>; revision: number }) {
-  const [places, setPlaces] = useState<Place[]>();
+  const [places, setPlaces] = useState<SavedPlace[]>();
   const [suggestions, propose] = useState<Suggestion[]>([]);
   const [reload, refresh] = useState(0);
   const [error, fail] = useState(false);
@@ -26,8 +33,8 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     fail(false);
     wait(true);
-    const list = async (): Promise<Place[]> => {
-      if (!area) return read<Place[]>('/api/v1/places', signal);
+    const list = async (): Promise<SavedPlace[]> => {
+      if (!area) return read<SavedPlace[]>('/api/v1/places?includeUnlocated=true', signal);
       const response = await write('/api/v1/places/nearby', 'POST', area);
       if (!response.ok) throw Error();
       return response.json();
@@ -86,11 +93,13 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
     );
   }
   const matches = (places ?? []).filter((p) =>
-    [p.label, p.title, p.provider && sourceName(p.provider, language)].some((value) =>
+    [p.label, p.address, p.title, p.provider && sourceName(p.provider, language)].some((value) =>
       value?.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   );
-  const current = matches.find((p) => p.id === focus?.place.id);
+  const mapped = matches.filter(isMapped);
+  const waiting = matches.filter((p) => !isMapped(p));
+  const current = mapped.find((p) => p.id === focus?.place.id);
   async function visit(id: number) {
     try {
       await open(id);
@@ -165,7 +174,7 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
         <div className="atlas">
           <div ref={frame} className="atlas-main">
             <MapCanvas
-              pins={matches}
+              pins={mapped}
               focus={focus}
               onCenter={move}
               near={area}
@@ -175,6 +184,9 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
               <button className="place-open" type="button" onClick={() => visit(current.memoryId)}>
                 <span>
                   <strong>{current.label}</strong>
+                  {current.address && current.address !== current.label && (
+                    <small>{current.address}</small>
+                  )}
                   <small>{current.title}</small>
                 </span>
                 <b>{label('Open note', '打开笔记')} ↗</b>
@@ -186,15 +198,20 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
                       'Distances are measured from the blue point in a straight line.',
                       '距离为到蓝色标记点的直线距离。',
                     )
-                  : places.length
+                  : places.some(isMapped)
                     ? label(
                         'Choose a place to explore its note. Drag the map to move.',
                         '选择地点可打开笔记。拖动地图可以平移。',
                       )
-                    : label(
-                        'Open a note and choose “Add to my map” to save your first place.',
-                        '打开笔记，点击“添加到私人地图”保存第一个地点。',
-                      )}
+                    : places.length
+                      ? label(
+                          'Choose a saved address to mark it on the map.',
+                          '选择已保存的地址，为它标记位置。',
+                        )
+                      : label(
+                          'Open a note and choose “Add to my map” to save your first place.',
+                          '打开笔记，点击“添加到私人地图”保存第一个地点。',
+                        )}
               </p>
             )}
             {area && !!places.length && !loading && (
@@ -211,14 +228,14 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
                 <input
                   type="search"
                   value={query}
-                  maxLength={120}
+                  maxLength={240}
                   onChange={(e) => search(e.target.value)}
                   aria-label={label('Search places', '搜索地点')}
-                  placeholder={label('Find a place or note', '查找地点或笔记')}
+                  placeholder={label('Place, address or note', '地点、地址或笔记')}
                 />
               )}
               <ul>
-                {matches.map((p) => (
+                {mapped.map((p) => (
                   <li key={p.id} data-selected={current?.id === p.id}>
                     <button
                       type="button"
@@ -233,8 +250,13 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
                       <span>
                         <strong>{p.label}</strong>
                         <small>
-                          {p.provider && sourceName(p.provider, language) + ' · '}
-                          {p.meters != null ? (p.meters / 1000).toFixed(2) + ' km' : formatPoint(p)}
+                          {[
+                            p.meters != null && (p.meters / 1000).toFixed(2) + ' km',
+                            p.address && p.address !== p.label ? p.address : p.title,
+                            p.provider && sourceName(p.provider, language),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </small>
                       </span>
                     </button>
@@ -249,6 +271,28 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
                   </li>
                 ))}
               </ul>
+              {!!waiting.length && (
+                <div className="waiting-places">
+                  <h3>{label('Not on the map yet', '待标记地址')}</h3>
+                  <ul>
+                    {waiting.map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          className="place-select"
+                          onClick={() => visit(p.memoryId)}
+                        >
+                          <span>
+                            <strong>{p.label}</strong>
+                            <small>{p.address === p.label ? p.title : p.address}</small>
+                          </span>
+                          <Glyph name="edit" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {!matches.length && (
                 <p>
                   {loading
