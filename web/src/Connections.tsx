@@ -132,8 +132,7 @@ export function SourceFilter({
   change: (value: string) => void;
 }) {
   const options = new Map([
-    ['', label('All sources', '全部来源')],
-    ['local', label('My notes', '我的笔记')],
+    ['imported', label('All sources', '全部平台')],
     ...providers.map((p): [string, string] => [p.provider, sourceName(p.provider, language, p.name)]),
   ]);
   const names = new Map([
@@ -141,7 +140,7 @@ export function SourceFilter({
     ['github', 'GitHub'],
   ]);
   return (
-    <label className="type-filter source-filter" data-selected={!!value}>
+    <label className="type-filter source-filter" data-selected={value !== 'imported'}>
       <Icon name="link" />
       <span>{names.get(value) ?? options.get(value) ?? sourceName(value, language)}</span>
       <Icon name="down" />

@@ -92,7 +92,7 @@ async function run(page) {
     if (key === 'imports/latest') return route.fulfill({ status: 204 });
     if (key === 'memories/browse') {
       filter = url.searchParams.get('source');
-      return respond({ notes: filter && filter !== 'rednote' ? [] : [note], more: false });
+      return respond({ notes: filter && !['rednote','imported'].includes(filter) ? [] : [note], more: false });
     }
     if (key === 'memories/111') return respond(note);
     if (key === 'memories/111/place') {
@@ -130,7 +130,11 @@ async function run(page) {
     assert.equal(filter, value);
   };
   await page.goto(origin);
+  await el('.empty-library').waitFor();
+  assert.equal(filter,'local');
+  await page.click('[data-scope="imported"]');
   await el('.tile').first().waitFor();
+  assert.equal(filter,'imported');
   await layout(320);
   await choose('rednote');
   await page.click('.collection-card');
@@ -239,7 +243,12 @@ async function run(page) {
   await page.click('#account-link');
   await page.click('.profile-heading .connections-link');
   await page.click('#connections-page .back-notes');
-  for (const name of ['bookmarks', 'github', 'local', 'rednote']) await choose(name);
+  const combined = page.waitForResponse(r => r.url().includes('memories/browse?') && !new URL(r.url()).searchParams.has('source'));
+  await page.click('[data-scope="all"]');
+  await combined;
+  assert.equal(filter,null);
+  await page.click('[data-scope="imported"]');
+  for (const name of ['bookmarks', 'github', 'imported', 'rednote']) await choose(name);
   await page.selectOption('.source-filter select', '#connections');
   await el('#connections-page').waitFor();
   assert.deepEqual(errors, []);
