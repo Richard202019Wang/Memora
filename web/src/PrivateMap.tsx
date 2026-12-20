@@ -10,6 +10,7 @@ import {
   type Place,
   type Suggestion,
 } from './places';
+import { AddressSearch } from './AddressSearch';
 import { MapCanvas } from './MapCanvas';
 import type { Finding } from './assistant/model';
 
@@ -24,6 +25,9 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
   const [locating, busy] = useState(false);
   const [locationError, unavailable] = useState(false);
   const [query, search] = useState('');
+  const [finding, find] = useState(false);
+  const [destination, typeDestination] = useState('');
+  const [centerLabel, setCenterLabel] = useState('');
   const [focus, select] = useState<{ place: Place; center: boolean }>();
   const [loading, wait] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -70,7 +74,9 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
       document.removeEventListener('memora:places', listener);
     };
   }, [area, reload, revision]);
-  function nearby(p?: Coordinates, km = radius) {
+  function nearby(p?: Coordinates, km = radius, name = '') {
+    setCenterLabel(name);
+    find(false);
     scope(p ? { latitude: p.latitude, longitude: p.longitude, radiusKm: km } : undefined);
     search('');
     select(undefined);
@@ -130,7 +136,7 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
             onChange={(e) => {
               const n = Number(e.target.value);
               range(n);
-              if (area) nearby(area, n);
+              if (area) nearby(area, n, centerLabel);
             }}
           >
             {[1, 2, 5, 10, 25, 50, 100].map((k) => (
@@ -143,6 +149,15 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
         <button type="button" disabled={locating || !center} onClick={() => nearby(center)}>
           {label('Search this area', '搜索当前区域')}
         </button>
+        <button
+          type="button"
+          className="find-destination"
+          aria-expanded={finding}
+          disabled={locating}
+          onClick={() => find(!finding)}
+        >
+          {label('Find by address', '搜店名或地址')}
+        </button>
         {window.isSecureContext && navigator.geolocation && (
           <button type="button" disabled={locating} onClick={here}>
             {locating ? text('loading') : label('Near me', '我的附近')}
@@ -154,6 +169,38 @@ export function Places({ open, revision }: { open: (id: number) => Promise<void>
           </button>
         )}
       </div>
+      {finding && (
+        <div className="map-destination">
+          <AddressSearch
+            value={destination}
+            update={typeDestination}
+            select={(m) => {
+              const title = [m.label, m.area && m.area !== m.label && m.area]
+                .filter(Boolean)
+                .join(' · ');
+              typeDestination(m.label);
+              nearby(
+                m,
+                radius,
+                m.approximate || m.city ? title + label(' (approximate)', '（大致位置）') : title,
+              );
+              frame.current?.scrollIntoView({ block: 'nearest' });
+            }}
+          />
+          <p>
+            {label(
+              'Select a result to see your saved places nearby.',
+              '选中结果后，地图会显示它附近的收藏和笔记。',
+            )}
+          </p>
+        </div>
+      )}
+      {centerLabel && (
+        <p className="search-origin">
+          <Glyph name="place" />
+          {centerLabel}
+        </p>
+      )}
       {locationError && (
         <p role="alert">
           {label(

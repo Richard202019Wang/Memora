@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as WebMap } from 'maplibre-gl';
 import Supercluster from 'supercluster';
 import { language } from './client';
+import { GeoapifyCredit, useOnlineProvider } from './AddressSearch';
 import { Glyph, label } from './ReaderControls';
 import { project, radiusRing, type Area, type Coordinates, type Place } from './places';
 
@@ -64,6 +65,7 @@ export function MapCanvas({ pins, focus, onSelect, onCenter, near, picker }: Pro
   const [fallback, fail] = useState(false);
   const [streets, toggle] = useState(false);
   const [notice, warn] = useState(false);
+  const provider = useOnlineProvider();
   const [regional, hasRegion] = useState(false);
   const [detail, setDetail] = useState(false);
   const [cities, showCities] = useState<City[]>([]);
@@ -512,13 +514,18 @@ export function MapCanvas({ pins, focus, onSelect, onCenter, near, picker }: Pro
         </p>
       )}
       <p className="map-credit">
+        {provider === 'Geoapify' && (
+          <>
+            <GeoapifyCredit />{' '}
+          </>
+        )}
         {streets
           ? label('Online streets are on for this visit.', '本次查看已启用在线街道图。')
           : label(
               'Local · Natural Earth. Online streets share the area in view with OpenStreetMap.',
               '本地底图 · Natural Earth。开启在线街道图会向 OpenStreetMap 发送浏览区域。',
             )}
-        {regional && !streets && (
+        {!streets && (
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
             {' '}
             © OpenStreetMap contributors

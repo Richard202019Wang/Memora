@@ -37,8 +37,26 @@ Open any note and choose **Add to my map**. Enter a street address or business n
 
 - **Save address** works even without a street map. Search the text in **My map** under **Not on the map yet**. Open the note and select the saved address to add a position. Until then it has no marker and cannot affect distance searches or nearby answers.
 - **Find locally** checks your previously mapped names and addresses for an exact, case-insensitive match. It also checks the bundled cities and any regional reference data installed on the server. The top six candidates are offered for review. City centers are approximate. Street numbers and shops need coverage in the regional data or a previously confirmed match. For example, a regional entry for `22 Garden Avenue` can match `22 Garden Ave`.
-- **Pick on map** opens a movable marker. Find a city in **Move map to**, zoom in, tap or drag to position the marker and choose **Use this spot**. Moving the map preserves the address text. Confirm the place to save it. WebGL is required for this picker. Switching on online street tiles adds visual detail only. Address lookup stays local.
+- **Pick on map** opens a movable marker. Find a city in **Move map to**, zoom in, tap or drag to position the marker and choose **Use this spot**. Moving the map preserves the address text. Confirm the place to save it. WebGL is required for this picker. Switching on online street tiles adds visual detail only. Searching online is a separate action.
 - **Use my location** is available on supported secure browsers after a click. Manual decimal coordinates are under **Advanced options**. Editing the address clears the old position in the form. Select a new match, choose **Keep saved position**, or save the revised address without a point. Editing just the short name keeps the position.
+
+## Phase 44 · Online place search
+
+No regional download is needed for an online search. In a note, open **Add to my map** or a suggested place. Enter a business name plus the city, or a street address. Choose **Search online**, compare the addresses and select the right branch. Use **Save place** to confirm. A street or city result can be approximate. Verify the point before saving. For an uncertain location you can still save just the address.
+
+In **My map → Find by address**, choose a result to center the current radius on it and see nearby saves. This does not create a pin. The separate list filter searches your saved places. **Pick on map** also supports online lookup. For street imagery, explicitly enable **Online streets**.
+
+![Two destinations at the same address, replayed from a public Photon query](images/place-online.png)
+
+Location data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via Photon.
+
+### Provider choices and privacy
+
+- **Find locally** and the Enter key use the local index. Typing, importing, classifying and opening suggestions make no provider requests. The client reads the current provider name from Memora. Only the **Search online** button sends the visible search text to that service via the server. Clear any sensitive details first. The provider sees the server's network address. Memora does not attach the note context, account details, or device location. There is no automatic retry or switch to another provider.
+- Without a key, Memora uses [Photon by komoot](https://github.com/komoot/photon#demo-server) for very occasional personal searches. The demo service has no availability guarantee. Memora limits new external calls to one every five seconds and twelve per rolling 24 hours per running server. These are Memora's own safeguards. Avoid the demo for public or multi-instance deployments.
+- For regular use, create a [Geoapify project](https://myprojects.geoapify.com/) on the [free plan](https://www.geoapify.com/pricing/) and set `MEMORA_GEOAPIFY_KEY` on the server. The [geocoding endpoint](https://apidocs.geoapify.com/docs/geocoding/) accepts business names and addresses. Memora limits this path to one remote call per second and 3,000 calls per rolling day per process. Provider quotas apply across all clients sharing a key. Keep the key private. Never add it to the front end, source control, or a screenshot.
+- To turn off external place lookup, set `MEMORA_ONLINE_PLACES=false`. The street tile switch remains independent. Set options via the server environment or the ignored root `.env` for `start.sh` and restart Memora. In-memory counters reset on restart. Cached results are scoped to the signed-in account and reused for 30 minutes. Expired entries are discarded on the next lookup. Only saved selections become part of a note.
+- Search data includes [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The optional Geoapify path is powered by [Geoapify](https://www.geoapify.com/) and can also include OpenAddresses and GeoNames. Coverage varies by area. For a chain, add the street or district to distinguish nearby branches.
 
 ### Offline and online detail
 

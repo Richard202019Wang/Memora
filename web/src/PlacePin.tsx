@@ -10,9 +10,9 @@ import {
   type Pin,
   type Place,
   type SavedPlace,
-  type Match,
   type Suggestion,
 } from './places';
+import { AddressSearch } from './AddressSearch';
 import { MapCanvas } from './MapCanvas';
 
 export function PlacePin({ note }: { note: Note }) {
@@ -131,7 +131,7 @@ function PinForm({
   const [name, setName] = useState(pin?.label ?? proposal?.label ?? '');
   const customName = useRef(!!pin && pin.label !== pin.address);
   const [point, change] = useState(pin && isMapped(pin) ? formatPoint(pin) : '');
-  const [city, setCity] = useState(false);
+  const [approximate, setApproximate] = useState(false);
   const [picking, pick] = useState(false);
   const [busy, wait] = useState(false);
   const [locating, locate] = useState(false);
@@ -142,7 +142,7 @@ function PinForm({
   function choose(position: Coordinates) {
     change(formatPoint(position));
     report(undefined);
-    setCity(false);
+    setApproximate(false);
     pick(false);
   }
   function currentPosition() {
@@ -199,13 +199,13 @@ function PinForm({
             setAddress(value);
             if (!customName.current) setName(proposal?.label ?? '');
             change('');
-            setCity(false);
+            setApproximate(false);
             pick(false);
             report(undefined);
           }}
           select={(match) => {
             choose(match);
-            setCity(match.city);
+            setApproximate(match.city || !!match.approximate);
             setAddress(
               match.city
                 ? [match.label, match.area].filter(Boolean).join(', ').slice(0, 240)
@@ -231,8 +231,8 @@ function PinForm({
           {location ? (
             <>
               <Glyph name="place" />
-              {city
-                ? label('City center · approximate', '城市中心 · 大致位置')
+              {approximate
+                ? label('Approximate area · check on map', '大致位置 · 请在地图上核对')
                 : label('Location selected', '已选位置')}
             </>
           ) : (
@@ -268,7 +268,7 @@ function PinForm({
               autoComplete="off"
               placeholder="43.65, -79.38"
               onChange={(e) => {
-                setCity(false);
+                setApproximate(false);
                 change(e.target.value);
                 report(undefined);
               }}
@@ -312,125 +312,6 @@ function PinForm({
         )}
       </div>
     </form>
-  );
-}
-
-function AddressSearch({
-  value,
-  update,
-  select,
-  initial,
-  context,
-  jump = false,
-}: {
-  value: string;
-  update: (text: string) => void;
-  select: (m: Match) => void;
-  initial?: Match[];
-  context?: string;
-  jump?: boolean;
-}) {
-  const [matches, show] = useState(initial);
-  const [searching, wait] = useState(false);
-  const [error, fail] = useState(false);
-  const request = useRef(0);
-  function clear() {
-    request.current++;
-    wait(false);
-    show(undefined);
-    fail(false);
-  }
-  async function lookup() {
-    if (!value.trim() || searching) return;
-    clear();
-    const ticket = request.current;
-    wait(true);
-    try {
-      const response = await write('/api/v1/places/lookup', 'POST', { label: value.trim(), context });
-      if (!response.ok) throw Error();
-      const results: Match[] = await response.json();
-      if (ticket === request.current) show(results);
-    } catch {
-      if (ticket === request.current) fail(true);
-    } finally {
-      if (ticket === request.current) wait(false);
-    }
-  }
-  return (
-    <div className="address-search">
-      <label>
-        {jump ? label('Move map to', '移动地图到') : label('Address or place', '地址或地点')}
-        <input
-          value={value}
-          maxLength={240}
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          placeholder={
-            jump
-              ? label('City or landmark', '城市或地标')
-              : label('Street address, café or city', '输入街道地址、店名或城市')
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void lookup();
-            }
-          }}
-          onChange={(e) => {
-            clear();
-            update(e.target.value);
-          }}
-        />
-      </label>
-      <button
-        className="local-lookup"
-        type="button"
-        onClick={lookup}
-        disabled={searching || !value.trim()}
-      >
-        {searching ? text('loading') : label('Find locally', '本地查找')}
-      </button>
-      {error && <p role="alert">{text('failure')}</p>}
-      {matches &&
-        (matches.length ? (
-          <div className="local-results">
-            {matches.map((m, i) => (
-              <button
-                type="button"
-                key={i}
-                onClick={() => {
-                  clear();
-                  select(m);
-                }}
-              >
-                <strong>{m.label}</strong>
-                <small>
-                  {[
-                    m.area,
-                    m.saved
-                      ? label('Saved on my map', '我的地图')
-                      : m.city
-                        ? label('City center · approximate', '城市中心 · 大致位置')
-                        : label('Local map', '本地地图'),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p role="status">
-            {jump
-              ? label('Try another city name.', '试试其他城市名。')
-              : label(
-                  'No local match. Street search needs an offline area with address data.',
-                  '本地未找到匹配。街道查询需要包含地址的离线地图包。',
-                )}
-          </p>
-        ))}
-    </div>
   );
 }
 

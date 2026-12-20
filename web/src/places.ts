@@ -13,7 +13,13 @@ export type Place = SavedPlace & Coordinates;
 export function isMapped(place: SavedPlace): place is Place {
   return place.latitude != null && place.longitude != null;
 }
-export type Match = Coordinates & { label: string; area: string; city: boolean; saved?: boolean };
+export type Match = Coordinates & {
+  label: string;
+  area: string;
+  city: boolean;
+  saved?: boolean;
+  approximate?: boolean;
+};
 export type Suggestion = {
   id: number;
   memoryId: number;

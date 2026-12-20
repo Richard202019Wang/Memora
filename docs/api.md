@@ -15,6 +15,8 @@ The browser sends a session cookie. Get a CSRF token from `GET /api/v1/session` 
 | GET | `/api/v1/places/suggestions` | Up to 20 current-revision suggestions. Include `memoryId` for local coordinate matches and context. |
 | DELETE | `/api/v1/places/suggestions/{id}` | Dismiss an unconfirmed suggestion. |
 | POST | `/api/v1/places/lookup` | Look up an address or name in `label` (up to 240 characters), with optional `context`. Up to six local matches, including the owner’s previously mapped exact matches marked `saved`. No external geocoding. |
+| GET | `/api/v1/places/online` | Return the configured provider name (`Photon`, `Geoapify` or `off`) to a signed-in client without contacting a provider. |
+| POST | `/api/v1/places/online` | Explicit online lookup with `label` (1–240 characters) and the displayed `provider`. Requires authentication and CSRF. Returns up to six matches, including `approximate` for broad areas. A changed provider gives 409, throttling gives 429 with `Retry-After`, provider failure gives 502, and disabled search gives 503. [Privacy and limits](private-map.md#phase-44--online-place-search). |
 | GET | `/api/v1/places/region` | Authenticated public-reference GeoJSON layer or 204 when unavailable. |
 | POST | `/api/v1/places/nearby` | Send `latitude`, `longitude` and `radiusKm` (positive, at most 500). Results include straight-line `meters`. |
 | POST | `/api/v1/places/ask` | Send an `area` as above and `input` with `question` and `language`. The server scopes retrieval to the owner's matching notes. |

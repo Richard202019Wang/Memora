@@ -19,12 +19,14 @@ class PlaceController {
     private final Accounts accounts;
     private final NearbyPlaces places;
     private final LocalGazetteer gazetteer;
+    private final OnlinePlaces online;
 
-    PlaceController(JdbcClient db, Accounts accounts, NearbyPlaces places, LocalGazetteer gazetteer) {
+    PlaceController(JdbcClient db, Accounts accounts, NearbyPlaces places, LocalGazetteer gazetteer, OnlinePlaces online) {
         this.db = db;
         this.accounts = accounts;
         this.places = places;
         this.gazetteer = gazetteer;
+        this.online = online;
     }
 
     record Pin(String label, String address, Double latitude, Double longitude, Long suggestionId) {}
@@ -50,6 +52,22 @@ class PlaceController {
         if (!Files.isRegularFile(path) || Files.size(path)>25L*1024*1024) return ResponseEntity.noContent().build();
         return ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                 .body(new FileSystemResource(path));
+    }
+
+    record OnlineQuery(String label, String provider) {}
+
+    @GetMapping("/places/online")
+    java.util.Map<String,String> onlineProvider(Authentication auth) {
+        accounts.requireUsername(auth);
+        return java.util.Map.of("provider",online.provider());
+    }
+
+    @PostMapping("/places/online")
+    List<OnlinePlaces.Result> online(Authentication auth,@RequestBody OnlineQuery query) {
+        String owner=accounts.requireUsername(auth);
+        // A change of provider requires showing the updated privacy notice first.
+        if (!online.provider().equals(query.provider)) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return online.search(owner,query.label);
     }
 
     @PostMapping("/places/lookup")

@@ -15,7 +15,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties={"MEMORA_ONLINE_PLACES=true","MEMORA_GEOAPIFY_KEY="})
 @AutoConfigureMockMvc
 @Transactional
 @WithMockUser("alice")
@@ -161,6 +161,21 @@ class PlaceTests {
         mvc.perform(post(lookup).with(csrf()).contentType(APPLICATION_JSON).content(search))
                 .andExpect(jsonPath("$[0].saved").value(true)).andExpect(jsonPath("$[0].area").value(address))
                 .andExpect(jsonPath("$[0].latitude").value(40.78));
+    }
+
+    @Test
+    void onlineSearchRequiresLoginCsrfAndValidInput() throws Exception {
+        String path="/api/v1/places/online";
+        String invalid="{\"label\":\"   \",\"provider\":\"Photon\"}";
+        mvc.perform(get(path)).andExpect(jsonPath("$.provider").value("Photon"));
+        mvc.perform(post(path).with(csrf()).contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isConflict());
+        mvc.perform(post(path).with(anonymous()).with(csrf()).contentType(APPLICATION_JSON).content(invalid))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).contentType(APPLICATION_JSON).content(invalid))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).with(csrf()).contentType(APPLICATION_JSON).content(invalid))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

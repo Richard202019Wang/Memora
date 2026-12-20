@@ -57,6 +57,8 @@ async function run(page) {
   });
   let filter;
   let place;
+  const onlineQueries = [];
+  let providerName = 'Photon';
   let proposed = true;
   let exampleMap = false,
     allowTiles = false,
@@ -159,6 +161,28 @@ async function run(page) {
         if (place.suggestionId) proposed = false;
       } else if (req.method() === 'DELETE') place = undefined;
       return route.fulfill({ status: 204 });
+    }
+    if (key === 'places/online') {
+      if (req.method() === 'GET') return respond({ provider: providerName });
+      assert.equal(req.method(), 'POST');
+      assert.equal(url.search, '');
+      const data = req.postDataJSON();
+      assert.deepEqual(Object.keys(data), ['label', 'provider']);
+      assert.equal(data.provider, providerName);
+      onlineQueries.push(data.label);
+      if (data.label === 'Limit')
+        return route.fulfill({ status: 429, headers: { 'Retry-After': '5' } });
+      if (data.label === 'Unavailable') return route.fulfill({ status: 502 });
+      return respond(
+        ['North', 'South'].map((dir, i) => ({
+          label: 'Lakeside café',
+          area: '22 Garden Avenue, ' + dir,
+          city: false,
+          approximate: false,
+          latitude: 45.25 + i,
+          longitude: -79.125,
+        })),
+      );
     }
     if (key === 'places/lookup') {
       assert.equal(req.method(), 'POST');
@@ -273,6 +297,19 @@ async function run(page) {
     await el('.pin-form').screenshot({
       path: path.join(process.env.MEMORA_PREVIEWS, 'review.png'),
     });
+  assert.deepEqual(onlineQueries, []);
+  await address.fill('Limit');
+  await page.click('.online-lookup');
+  await el('.address-search [role=alert]').filter({ hasText: '5 seconds' }).waitFor();
+  await address.fill('Unavailable');
+  await page.click('.online-lookup');
+  await el('.address-search [role=alert]').filter({ hasText: 'unavailable' }).waitFor();
+  await address.fill('Lakeside café');
+  await page.click('.online-lookup');
+  await el('.local-results button').nth(1).waitFor();
+  assert.deepEqual(onlineQueries, ['Limit', 'Unavailable', 'Lakeside café']);
+  assert.equal(place, undefined);
+  assert.equal(await manual.inputValue(), '');
   await el('.local-results button').first().click();
   assert.equal(await address.inputValue(), '22 Garden Avenue, North');
   await el('.place-label').fill('Blue Lake');
@@ -310,6 +347,34 @@ async function run(page) {
   await shot('nearby');
   await page.click('.near-tools button:last-of-type');
   await el('.ask-nearby').waitFor({ state: 'detached' });
+  await page.click('#language');
+  providerName = 'Geoapify';
+  await page.click('.find-destination');
+  await el('.map-destination .search-disclosure').filter({ hasText: 'Geoapify' }).waitFor();
+  await layout(390);
+  await el('.map-destination input').fill('湖畔咖啡');
+  assert.equal(onlineQueries.length, 3);
+  await page.click('.map-destination .online-lookup');
+  await el('.map-destination .local-results button').nth(1).waitFor();
+  assert.equal(onlineQueries[3], '湖畔咖啡');
+  if (process.env.MEMORA_PREVIEWS)
+    await el('.map-destination').screenshot({
+      path: path.join(process.env.MEMORA_PREVIEWS, 'online-zh.png'),
+    });
+  await layout(320);
+  const nearbyRequest = page.waitForRequest((req) => req.url().endsWith('places/nearby'));
+  await el('.map-destination .local-results button').nth(1).click();
+  assert.deepEqual((await nearbyRequest).postDataJSON(), {
+    latitude: 46.25,
+    longitude: -79.125,
+    radiusKm: 5,
+  });
+  await el('.search-origin').filter({ hasText: 'South' }).waitFor();
+  assert.equal(place.latitude, 45.25);
+  await page.click('.near-tools button:last-of-type');
+  providerName = 'Photon';
+  await page.click('#language');
+  await layout(1320);
   await page.click('.place-select');
   await layout(1320);
   await page.click('.place-open');
@@ -344,6 +409,7 @@ async function run(page) {
     await el('.pin-form').screenshot({
       path: path.join(process.env.MEMORA_PREVIEWS, 'address-zh.png'),
     });
+  providerName = 'off';
   await page.getByRole('button', { name: '地图选点' }).click();
   const jump = el('.point-picker input');
   await jump.fill('Lakeview');
@@ -354,6 +420,8 @@ async function run(page) {
   await layout(320);
   await layout(390);
   await el('.point-picker .street-hint').waitFor();
+  assert.equal(await el('.point-picker .online-lookup').count(), 0);
+  providerName = 'Photon';
   assert.equal(tileRequests, 0);
   await el('.point-picker').scrollIntoViewIfNeeded();
   await shot('picker-phone');

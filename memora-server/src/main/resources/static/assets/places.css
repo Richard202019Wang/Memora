@@ -52,13 +52,13 @@
 }
 .address-search {
   display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr) auto auto;
   align-items:end;
   gap:8px;
   margin-bottom:14px;
 }
 .address-search > p, .address-search .local-results { grid-column:1/-1; margin:0; }
-.local-lookup, .use-center {
+.local-lookup, .online-lookup, .use-center {
   padding:0 14px;
   min-height:44px;
   border-radius:11px;
@@ -66,7 +66,39 @@
   font-size:13px;
   font-weight:650;
 }
-.local-lookup:enabled:hover, .use-center:enabled:hover { background:#ffcf36; }
+.local-lookup { background:var(--paper); border:1px solid var(--line); }
+.local-lookup:enabled:hover { background:var(--wash); }
+.online-lookup:enabled:hover, .use-center:enabled:hover { background:#ffcf36; }
+.address-search .search-disclosure { font-size:12px; line-height:1.5; color:var(--muted); }
+.address-search .search-disclosure a { text-decoration:underline; }
+.address-search .search-disclosure > a, .address-search .search-disclosure > span { display:block; width:fit-content; }
+.map-destination {
+  max-width:760px;
+  margin:0 0 16px;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:16px;
+}
+.map-destination .address-search { margin-bottom:6px; }
+.map-destination input { margin-top:6px; height:44px; width:100%; min-width:0; }
+.map-destination label { font-size:14px; font-weight:620; }
+.map-destination > p { color:var(--muted); font-size:13px; }
+.near-tools .find-destination[aria-expanded=true] { background:var(--wash); }
+.search-origin {
+  display:flex;
+  gap:7px;
+  margin:0 0 18px;
+  font-size:14px;
+  font-weight:600;
+  overflow-wrap:anywhere;
+}
+.search-origin svg { flex:none; fill:var(--sun); }
+@media (max-width:680px) {
+  .address-search { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .address-search label { grid-column:1/-1; }
+  .address-search .local-lookup, .address-search .online-lookup { min-height:42px; padding:0 6px; }
+}
 .pin-options, .pin-status { display:flex; align-items:center; gap:8px; }
 .pin-status { min-height:24px; line-height:1.5; }
 .pin-status svg { flex:none; fill:var(--sun); color:var(--ink); }
@@ -118,8 +150,7 @@
 @media (max-width:480px) {
   .pin-form { padding:12px; }
   .pin-form .time-actions button { padding:8px 10px; font-size:13px; }
-  .address-search { grid-template-columns:minmax(0,1fr); }
-  .local-lookup { min-height:39px; }
+
 }
 .pin-form p:not([role=alert]) { color:var(--muted); font-size:13px; }
 .pin-form .unpin { color:var(--clay); }

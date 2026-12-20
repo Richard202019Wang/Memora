@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Phase 44 adds explicit online place searches in the note editor, picker and private map. The server supports occasional keyless Photon queries and an optional server-side Geoapify key. Local search remains independent, and online suggestions require a click. See [limits and privacy](docs/private-map.md).
+
 Phase 43 adds address-first place entry, local reuse of the signed-in user's mapped addresses, map picking and a separate list of addresses awaiting a location. Flyway V29 preserves existing points and allows an address to be stored without a point.
 
 Phases 40–42 separate the personal board from connected saves and add [local place extraction and nearby questions](docs/private-map.md). Flyway V27–28 preserve existing pins and support multiple locations per note. The map starts with offline reference data. Street requests require explicitly switching to the online layer. PostGIS remains optional.
