@@ -47,6 +47,8 @@ function Site({ zh, toggle }: { zh: boolean; toggle: () => void }) {
       window.removeEventListener('keydown', escape);
     };
   }, []);
+  const policyBase = location.protocol === 'file:' ? 'https://richard202019wang.github.io/Memora/' : './';
+  const suffix = zh ? '.zh.html' : '.html';
   const local = location.hostname === '127.0.0.1';
   return (
     <div id="home">
@@ -101,6 +103,10 @@ function Site({ zh, toggle }: { zh: boolean; toggle: () => void }) {
         <a href={asset('credits.txt')} download="Memora-credits.txt">
           {t('Credits', '致谢')}
         </a>
+        <div className="policy-links">
+          <a href={policyBase + 'privacy' + suffix}>{t('Privacy Policy', '隐私政策')}</a>
+          <a href={policyBase + 'terms' + suffix}>{t('Terms of Service', '服务条款')}</a>
+        </div>
         <a href={repo}>
           <Icon name="github" /> GitHub <Icon name="out" size={15} />
         </a>
@@ -110,7 +116,7 @@ function Site({ zh, toggle }: { zh: boolean; toggle: () => void }) {
   );
 }
 function Showcase() {
-  const [zh, change] = useState(false);
+  const [zh, change] = useState(location.hash === '#zh');
   const [demo, enter] = useState(location.hash === '#demo');
   useEffect(() => {
     const route = () => enter(location.hash === '#demo');

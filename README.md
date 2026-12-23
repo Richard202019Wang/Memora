@@ -148,6 +148,10 @@ The public site serves a static tour and guest demo only. A custom domain and re
 
 The [workflow](.github/workflows/verify.yml) builds and tests the server image on pull requests. Green pushes to `main` publish ARM64 and AMD64 images to GHCR. A matching version tag on main also publishes a GitHub Release. The [local launcher](start.sh) requires explicit approval to upgrade a private installation. It verifies an encrypted backup, tests the new release on a database copy and automatically restarts the previous version if the rollout fails before cutover. GitHub has no access to the Mac or its database.
 
+## Phase 46 · Public policies
+
+The product tour links to the [Privacy Policy](https://richard202019wang.github.io/Memora/privacy.html) and [Terms of Service](https://richard202019wang.github.io/Memora/terms.html). Both are static, bilingual documents covering the fictional demo, self-hosted notebooks and optional connected services. See [site verification](web/showcase/README.md#verification).
+
 ## Verification
 
 See [Contributing](CONTRIBUTING.md) for local checks and the [acceptance guide](scripts/e2e/README.md) for isolated integration tests. GitHub Actions uses standard Ubuntu runners with synthetic data. The Mac hosts the running application independently.

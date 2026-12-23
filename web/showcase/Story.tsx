@@ -215,8 +215,8 @@ export function Benefits() {
         [
           t('Private by design', '隐私优先'),
           t(
-            'Your notebook and AI models run on your own computer.',
-            '笔记和 AI 模型都保留在你自己的电脑上。',
+            'Run your notebook and AI locally. Google sign-in and read-only YouTube sync are optional.',
+            '笔记和 AI 在本地运行。Google 登录与 YouTube 只读同步均可选。',
           ),
         ],
       ].map(([title, text], i) => (

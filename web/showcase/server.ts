@@ -91,7 +91,7 @@ export function preview(live = false, reader = read) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return end(405);
     const path = url === '/' ? 'index.html' : url.slice(1);
     if (
-      !/^(index\.html|site\.(css|js)|mark\.svg|(?:credits|[a-z-]+-license)\.txt|photos\/[a-z]+\.webp)$/.test(
+      !/^(index\.html|(?:privacy|terms)(?:\.zh)?\.html|policies\.css|site\.(css|js)|mark\.svg|(?:credits|[a-z-]+-license)\.txt|photos\/[a-z]+\.webp)$/.test(
         path,
       )
     )
