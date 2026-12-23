@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { policyPages } from './policies.mjs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
@@ -13,7 +14,9 @@ const licenses = ['dm-sans-license.txt', 'caveat-license.txt', 'fraunces-license
 const inline = {};
 await mkdir(out + '/photos', { recursive: true });
 for (const path of ['mark.svg', ...licenses]) await copyFile(fonts + '/' + path, out + '/' + path);
-for (const path of ['index.html', 'credits.txt', ...photos]) await copyFile(path, out + '/' + path);
+for (const path of ['index.html', 'credits.txt', 'policies.css', ...photos]) await copyFile(path, out + '/' + path);
+
+for (const [name, html] of Object.entries(policyPages())) await writeFile(out + '/' + name, html);
 
 await build({
   absWorkingDir: process.cwd(),
@@ -40,6 +43,8 @@ inline['credits.txt'] = url(
 const [html, css, js] = await Promise.all(['index.html', 'site.css', 'site.js'].map(get));
 const file = html
   .replace('./mark.svg', inline['mark.svg'])
+  .replaceAll('href="./privacy.html"', 'href="https://richard202019wang.github.io/Memora/privacy.html"')
+  .replaceAll('href="./terms.html"', 'href="https://richard202019wang.github.io/Memora/terms.html"')
   .replace('<link rel="stylesheet" href="./site.css">', () => '<style>' + css + '</style>')
   .replace('<script src="./site.js" defer></script>', '')
   .replace(
