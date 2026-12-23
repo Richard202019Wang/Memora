@@ -1,0 +1,183 @@
+package com.memora.connector;
+
+import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.crypto.encrypt.Encryptors;
+import org.springframework.stereotype.Service;
+
+/** Keep provider metadata out of permanent notes, backups, model prompts and embeddings. */
+@Service
+class YouTubeLibrary {
+    private final JdbcClient db;
+    private final YouTubeApi api;
+    private final Path directory;
+    private final ExecutorService worker = Executors.newFixedThreadPool(2);
+    private final Map<String,Snapshot> cache = new ConcurrentHashMap<>();
+    private final Set<String> running = ConcurrentHashMap.newKeySet();
+
+    YouTubeLibrary(JdbcClient db, YouTubeApi api,
+                   @Value("${memora.youtube.keys:${user.home}/.memora-connectors/youtube}") String keys) {
+        this.db = db;
+        this.api = api;
+        this.directory = Path.of(keys);
+    }
+
+    @PreDestroy void stop() { worker.shutdownNow(); }
+
+    private record Grant(String owner, String id, String encrypted, String playlist, int minutes) {}
+    private record Snapshot(List<YouTubeApi.Playlist> choices, YouTubeApi.Shelf shelf, Instant updated,
+                            Instant attempted, String problem) {}
+    record View(boolean configured, boolean connected, List<YouTubeApi.Playlist> playlists, String selected,
+                int minutes, Instant synced, boolean syncing, String problem, int unavailable, int total,
+                int matches, List<YouTubeApi.Video> videos) {}
+
+    private static final YouTubeApi.Shelf EMPTY = new YouTubeApi.Shelf(List.of(), 0);
+    private static final Snapshot NONE = new Snapshot(List.of(), EMPTY, null, Instant.EPOCH, "");
+
+    private Grant find(String owner) {
+        return db.sql("SELECT * FROM youtube_grants WHERE owner_name=?").param(owner)
+                .query((rs,i) -> new Grant(owner,rs.getString("grant_id"),rs.getString("credential"),
+                        rs.getString("playlist"),rs.getInt("minutes"))).optional().orElse(null);
+    }
+
+    private Path key(String id) { return directory.resolve(UUID.fromString(id) + ".key"); }
+
+    private String decrypt(Grant grant) {
+        try {
+            String secret = Files.readString(key(grant.id));
+            return Encryptors.delux(secret,grant.id.replace("-","")).decrypt(grant.encrypted);
+        } catch (IOException | RuntimeException e) {
+            throw new YouTubeApi.Failure("login");
+        }
+    }
+
+    synchronized void connect(String owner, String token) {
+        if (find(owner) != null) throw Connections.conflict();
+        String id = UUID.randomUUID().toString();
+        String secret = HexFormat.of().formatHex(new SecureRandom().generateSeed(32));
+        var encrypted = Encryptors.delux(secret,id.replace("-","")).encrypt(token);
+        try {
+            Files.createDirectories(directory,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+            var path = Files.createFile(key(id),PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            Files.writeString(path,secret);
+            db.sql("INSERT INTO youtube_grants(owner_name,grant_id,credential) VALUES(?,?,?)")
+                    .params(owner,id,encrypted).update();
+        } catch (IOException | RuntimeException e) {
+            forgetKey(id);
+            throw new YouTubeApi.Failure("storage");
+        }
+        start(find(owner));
+    }
+
+    private boolean forgetKey(String id) {
+        try { Files.deleteIfExists(key(id)); return true; }
+        catch (IOException e) { return false; }
+    }
+
+    boolean disconnect(String owner) {
+        String token = null;
+        boolean removed;
+        synchronized (this) {
+            var g = find(owner);
+            if (g == null) return true;
+            try { token = decrypt(g); } catch (YouTubeApi.Failure ignored) {}
+            db.sql("DELETE FROM youtube_grants WHERE grant_id=?").param(g.id).update();
+            cache.remove(g.id);
+            removed = forgetKey(g.id);
+        }
+        if (token == null) return false;
+        try { api.revoke(token); return removed; }
+        catch (RuntimeException error) { return false; }
+    }
+
+    private Snapshot snapshot(String id) {
+        Snapshot last = cache.getOrDefault(id,NONE);
+        if (last.updated != null && last.updated.isBefore(Instant.now().minusSeconds(86400))) {
+            var cleared = new Snapshot(List.of(),EMPTY,null,last.attempted,last.problem);
+            cache.replace(id,last,cleared);
+            return cleared;
+        }
+        return last;
+    }
+
+    View view(String owner, String query, int offset) {
+        if (offset < 0 || query.length() > 200) throw Connections.badInput();
+        Grant g = find(owner);
+        Snapshot s = g == null ? NONE : snapshot(g.id);
+        String needle = query.strip().toLowerCase(Locale.ROOT);
+        var results = needle.isEmpty() ? s.shelf.videos() : s.shelf.videos().stream()
+                .filter(v -> v.title().toLowerCase(Locale.ROOT).contains(needle)
+                        || v.author().toLowerCase(Locale.ROOT).contains(needle)
+                        || v.description().toLowerCase(Locale.ROOT).contains(needle)).toList();
+        return new View(api.configured(),g != null,s.choices,g == null ? null : g.playlist,
+                g == null ? 30 : g.minutes,s.updated,g != null && running.contains(g.id),s.problem,
+                s.shelf.unavailable(),s.shelf.videos().size(),results.size(),results.stream().skip(offset).limit(20).toList());
+    }
+
+    synchronized void select(String owner, String playlist, int minutes) {
+        Grant g = find(owner);
+        if (g == null || running.contains(g.id)) throw Connections.conflict();
+        Snapshot s = snapshot(g.id);
+        if (!Set.of(0,30,60,360,1440).contains(minutes)
+                || s.choices.stream().noneMatch(p -> p.id().equals(playlist))) throw Connections.badInput();
+        db.sql("UPDATE youtube_grants SET playlist=?,minutes=? WHERE grant_id=?")
+                .params(playlist,minutes,g.id).update();
+        if (!Objects.equals(g.playlist,playlist))
+            cache.put(g.id,new Snapshot(s.choices,EMPTY,s.updated,Instant.EPOCH,""));
+        start(find(owner));
+    }
+
+    synchronized void sync(String owner) {
+        Grant g = find(owner);
+        if (g == null || running.contains(g.id)) throw Connections.conflict();
+        start(g);
+    }
+
+    @Scheduled(initialDelay=15000, fixedDelay=60000)
+    synchronized void scheduled() {
+        for (String owner : db.sql("SELECT owner_name FROM youtube_grants").query(String.class).list()) {
+            Grant g = find(owner);
+            if (g == null) continue;
+            Snapshot s = snapshot(g.id);
+            if (!api.configured() || g.minutes == 0 || g.playlist == null
+                    || Set.of("login","disabled","denied","missing").contains(s.problem)) continue;
+            long delay = "quota".equals(s.problem) ? 86400L : g.minutes * 60L;
+            if (s.attempted.plusSeconds(delay).isBefore(Instant.now())) start(g);
+        }
+    }
+
+    private void start(Grant grant) {
+        if (running.add(grant.id)) worker.execute(() -> {
+            try { update(grant); } finally { running.remove(grant.id); }
+        });
+    }
+
+    private void update(Grant g) {
+        Snapshot next;
+        try {
+            String token = api.refresh(decrypt(g));
+            var choices = api.playlists(token);
+            boolean missing = g.playlist != null && choices.stream().noneMatch(p -> p.id().equals(g.playlist));
+            var shelf = missing || g.playlist == null ? EMPTY : api.videos(token,g.playlist);
+            next = new Snapshot(choices,shelf,Instant.now(),Instant.now(),missing ? "missing" : "");
+        } catch (RuntimeException error) {
+            String reason = error instanceof YouTubeApi.Failure ? error.getMessage() : "error";
+            Snapshot prior = Set.of("login","denied","missing").contains(reason) ? NONE : snapshot(g.id);
+            next = new Snapshot(prior.choices,prior.shelf,prior.updated,Instant.now(),reason);
+        }
+        // A disconnect or a new grant during network I/O must invalidate the entire result.
+        synchronized (this) {
+            if (g.equals(find(g.owner))) cache.put(g.id,next);
+        }
+    }
+}
