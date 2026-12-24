@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Phase 45 adds a [read-only YouTube playlist](docs/youtube.md) with separate consent, scheduled refresh and bilingual search. Flyway V30 stores encrypted grants and preferences. Grant keys live outside PostgreSQL. Existing Google sign-in scopes stay unchanged.
+
 Phase 44 adds explicit online place searches in the note editor, picker and private map. The server supports occasional keyless Photon queries and an optional server-side Geoapify key. Local search remains independent, and online suggestions require a click. See [limits and privacy](docs/private-map.md).
 
 Phase 43 adds address-first place entry, local reuse of the signed-in user's mapped addresses, map picking and a separate list of addresses awaiting a location. Flyway V29 preserves existing points and allows an address to be stored without a point.

@@ -148,7 +148,8 @@ export function SourceFilter({
         aria-label={label('Note source', '笔记来源')}
         value={value}
         onChange={(e) => {
-          if (e.target.value === '#connections') location.hash = '#connections';
+          if (e.target.value === '#youtube') location.hash = '#youtube';
+          else if (e.target.value === '#connections') location.hash = '#connections';
           else change(e.target.value);
         }}
       >
@@ -157,6 +158,7 @@ export function SourceFilter({
             {name}
           </option>
         ))}
+        <option value="#youtube">YouTube</option>
         <option value="#connections">{label('Manage connections…', '管理关联账号…')}</option>
       </select>
     </label>
@@ -229,8 +231,8 @@ export function Connections({ items, failed, reload }: ReturnType<typeof useConn
           </h1>
           <p>
             {label(
-              'Bring your saves into Memora. Your notes stay here even if you disconnect.',
-              '把收藏同步到灵感板。即使断开连接，已保存的笔记也会保留。',
+              'Import your saves or browse a linked YouTube playlist.',
+              '导入你的收藏，或查看关联的 YouTube 播放列表。',
             )}
           </p>
         </div>
@@ -248,6 +250,11 @@ export function Connections({ items, failed, reload }: ReturnType<typeof useConn
       ) : (
         !items.length && <p>{label('No connections available.', '暂无可用的关联服务。')}</p>
       )}
+      <a className="yt-entry" href="#youtube">
+        <span aria-hidden="true">▶</span>
+        <div><strong>YouTube</strong><p>{label('Connect a playlist or browse synced videos', '关联播放列表或查看已同步的视频')}</p></div>
+        <Icon name="open" />
+      </a>
       {items?.map((item) => (
         <Connection
           key={item.provider}

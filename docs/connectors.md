@@ -4,6 +4,10 @@ The private web app can save Rednote posts, browser bookmarks and public GitHub 
 
 ![The three sources in the private web app, with synthetic data](images/connected-accounts.png)
 
+## Phase 45 · YouTube
+
+[Connect a playlist](youtube.md) directly through Google OAuth. The server schedules these reads and maintains a separate, temporary list. The helper setup and permanent note import rules below apply only to the three sources shown above.
+
 ## Phase 34 · Pair the helper
 
 Use the matching source checkout and a locally running Memora server on the Mac at `127.0.0.1:8080`. Install Node.js 22 or newer. The helper runs separately from the server and is not included in the server JAR or the Docker deployment. It binds no port. Use a separate Terminal for each active source.
