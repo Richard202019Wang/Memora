@@ -26,6 +26,7 @@ class ImageMigrationTests {
             assertEquals(2, jdbc.sql("SELECT COUNT(*) FROM image_originals").query(Integer.class).single());
             config.target("20").load().migrate();
             assertEquals(3, jdbc.sql("SELECT COUNT(*) FROM memory_attachments WHERE is_cover").query(Integer.class).single());
+            config.target("latest").load().migrate();
             var service = new MemoryService(jdbc, event -> {}, 0);
             assertEquals(2, service.recent("a").size());
             assertEquals(2, service.recent("b").size());
@@ -34,6 +35,8 @@ class ImageMigrationTests {
                 for (Memory note : service.recent(owner)) {
                     assertEquals("Body", note.content());
                     assertFalse(note.voice());
+                    assertNull(note.purpose());
+                    assertFalse(note.confirmedPurpose());
                     assertFalse(note.favorite());
                     if (note.hasImage()) assertArrayEquals(image, service.original(owner, note.id()).orElseThrow().bytes());
                 }

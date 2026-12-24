@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { text, write, read, language } from './client';
 import type { Profile, Session } from './types';
 import { useCodeTimer } from './hooks';
+import { Icon } from './Organizer';
 
 type Storage = { attachmentCount?: number; usedBytes: number; quotaBytes: number; imageCount: number };
 function size(bytes: number) {
@@ -112,9 +113,15 @@ export function Account({ user, children }: { user: Session; children: React.Rea
       <a className="back-notes" href="#notes">
         ← {text('heading')}
       </a>
-      <h1 tabIndex={-1} autoFocus>
-        {text('myProfile')}
-      </h1>
+      <div className="profile-heading">
+        <h1 tabIndex={-1} autoFocus>
+          {text('myProfile')}
+        </h1>
+        <a className="connections-link" href="#connections">
+          <Icon name="link" />
+          {language === 'zh' ? '关联账号' : 'Connected accounts'}
+        </a>
+      </div>
       <p className="subtitle">{text('profileIntro')}</p>
       {!member ? (
         <>

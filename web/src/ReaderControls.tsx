@@ -4,6 +4,7 @@ import { language } from './client';
 export const label = (en: string, zh: string) => (language === 'zh' ? zh : en);
 
 const paths = {
+  place: 'M12 22S4 14.5 4 9a8 8 0 0 1 16 0c0 5.5-8 13-8 13ZM9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   note: 'M5 2h10l5 5v15H5zM14 2v6h6M9 12h7M9 16h6',
   calendar: 'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18',
   edit: 'M4 16 16 4a3 3 0 0 1 4 4L8 20l-5 1zm10-10 4 4',

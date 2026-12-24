@@ -48,7 +48,10 @@ class SecurityConfig {
                             if ("/".equals(event.getRequest().getRequestURI())) event.getResponse().sendRedirect("/");
                             else event.getResponse().setStatus(401);
                         }))
+                // The local agent authenticates each POST with its own capability, never the browser session.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/connector-agent/*"))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/connector-agent/*").permitAll()
                         .requestMatchers("/", "/index.html", "/styles.css", "/assets/**", "/notes.js", "/assistant.js", "/sw.js", "/error",
                                 "/api/v1/session", "/api/v1/accounts", "/api/v1/reset-codes", "/api/v1/password-reset", "/api/v1/registration-codes").permitAll()
                         .anyRequest().authenticated())

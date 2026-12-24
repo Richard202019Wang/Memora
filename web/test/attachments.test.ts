@@ -43,9 +43,19 @@ test('a reordered draft associates each uploaded file with its manifest slot and
   ]);
   assert.equal(before[0], existing);
   assert.equal(chooseCover([pdf, photo])[1].cover, true);
-  assert.equal(validateAssets(Array(11).fill(photo)), 'tooManyFiles');
-  assert.equal(validateAssets(Array(10).fill(photo)), '');
   assert.equal(clock(124950), '2:04');
+});
+
+test('WebP galleries share the per-image, per-note and attachment limits', () => {
+  const photo = addedFile(new File(['photo'], 'Photo.webp', { type: 'image/webp' }), 'image');
+  const pdf = addedFile(new File(['doc'], 'Ticket.pdf', { type: 'application/pdf' }), 'pdf');
+  const twenty = Array(20).fill(photo);
+  assert.equal(validateAssets([...twenty, pdf, pdf, pdf, pdf]), '');
+  assert.equal(validateAssets([...twenty, photo]), 'tooManyFiles');
+  assert.equal(validateAssets([...twenty, pdf, pdf, pdf, pdf, pdf]), 'tooManyFiles');
+  assert.equal(validateAssets([{ ...photo, size: 10 * 1024 * 1024 + 1 }]), 'imageSize');
+  assert.equal(validateAssets(Array(16).fill({ ...photo, size: 10 * 1024 * 1024 })), 'tooManyFiles');
+  assert.equal(validateAssets([addedFile(new File(['x'], 'file', { type: 'text/plain' }), 'image')]), 'imageType');
 });
 
 test('review distinguishes multiple positions in the same attachment without double counting', () => {

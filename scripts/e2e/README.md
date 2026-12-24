@@ -31,6 +31,10 @@ Run the commands sequentially. All use real local model calls. Do not run concur
 
 After reviewing the results, stop the dedicated test instance and retire its disposable database. Keep generated output outside the repository.
 
+## Phases 16–17 · Organization and reminders
+
+Use the disposable setup above with the server in the America/Toronto time zone. Run `QA_AXE=1 node scripts/e2e/organizer.cjs` to check custom types, kNN, related-note navigation, reminder switches, scheduling, in-app alerts and layouts from 320 to 1440 px. Run `node scripts/e2e/organization-evaluation.cjs` separately for a [local model evaluation](../../docs/organization.md). It creates three temporary users and prints disagreements with the expected types and times. Model choices may vary.
+
 ## Phases 24–30 · Gallery, archives and evidence
 
 Use the same disposable server and test environment above. Build the JAR and the matching web assets first. Configure [the media helpers](../../docs/media.md) for that server. The browser workflows below use no personal notes. Run them in sequence. Allow queued analysis to finish before timing model requests.

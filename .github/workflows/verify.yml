@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Test local connectors with synthetic fixtures
+        run: |
+          npm ci --prefix connectors --ignore-scripts --no-fund --no-audit
+          npm test --prefix connectors
+          python3 scripts/test-map-import.py
       - name: Typecheck, bundle and test React
         run: |
           ./web/build.sh

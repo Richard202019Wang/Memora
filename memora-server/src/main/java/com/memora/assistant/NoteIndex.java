@@ -325,6 +325,13 @@ class NoteIndex {
     }
 
     List<Hit> retrieve(String owner, String question) {
+        return retrieve(owner,question,null);
+    }
+
+    List<Hit> retrieve(String owner,String question,java.util.Set<Long> allowed) {
+        if (allowed!=null && allowed.isEmpty()) return List.of();
+        String ids = allowed==null ? null : allowed.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(",","{","}"));
         if (!db.sql("SELECT EXISTS (SELECT 1 FROM memories WHERE owner_name=?)")
                 .param(owner).query(Boolean.class).single()) return List.of();
         long start = System.nanoTime();
@@ -348,6 +355,7 @@ class NoteIndex {
                     LEFT JOIN memory_attachments a ON a.id=c.attachment_id AND a.memory_id=m.id AND a.owner_name=m.owner_name
                     LEFT JOIN attachment_segments s ON s.attachment_id=a.id AND s.ordinal=c.segment_ordinal
                     WHERE m.owner_name=:owner AND c.model=:model
+                      AND (CAST(:ids AS bigint[]) IS NULL OR m.id=ANY(CAST(:ids AS bigint[])))
                 ), ranked AS (
                     SELECT *, semantic + least(lexical, 0.22) + least(overlap * 0.04, 0.2) + CASE WHEN exact THEN 0.25 ELSE 0 END AS score
                     FROM scores
@@ -394,7 +402,7 @@ class NoteIndex {
                     UNION ALL SELECT *, true FROM nearest
                 )
                 SELECT id,title,excerpt,semantic,answer_lines,has_image,supplementary,attachment_id,segment_ordinal,kind,attachment_name,source_position FROM candidates ORDER BY score DESC,id
-                """).param("margin", RECALL_MARGIN).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
+                """).param("ids",ids).param("margin", RECALL_MARGIN).param("words", String.join(" OR ", terms)).param("grams", String.join(" ", han))
                 .param("vector", query).param("question", question).param("owner", owner).param("model", model)
                 .query((rs, n) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDouble(4),
                         rs.getString(5) == null ? List.of() : List.of(json.readValue(rs.getString(5), String[].class)), rs.getBoolean(6), rs.getBoolean(7),origin(rs))).list());

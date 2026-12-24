@@ -57,12 +57,13 @@ public class MemoryController {
 
     @GetMapping("/browse")
     public MemoryService.Page browse(Authentication user, @RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "all") String type, @RequestParam(required = false) Long before) {
-        if (q.length() > 200 || !List.of("all", "photos", "text", "favorites", "voice").contains(type)
+            @RequestParam(defaultValue = "all") String type, @RequestParam(required = false) Long before,
+            @RequestParam(defaultValue = "") String purpose, @RequestParam(defaultValue = "") String source) {
+        if (!source.matches("[a-z0-9_-]{0,32}") || purpose.length() > 48 || purpose.indexOf(0) >= 0 || q.length() > 200 || !List.of("all", "photos", "text", "favorites", "voice").contains(type)
                 || (before != null && before < 1) || q.indexOf(0) >= 0) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
         }
-        return service.browse(accounts.requireUsername(user), q.strip(), type, before);
+        return service.browse(accounts.requireUsername(user), q.strip(), type, before, purpose, source);
     }
 
     @GetMapping("/{id}")

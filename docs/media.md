@@ -7,13 +7,15 @@ The signed-in web editor supports multiple attachments on one note. Select **New
 | Input | Stored content | Limits and source positions |
 | --- | --- | --- |
 | Text or Markdown | Editable title and text decoded on the device | UTF-8, 50,000 bytes and 10,000 characters for a single text import |
-| Image | Original upload, OCR and available photo descriptions | Up to 10 PNG or JPEG images, 10 MiB and 24 megapixels each. Each attachment has its own ID. |
+| Image | Original upload, OCR and available photo descriptions | Up to 20 PNG, JPEG or WebP images, 10 MiB and 24 megapixels each. Each attachment has its own ID. |
 | PDF | Original file and selectable text by page | 30 MiB per file. Extraction accepts up to 100 pages and 100,000 UTF-16 code units. Page numbering starts at one and preserves blank page positions. |
 | Voice | Original recording and locally transcribed segments | 30 MiB per file. Decoded audio may run up to 10 minutes. Each segment has a start time in milliseconds. |
 | Link with article capture | URL, title, readable text snapshot and an extractive preview | Public HTTP or HTTPS. Each retained text block has a one-based position in the snapshot. |
 | Link alone | URL and the note text | Clear **Fetch public article text from this Mac after saving** to skip the network request. |
 
-A note accepts up to 14 attachments in total and 150 MiB of attached content. The account quota counts distinct originals within one account. Identical uploads can share stored bytes while keeping independent attachment IDs and text positions. See [storage and quota settings](cache.md).
+A note accepts up to 24 attachments in total and 150 MiB of attached content. The account quota counts distinct originals within one account. Identical uploads can share stored bytes while keeping independent attachment IDs and text positions. See [storage and quota settings](cache.md).
+
+The server handles WebP through a bundled Java ImageIO reader. [Imported galleries](attachments.md) keep original image bytes, support PNG previews and rely on the source title and body for search. The connector skips per-image OCR and captioning.
 
 The signed-in attachment route supports byte ranges for playback and downloads. When a source includes a location, check the corresponding attachment, page, time or paragraph. PDF viewer behavior and media playback depend on browser support. A time marker identifies a transcript segment and may precede the exact spoken word.
 

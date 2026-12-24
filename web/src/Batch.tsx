@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { language, write } from './client';
 import { decodeNote } from './files';
+import { Icon } from './Organizer';
 
 const strings = {
   en: {
@@ -292,6 +293,13 @@ export function Batch({ onRefresh }: { onRefresh: () => void }) {
             <span>{t.choose}</span>
             <small>{t.limits}</small>
           </button>
+          {!receipt && !draft && !busy && (
+            <a href="#connections" className="connections-link" onClick={() => dialog.current?.close()}>
+              <Icon name="link" />
+              {language === 'zh' ? '从关联账号导入收藏' : 'Import from a connected account'}
+              <Icon name="open" />
+            </a>
+          )}
           <input
             type="file"
             ref={picker}

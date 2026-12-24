@@ -69,6 +69,8 @@ The [mobile web app](docs/phone.md) uses the same React client. Tap a source to 
 
 ## The private notebook
 
+**Upgrading from RC2?** Verify an [encrypted backup](docs/backup.md) first. Migrations V23–V24 add local [organization and reminders](docs/organization.md). Background processing includes older indexed notes. The signed-in web app shows reminders when open and on return.
+
 **Updating from v1.0.0-rc.1?** Stop older writers and verify a private backup before the first launch. The current server applies [attachment migrations V20–V22](docs/attachments.md). New imports can keep their originals. Older extracted text survives, but discarded originals cannot be recreated automatically.
 
 In the signed-in web app, [add multiple photos, PDF files, audio or public articles](docs/media.md) to a note. Follow an answer to an image, page, timestamp or paragraph. **Check for more** keeps the previous answer for comparison without asking you to write a correction. The guest tour remains separate.
@@ -126,14 +128,17 @@ Tracing is off by default. It records fixed operation names, elapsed times and s
 | 12 · Native client | Preview. Hardware testing and signed distribution are pending. Use the web for feedback editing, PDF, voice and batch imports. |
 | 13 · Offline synchronization | Deferred. The mobile web scratchpad can export a temporary draft. |
 | 14 · Grafana | Optional local dashboard for API, model stages and Java heap. |
-| 15–18 · Further proposals | Backup scheduling, note relationships, proactive reminders and wider cluster deployment remain proposals. |
+| 15 · Scheduled backups | Proposed. Encrypted snapshots and restore drills are available manually and during managed upgrades. |
+| 16 · [Note types and connections](docs/organization.md) | Local purpose suggestions, editable categories, filters and related notes in the private web app. |
+| 17 · [Reminders](docs/organization.md#phase-17--reminders) | In-app reminders for detected events, individual switches, manual times and an agenda. |
+| 18 · Wider cluster deployment | Proposed. The worker lab runs with synthetic data. |
 | 19 · OpenTelemetry and Tempo | Optional per-request timing with a local trace viewer. |
 | 20 · Release | Release candidate. See [validation and limitations](CHANGELOG.md). |
 | 21 · Product site | Independent bilingual website with a product tour and links to the source. |
 | 22 · Guest demo | Temporary edits and cited examples. An optional loopback-only reader selects evidence from sample notes. |
 | 23 · Engineering portfolio | [System and data diagrams](docs/architecture.md), interactive reader comparison, recorded failures and a self-contained demo export. |
 | 24 · Unified storage | Per-account deduplication, ordered attachments, quota, revision checks and byte-range downloads. |
-| 25 · Photo gallery | Select, paste and reorder up to ten photos, choose a cover and open each original. |
+| 25 · Photo gallery | Select, paste and reorder up to 20 PNG, JPEG or WebP photos, choose a cover and open each original. |
 | 26 · PDF | Original downloads and text by page with links into supported viewers. |
 | 27 · Voice | Uploaded recordings and timestamped local transcripts with playback. |
 | 28 · Article capture | Optional capture of public readable text, preview, recurring terms and paragraph links. |
@@ -147,6 +152,37 @@ The public site serves a static tour and guest demo only. A custom domain and re
 ## Phase 33 · [Continuous delivery](docs/delivery.md)
 
 The [workflow](.github/workflows/verify.yml) builds and tests the server image on pull requests. Green pushes to `main` publish ARM64 and AMD64 images to GHCR. A matching version tag on main also publishes a GitHub Release. The [local launcher](start.sh) requires explicit approval to upgrade a private installation. It verifies an encrypted backup, tests the new release on a database copy and automatically restarts the previous version if the rollout fails before cutover. GitHub has no access to the Mac or its database.
+
+## Phases 34–39 · [Connected accounts and private places](docs/connectors.md)
+
+The signed-in web app imports visible Rednote posts and web images, Chrome or Safari bookmark exports, and public GitHub Stars. Choose **Connected accounts** in the profile. The optional [local helper](connectors/) runs on the Mac. It starts with manual sync and a single-use pairing code. The [setup guide](docs/connectors.md) explains how to resume, what gets saved and why coverage may be partial.
+
+| Phase | Scope |
+| --- | --- |
+| 34 · Connectors | Account-bound pairing, revocable leases, incremental sync and receipts that preserve edits and deletions. |
+| 35 · Rednote | A dedicated Chrome profile or a local archive. Video posts retain their descriptions and links only. Interactive verification can interrupt a sync. |
+| 36 · Bookmarks | Import supported HTTPS bookmarks from a selected HTML file. |
+| 37 · GitHub Stars | Read public repository metadata by username. |
+| 38 · [Video platform assessment](docs/platform-feasibility.md) | Initial feasibility review. YouTube follows in Phase 45. Bilibili remains manual. |
+| 39 · Private places | Filter by source, open the original from a citation, explore related notes, and pin confirmed coordinates to a locally rendered map. |
+
+## Phases 40–44 · [Personal notes, collections and nearby search](docs/private-map.md)
+
+The library opens on **My notes**. Switch to **Collections** to browse a single provider or **All** for a combined timeline. Ask Memora searches the entire account independently of these filters.
+
+| Phase | Scope |
+| --- | --- |
+| 40 · Library | Separate personal notes from connected saves before pagination. |
+| 41 · Places | Local Ollama proposes literal place names, with quoted context and offline lookup. Review suggestions before saving one or more pins per note. |
+| 42 · Map | MapLibre, marker clusters, optional OSM street detail, distance filtering and cited questions scoped to nearby notes. Optional PostGIS narrows the distance search with a spatial index. |
+| 43 · Addresses | Save a street address without coordinates. Choose a local match or mark a spot later. Only confirmed positions appear in nearby results. |
+| 44 · Online search | Look up a business or street address on demand. Select a result to pin a note or explore nearby saves without downloading regional data. [Provider choices and limits](docs/private-map.md#phase-44--online-place-search). |
+
+[Desktop map](docs/images/private-map.png) · [Phone layout](docs/images/private-map-mobile.png) · [Local setup and privacy](docs/private-map.md)
+
+## Phase 45 · [YouTube playlists](docs/youtube.md)
+
+Connect one of your own playlists from **Connected accounts → YouTube**. Browse it in a separate searchable view, then open a video on YouTube. A read-only Google grant lets the local server refresh the list every 30 minutes by default. Video metadata stays outside the notebook and AI search. [Google setup and limits](docs/youtube.md#configure-google-once).
 
 ## Phase 46 · Public policies
 

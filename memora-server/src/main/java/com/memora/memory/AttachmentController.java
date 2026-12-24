@@ -84,7 +84,8 @@ class AttachmentController {
             throw invalid();
         }
         if (list == null || !list.isArray()) throw invalid();
-        if (list.size() > 14 || files.size() > 14 || files.stream().mapToLong(MultipartFile::getSize).sum() > 150L*1024*1024)
+        if (list.size() > Attachments.MAX_FILES || files.size() > Attachments.MAX_FILES
+                || files.stream().mapToLong(MultipartFile::getSize).sum() > Attachments.MAX_BYTES)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         boolean auto = title.isBlank();
         if (auto && list.isEmpty()) throw invalid();

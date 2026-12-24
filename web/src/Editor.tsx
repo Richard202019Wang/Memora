@@ -1,5 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { language, photoTitle, write, endpoint, text } from './client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Organizer, Icon } from './Organizer';
+import { labels } from './organization';
+import { language, photoTitle, write, endpoint, text, read } from './client';
 import { decodeNote, urlOf } from './files';
 import { ImportBar, MediaPanel, type Kind } from './Media';
 import { AttachmentTray } from './AttachmentTray';
@@ -13,6 +15,7 @@ import {
 } from './attachments';
 import { Photo } from './Photo';
 import { Grip } from './ReaderControls';
+import { Origin } from './Connections';
 import { useDialog } from './hooks';
 import type { Note } from './types';
 
@@ -223,7 +226,7 @@ export function Editor({
               type="file"
               id="photo-file"
               multiple
-              accept="image/png,image/jpeg"
+              accept="image/png,image/jpeg,image/webp"
               disabled={busy}
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
@@ -254,20 +257,59 @@ export function Editor({
 }
 
 export function Reader({
-  note,
+  note: initial,
+  custom,
+  open,
+  back,
+  changed,
   close,
   edit,
   removed,
 }: {
   note: Note;
+  custom: string[];
+  open: (id: number) => Promise<void>;
+  back?: () => Promise<void>;
+  changed: () => void;
   close: () => void;
-  edit: () => void;
+  edit: (note: Note) => void;
   removed: () => void;
 }) {
   const dialog = useDialog(),
     confirm = useRef<HTMLDialogElement>(null);
   const [busy, wait] = useState(false),
     [error, report] = useState('');
+  const [current, setCurrent] = useState<Note>();
+  const [reload, request] = useState(0);
+  const note =
+    current &&
+    (current.revision ?? 0) >= (initial.revision ?? 0) &&
+    (current.purposeRevision ?? 0) >= (initial.purposeRevision ?? 0)
+      ? current
+      : initial;
+  useEffect(() => {
+    let active = true,
+      timer: number;
+    let interval = 5000;
+    async function sync() {
+      try {
+        const fresh = await read<Note>(endpoint + '/' + initial.id);
+        if (!active || fresh.id !== initial.id) return;
+        setCurrent(fresh);
+        if (fresh.organized === false) {
+          timer = window.setTimeout(sync, interval);
+          interval = Math.min(60000, interval * 1.5);
+        }
+      } catch {
+        if (active) report('failure');
+      }
+    }
+    void sync();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [initial.id, initial.revision, initial.purposeRevision, reload]);
   const link = urlOf(note.content.trim());
   async function remove() {
     wait(true);
@@ -300,8 +342,20 @@ export function Reader({
           }}
         />
         <div className="reader-top">
+          {back && (
+            <button
+              className="note-back"
+              type="button"
+              onClick={() => back().catch(() => report('failure'))}
+            >
+              <Icon name="back" />
+              {labels[language].back}
+            </button>
+          )}
           <time id="reader-date" dateTime={note.createdAt}>
-            {new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(note.createdAt))}
+            {new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(
+              new Date(note.createdAt),
+            )}
           </time>
           <button disabled={busy} type="button" id="close-reader" onClick={close}>
             <span aria-hidden="true">×</span>
@@ -310,9 +364,15 @@ export function Reader({
         </div>
         <div className="reader-page">
           <h2 id="reader-title">{photoTitle(note)}</h2>
+          {note.source && <Origin source={note.source} />}
           <p id="reader-body">
             {link ? (
-              <a className="media-link" target="_blank" rel="noopener noreferrer nofollow" href={link.href}>
+              <a
+                className="media-link"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                href={link.href}
+              >
                 {link.href}
               </a>
             ) : (
@@ -323,6 +383,15 @@ export function Reader({
             <Photo note={note} />
           </div>
         </div>
+        <Organizer
+          note={note}
+          custom={custom}
+          open={open}
+          changed={() => {
+            request((v) => v + 1);
+            changed();
+          }}
+        />
         {error && <p role="alert">{text(error)}</p>}
         <div className="actions">
           <button
@@ -333,7 +402,13 @@ export function Reader({
           >
             {text('remove')}
           </button>
-          <button type="button" className="primary" disabled={busy} id="edit-note" onClick={edit}>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            id="edit-note"
+            onClick={() => edit(note)}
+          >
             {text('edit')}
           </button>
         </div>
