@@ -184,6 +184,10 @@ The library opens on **My notes**. Switch to **Collections** to browse a single 
 
 Connect one of your own playlists from **Connected accounts → YouTube**. Browse it in a separate searchable view, then open a video on YouTube. A read-only Google grant lets the local server refresh the list every 30 minutes by default. Video metadata stays outside the notebook and AI search. [Google setup and limits](docs/youtube.md#configure-google-once).
 
+## Phase 46 · Public policies
+
+The product tour links to the [Privacy Policy](https://richard202019wang.github.io/Memora/privacy.html) and [Terms of Service](https://richard202019wang.github.io/Memora/terms.html). Both are static, bilingual documents covering the fictional demo, self-hosted notebooks and optional connected services. See [site verification](web/showcase/README.md#verification).
+
 ## Verification
 
 See [Contributing](CONTRIBUTING.md) for local checks and the [acceptance guide](scripts/e2e/README.md) for isolated integration tests. GitHub Actions uses standard Ubuntu runners with synthetic data. The Mac hosts the running application independently.

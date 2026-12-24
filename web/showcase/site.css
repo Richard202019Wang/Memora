@@ -992,3 +992,22 @@ em:lang(zh-CN) {
     animation: none !important;
   }
 }
+
+.policy-links {
+  display: flex;
+  gap: 22px;
+}
+.policy-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 1000px) {
+  #home footer { flex-wrap: wrap; }
+  .policy-links {
+    order: 2;
+    width: 100%;
+    font-size: 14px;
+    border-top: 1px solid var(--rule);
+    padding-top: 14px;
+  }
+}

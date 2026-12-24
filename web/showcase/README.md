@@ -29,6 +29,12 @@ Use `#engineering` to explore the frontend, Java backend, local AI and infrastru
 
 The standalone `target/Memora.html` includes the static demo, evaluation data, assets and credits. It works from a file without a running server. Only external links such as GitHub require connectivity. The folder build also supports the local reader. Neither artifact bundles private notes, credentials or model weights.
 
+## Phase 46 · Public policies
+
+The homepage links to [Privacy Policy](https://richard202019wang.github.io/Memora/privacy.html) and [Terms of Service](https://richard202019wang.github.io/Memora/terms.html). The build renders English and Simplified Chinese HTML from `policies.mjs`. Each document works without scripts. The portable tour links to the published copies. Keep both languages and the revision date in sync with actual data practices. Include only public contact links.
+
+Run `node scripts/e2e/policies.cjs` from the repository root after building. Add `QA_AXE=1` to include accessibility checks. The preview allowlist and publication directory must contain both languages. Check the live URLs and footer after the Pages build completes. Publishing the tour does not change OAuth settings or launch the private server.
+
 ## Verification
 
 From the repository root, run `npm test --prefix web`. With Chrome and the [browser test tools](../../scripts/e2e/README.md) installed, run `node scripts/e2e/showcase.cjs` for file access and `QA_AXE=1 node scripts/e2e/showcase.cjs` for accessibility over a temporary local server. Neither needs the private app.
