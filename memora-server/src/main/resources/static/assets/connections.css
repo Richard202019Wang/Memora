@@ -286,3 +286,70 @@
   .connection-emblem { display: none; }
   .connection-summary dd { font-size: 18px; }
 }
+
+/* A read-only playlist has a different lifecycle from imported notes. */
+#youtube { max-width: 780px; margin: 0 auto 72px; }
+.yt-entry, .yt-heading, .yt-list a, .yt-pages, .yt-consent {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.yt-entry {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px 22px;
+  margin: 0 0 32px;
+}
+.yt-entry:hover, .yt-list a:hover { background: #fff8d9; }
+.yt-entry strong { font-size: 18px; }
+.yt-entry p, .yt-list p, .yt-list small, .yt-policy { color: var(--muted); font-size: 14px; }
+.yt-heading { margin-bottom: 32px; }
+.yt-heading span, .yt-entry > span, .yt-list a > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 38px;
+  background: var(--sun);
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.yt-list a > span { width: 36px; height: 30px; font-size: 12px; background: var(--wash); }
+.yt-entry .icon, .yt-list .icon { margin-left: auto; }
+.yt-policy { margin: 26px 0 18px; font-size: 13px; }
+.yt-policy p { margin: 6px 0; }
+.yt-policy div { display: flex; flex-wrap: wrap; gap: 5px 16px; }
+.yt-policy a, .yt-disconnect, #youtube [role=alert] button { text-decoration: underline; text-underline-offset: 3px; }
+.yt-consent { gap: 10px; margin: 16px 0; font-weight: 560; cursor: pointer; }
+.yt-consent input { flex: none; accent-color: var(--ink); width: 18px; height: 18px; }
+.yt-controls { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: end; gap: 16px; }
+.yt-controls label { display: grid; gap: 6px; min-width: 0; font-size: 14px; font-weight: 650; }
+.yt-controls select, .yt-list input {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 16px;
+  min-height: 45px;
+}
+.yt-list { margin-top: 36px; }
+.yt-list input { margin: 16px 0 10px; }
+.yt-list a { padding: 16px 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.yt-list a div { min-width: 0; }
+.yt-list strong { display: block; font-size: 17px; margin: 2px 0; }
+.yt-list p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-pages { justify-content: space-between; margin: 20px 0; font-size: 14px; }
+.yt-pages button, .yt-disconnect { min-height: 42px; }
+#youtube [role=alert], .yt-disconnect { color: var(--clay); }
+@media(max-width:650px) {
+  .yt-controls { grid-template-columns: minmax(0,1fr) auto; gap: 12px; }
+  .yt-controls label:first-child { grid-column: 1/-1; }
+  .yt-controls .sync-button { padding-inline: 14px; }
+  .yt-entry { padding: 14px; }
+  .yt-list a { padding-inline: 0; gap: 10px; }
+}
+@media(max-width:375px) {
+  .yt-controls { grid-template-columns: minmax(0,1fr); }
+  .yt-controls .sync-button { width: 100%; }
+}

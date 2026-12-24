@@ -163,8 +163,26 @@ The signed-in web app imports visible Rednote posts and web images, Chrome or Sa
 | 35 · Rednote | A dedicated Chrome profile or a local archive. Video posts retain their descriptions and links only. Interactive verification can interrupt a sync. |
 | 36 · Bookmarks | Import supported HTTPS bookmarks from a selected HTML file. |
 | 37 · GitHub Stars | Read public repository metadata by username. |
-| 38 · [Video platform assessment](docs/platform-feasibility.md) | Documentation review only. No automatic YouTube or Bilibili connection. |
+| 38 · [Video platform assessment](docs/platform-feasibility.md) | Initial feasibility review. YouTube follows in Phase 45. Bilibili remains manual. |
 | 39 · Private places | Filter by source, open the original from a citation, explore related notes, and pin confirmed coordinates to a locally rendered map. |
+
+## Phases 40–44 · [Personal notes, collections and nearby search](docs/private-map.md)
+
+The library opens on **My notes**. Switch to **Collections** to browse a single provider or **All** for a combined timeline. Ask Memora searches the entire account independently of these filters.
+
+| Phase | Scope |
+| --- | --- |
+| 40 · Library | Separate personal notes from connected saves before pagination. |
+| 41 · Places | Local Ollama proposes literal place names, with quoted context and offline lookup. Review suggestions before saving one or more pins per note. |
+| 42 · Map | MapLibre, marker clusters, optional OSM street detail, distance filtering and cited questions scoped to nearby notes. Optional PostGIS narrows the distance search with a spatial index. |
+| 43 · Addresses | Save a street address without coordinates. Choose a local match or mark a spot later. Only confirmed positions appear in nearby results. |
+| 44 · Online search | Look up a business or street address on demand. Select a result to pin a note or explore nearby saves without downloading regional data. [Provider choices and limits](docs/private-map.md#phase-44--online-place-search). |
+
+[Desktop map](docs/images/private-map.png) · [Phone layout](docs/images/private-map-mobile.png) · [Local setup and privacy](docs/private-map.md)
+
+## Phase 45 · [YouTube playlists](docs/youtube.md)
+
+Connect one of your own playlists from **Connected accounts → YouTube**. Browse it in a separate searchable view, then open a video on YouTube. A read-only Google grant lets the local server refresh the list every 30 minutes by default. Video metadata stays outside the notebook and AI search. [Google setup and limits](docs/youtube.md#configure-google-once).
 
 ## Verification
 

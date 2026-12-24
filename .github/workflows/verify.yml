@@ -31,6 +31,7 @@ jobs:
         run: |
           npm ci --prefix connectors --ignore-scripts --no-fund --no-audit
           npm test --prefix connectors
+          python3 scripts/test-map-import.py
       - name: Typecheck, bundle and test React
         run: |
           ./web/build.sh

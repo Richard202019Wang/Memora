@@ -150,13 +150,14 @@ public class MemoryService {
         }
         if (!purpose.isEmpty()) filter += " AND COALESCE(" + PURPOSE + ",'other') = ?";
         if (source.equals("local")) filter += " AND source_provider IS NULL";
+        else if (source.equals("imported")) filter += " AND source_provider IS NOT NULL";
         else if (!source.isEmpty()) filter += " AND source_provider=?";
         var request = db.sql("SELECT " + FIELDS + " FROM memories WHERE owner_name = ? AND id < ?"
                 + filter + " ORDER BY id DESC LIMIT 21")
                 .params(owner, before == null ? Long.MAX_VALUE : before);
         if (!query.isEmpty()) request = request.params(query, query);
         if (!purpose.isEmpty()) request = request.param(purpose);
-        if (!source.isEmpty() && !source.equals("local")) request = request.param(source);
+        if (!source.isEmpty() && !source.equals("local") && !source.equals("imported")) request = request.param(source);
         var result = request.query(ROW).list();
         var notes = attachments.include(owner, result.subList(0, Math.min(result.size(), 20)), false);
         if (before == null && query.isEmpty() && type.equals("all") && source.isEmpty()) {

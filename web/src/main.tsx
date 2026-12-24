@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useState, useEffect, useLayoutEffect } from 'react';
 import { session, language, notifyTabs, text, setLanguage, write } from './client';
 import type { Session } from './types';
+import { YouTube } from './YouTube';
 import { Board } from './Board';
 import { Auth } from './Auth';
 import { Account } from './Account';
@@ -9,8 +10,9 @@ import { usePreferences } from './Preferences';
 import { Assistant } from './assistant';
 import { Connections, useConnections } from './Connections';
 
-type Route = 'ask' | 'profile' | 'notes' | 'connections' | 'places';
+type Route = 'youtube' | 'ask' | 'profile' | 'notes' | 'connections' | 'places';
 function route(): Route {
+  if (location.hash === '#youtube') return 'youtube';
   if (location.hash === '#places') return 'places';
   if (location.hash === '#connections') return 'connections';
   return location.hash === '#ask' ? 'ask' : location.hash === '#profile' ? 'profile' : 'notes';
@@ -33,6 +35,7 @@ function Notebook({
   const connections = useConnections(page === 'connections');
   return (
     <>
+      {page === 'youtube' && <YouTube />}
       {page === 'profile' && <Account user={user}>{form}</Account>}
       {page === 'connections' && <Connections {...connections} />}
       <section id="ask-page" hidden={page !== 'ask'}>

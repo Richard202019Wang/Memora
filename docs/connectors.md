@@ -4,6 +4,10 @@ The private web app can save Rednote posts, browser bookmarks and public GitHub 
 
 ![The three sources in the private web app, with synthetic data](images/connected-accounts.png)
 
+## Phase 45 · YouTube
+
+[Connect a playlist](youtube.md) directly through Google OAuth. The server schedules these reads and maintains a separate, temporary list. The helper setup and permanent note import rules below apply only to the three sources shown above.
+
 ## Phase 34 · Pair the helper
 
 Use the matching source checkout and a locally running Memora server on the Mac at `127.0.0.1:8080`. Install Node.js 22 or newer. The helper runs separately from the server and is not included in the server JAR or the Docker deployment. It binds no port. Use a separate Terminal for each active source.
@@ -52,7 +56,7 @@ Enter a public GitHub username. The helper uses the [public stars endpoint](http
 
 The board can filter by source independently of note type. Title and body are searchable immediately. The existing local worker embeds and organizes imported notes in the background. Related notes use the same account-scoped index across sources. Search by author and original link on the board. An imported article cannot schedule a personal reminder automatically. You can add a reminder yourself. The importer keeps originals and generates previews on demand without running OCR or the vision model on each photo. Text that appears only in a photo is not indexed by this path.
 
-Open a note and choose **Add to my map**. Name the place and enter decimal latitude and longitude, for example `43.65, -79.38`. You can request the device's location explicitly on a supported browser. Verify the coordinates and save. One pin belongs to each pinned note. Editing or removing the pin leaves the note intact. Deleting the note removes its pin. The map uses bundled land outlines without an external tile service or address lookup. It is intended for organizing places, not turn-by-turn directions.
+Open a note and choose **Add to my map**. Name the place and enter decimal latitude and longitude, for example `43.65, -79.38`. You can request the device's location explicitly on a supported browser. Verify the coordinates and save. Each note can now have multiple pins. Editing or removing the pin leaves the note intact. Deleting the note removes its pin. See [My map](private-map.md) for local AI suggestions, offline address data, optional street tiles and radius-based questions.
 
 ![Private map with fictional example locations](images/private-map.png)
 
