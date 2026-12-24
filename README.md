@@ -188,6 +188,10 @@ Connect one of your own playlists from **Connected accounts → YouTube**. Brows
 
 The product tour links to the [Privacy Policy](https://richard202019wang.github.io/Memora/privacy.html) and [Terms of Service](https://richard202019wang.github.io/Memora/terms.html). Both are static, bilingual documents covering the fictional demo, self-hosted notebooks and optional connected services. See [site verification](web/showcase/README.md#verification).
 
+## Phase 47 · Sync activity
+
+Open **Connected accounts** or **YouTube** to check the next scheduled attempt and the last ten runs. Manual, scheduled, retry and restart events are labeled separately. Network failures back off automatically. Sign-in and verification prompts wait for you. [Scheduling and recovery](docs/sync-activity.md).
+
 ## Verification
 
 See [Contributing](CONTRIBUTING.md) for local checks and the [acceptance guide](scripts/e2e/README.md) for isolated integration tests. GitHub Actions uses standard Ubuntu runners with synthetic data. The Mac hosts the running application independently.

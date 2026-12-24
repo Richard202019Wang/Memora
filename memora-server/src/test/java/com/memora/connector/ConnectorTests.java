@@ -193,4 +193,37 @@ class ConnectorTests {
         assertTrue(links.known(token,run,ACCOUNT).isEmpty());
         assertTrue(imports.ingest(token,item(ID),List.of()));
     }
+
+    @Test
+    void transientFailureBacksOffAndSuccessfulRetryRestoresSchedule() {
+        links.settings("alice","rednote",1440);
+        links.finish(token,new Connections.Result(run,true,"network",null,0,0));
+        assertNull(links.poll(token));
+        for (int minutes : new int[]{5,15,60,1440}) {
+            var plan = rednoteActivity();
+            assertEquals(plan.history().getFirst().at().plusSeconds(60L*minutes),plan.nextSync());
+            assertEquals(minutes != 1440,plan.retrying());
+            db.sql("UPDATE sync_history SET finished_at=? WHERE owner_name='alice'")
+                    .param(OffsetDateTime.now().minusDays(2)).update();
+            var next = links.poll(token);
+            assertFalse(next.interactive());
+            links.finish(token,new Connections.Result(next.run(),true,minutes == 1440 ? "complete" : "network",1,1,0));
+        }
+        assertEquals("automatic", rednoteActivity().history().getFirst().trigger());
+        assertNull(links.poll(token));
+        assertTrue(links.views("bob").stream().allMatch(v -> v.activity() == null));
+        for (int i=0;i<10;i++) {
+            links.queue("alice","rednote");
+            links.finish(token,new Connections.Result(links.poll(token).run(),true,"verification",null,0,0));
+        }
+        assertEquals(10,rednoteActivity().history().size());
+        assertEquals(10,db.sql("SELECT COUNT(*) FROM sync_history").query(Integer.class).single());
+        assertNull(rednoteActivity().nextSync());
+        links.disconnect("alice","rednote");
+        assertTrue(rednoteActivity().history().isEmpty());
+    }
+
+    private SyncHistory.Activity rednoteActivity() {
+        return links.views("alice").stream().filter(v -> v.provider().equals("rednote")).findFirst().orElseThrow().activity();
+    }
 }

@@ -11,7 +11,7 @@ export async function openGitHub({ username, signal, fetchPage = fetch }) {
       headers: { Accept:'application/vnd.github+json', 'User-Agent':'Memora-local-connector' },
       redirect: 'error', signal:signal ? AbortSignal.any([signal,timeout]) : timeout
     });
-    if (!response.ok) throw new Error('GitHub request declined');
+    if (!response.ok) throw Object.assign(new Error('GitHub request declined'), {status:response.status});
     return response.json();
   }
   const profile = await get('');

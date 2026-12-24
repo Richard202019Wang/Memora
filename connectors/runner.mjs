@@ -74,7 +74,10 @@ export async function synchronize({ request, open, options = {}, onProgress = ()
     result.status = shelf.complete && !result.failed ? 'complete' : 'partial';
   } catch (error) {
     if (['login','verification','wrong-account'].includes(error.code)) result.status = error.code;
-    if (error.code === 'limit') result.status = 'verification';
+    else if (error.code === 'limit') result.status = 'verification';
+    else if (error.name === 'TimeoutError' || error.status >= 500 ||
+        ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENETUNREACH', 'ENOTFOUND',
+          'UND_ERR_CONNECT_TIMEOUT'].includes(error.cause?.code ?? error.code)) result.status = 'network';
   } finally {
     clearInterval(timer);
     await session?.close().catch(() => {});

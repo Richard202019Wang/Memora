@@ -49,13 +49,13 @@ const privacy = [
     [
       'On installations with the optional YouTube connector, Memora uses YouTube API Services. Google grants read-only access to your YouTube account. That permission is broader than one playlist. Memora reads the names and IDs of playlists you own so you can choose one, including a private list.',
       'For that list, Memora reads item and video IDs, titles, channel names and descriptions to show links, search the list and refresh it on your schedule. It does not modify your YouTube account, download videos or send this data to AI models. Opening a video takes you to YouTube.',
-      'The server caches the list in memory for up to 24 hours after each successful sync. It stores the playlist ID, sync interval and encrypted refresh token in its database. The key is stored separately on the server. This lets sync continue while your browser is closed.',
+      'The server caches the list in memory for up to 24 hours after each successful sync. It stores the playlist ID, sync interval and encrypted refresh token in its database. The last 10 sync summaries contain only times, triggers, outcomes and counts. Changing playlists or disconnecting clears these summaries. The key is stored separately on the server. This lets sync continue while your browser is closed.',
       'Use of the connector is subject to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. See also the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.',
     ],
     [
       '如果你使用的版本提供 YouTube 关联功能，Memora 会调用 YouTube API 服务。Google 授予的只读权限覆盖你的 YouTube 账号，范围大于单个播放列表。Memora 读取你创建的播放列表名称和标识，供你选择其中一个，包括私密列表。',
       '对于选定的列表，Memora 读取条目和视频标识、标题、频道名及简介，用于展示链接、搜索和按设定的频率同步。它不会修改 YouTube 账号、下载视频或把这些数据发送给 AI 模型。打开视频时将前往 YouTube。',
-      '每次成功同步后，服务器在内存中缓存列表最多 24 小时。数据库保存列表标识、同步频率和加密的刷新令牌，密钥单独存放在服务器上。关闭浏览器后仍可继续同步。',
+      '每次成功同步后，服务器在内存中缓存列表最多 24 小时。数据库保存列表标识、同步频率和加密的刷新令牌，密钥单独存放在服务器上。最近 10 次同步摘要只记录时间、触发方式、结果和数量。更换播放列表或断开关联后清除这些摘要。关闭浏览器后仍可继续同步。',
       '使用关联功能须遵守 <a href="https://www.youtube.com/t/terms">YouTube 服务条款</a>。另请参阅 <a href="https://policies.google.com/privacy">Google 隐私政策</a>。',
     ],
   ],

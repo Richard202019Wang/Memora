@@ -80,6 +80,8 @@ class ConnectorPostgresTests {
         var view = links.views(user).stream().filter(v->v.provider().equals("rednote")).findFirst().orElseThrow();
         assertEquals(1,view.imported());
         assertNotNull(view.lastSync());
+        assertEquals("complete",view.activity().history().getFirst().outcome());
+        assertEquals("manual",view.activity().history().getFirst().trigger());
         var saved = memories.browse(user,"writer","all",null,"","rednote").notes().getFirst();
         assertEquals("rednote",saved.source().provider());
         assertTrue(memories.delete(user,saved.id()));

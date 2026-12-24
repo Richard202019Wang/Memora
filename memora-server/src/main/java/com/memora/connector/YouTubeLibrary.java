@@ -20,15 +20,17 @@ import org.springframework.stereotype.Service;
 class YouTubeLibrary {
     private final JdbcClient db;
     private final YouTubeApi api;
+    private final SyncHistory history;
     private final Path directory;
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
     private final Map<String,Snapshot> cache = new ConcurrentHashMap<>();
     private final Set<String> running = ConcurrentHashMap.newKeySet();
 
-    YouTubeLibrary(JdbcClient db, YouTubeApi api,
+    YouTubeLibrary(JdbcClient db, YouTubeApi api, SyncHistory history,
                    @Value("${memora.youtube.keys:${user.home}/.memora-connectors/youtube}") String keys) {
         this.db = db;
         this.api = api;
+        this.history = history;
         this.directory = Path.of(keys);
     }
 
@@ -39,7 +41,7 @@ class YouTubeLibrary {
                             Instant attempted, String problem) {}
     record View(boolean configured, boolean connected, List<YouTubeApi.Playlist> playlists, String selected,
                 int minutes, Instant synced, boolean syncing, String problem, int unavailable, int total,
-                int matches, List<YouTubeApi.Video> videos) {}
+                int matches, List<YouTubeApi.Video> videos, SyncHistory.Activity activity) {}
 
     private static final YouTubeApi.Shelf EMPTY = new YouTubeApi.Shelf(List.of(), 0);
     private static final Snapshot NONE = new Snapshot(List.of(), EMPTY, null, Instant.EPOCH, "");
@@ -76,7 +78,7 @@ class YouTubeLibrary {
             forgetKey(id);
             throw new YouTubeApi.Failure("storage");
         }
-        start(find(owner));
+        start(find(owner), "manual");
     }
 
     private boolean forgetKey(String id) {
@@ -93,6 +95,7 @@ class YouTubeLibrary {
             try { token = decrypt(g); } catch (YouTubeApi.Failure ignored) {}
             db.sql("DELETE FROM youtube_grants WHERE grant_id=?").param(g.id).update();
             cache.remove(g.id);
+            history.clear(owner, "youtube");
             removed = forgetKey(g.id);
         }
         if (token == null) return false;
@@ -110,18 +113,30 @@ class YouTubeLibrary {
         return last;
     }
 
-    View view(String owner, String query, int offset) {
+    private SyncHistory.Activity activity(Grant g) {
+        var events = history.recent(g.owner, "youtube");
+        var last = events.isEmpty() ? null : events.getFirst();
+        int minutes = api.configured() && g.playlist != null && !running.contains(g.id) ? g.minutes : 0;
+        return SyncHistory.plan(minutes, last == null ? null : last.at(), last == null ? "" : last.outcome(), events);
+    }
+
+    synchronized View view(String owner, String query, int offset) {
         if (offset < 0 || query.length() > 200) throw Connections.badInput();
         Grant g = find(owner);
         Snapshot s = g == null ? NONE : snapshot(g.id);
+        var activity = g == null ? null : activity(g);
+        String problem = s.problem;
+        if (s == NONE && activity != null && !"complete".equals(activity.lastOutcome())) {
+            problem = "incomplete".equals(activity.lastOutcome()) ? "partial" : activity.lastOutcome();
+        }
         String needle = query.strip().toLowerCase(Locale.ROOT);
         var results = needle.isEmpty() ? s.shelf.videos() : s.shelf.videos().stream()
                 .filter(v -> v.title().toLowerCase(Locale.ROOT).contains(needle)
                         || v.author().toLowerCase(Locale.ROOT).contains(needle)
                         || v.description().toLowerCase(Locale.ROOT).contains(needle)).toList();
         return new View(api.configured(),g != null,s.choices,g == null ? null : g.playlist,
-                g == null ? 30 : g.minutes,s.updated,g != null && running.contains(g.id),s.problem,
-                s.shelf.unavailable(),s.shelf.videos().size(),results.size(),results.stream().skip(offset).limit(20).toList());
+                g == null ? 30 : g.minutes,s.shelf == EMPTY ? null : s.updated,g != null && running.contains(g.id),problem,
+                s.shelf.unavailable(),s.shelf.videos().size(),results.size(),results.stream().skip(offset).limit(20).toList(),activity);
     }
 
     synchronized void select(String owner, String playlist, int minutes) {
@@ -132,15 +147,17 @@ class YouTubeLibrary {
                 || s.choices.stream().noneMatch(p -> p.id().equals(playlist))) throw Connections.badInput();
         db.sql("UPDATE youtube_grants SET playlist=?,minutes=? WHERE grant_id=?")
                 .params(playlist,minutes,g.id).update();
-        if (!Objects.equals(g.playlist,playlist))
+        if (!Objects.equals(g.playlist,playlist)) {
+            history.clear(owner, "youtube");
             cache.put(g.id,new Snapshot(s.choices,EMPTY,s.updated,Instant.EPOCH,""));
-        start(find(owner));
+        }
+        start(find(owner), "manual");
     }
 
     synchronized void sync(String owner) {
         Grant g = find(owner);
         if (g == null || running.contains(g.id)) throw Connections.conflict();
-        start(g);
+        start(g, "manual");
     }
 
     @Scheduled(initialDelay=15000, fixedDelay=60000)
@@ -148,21 +165,26 @@ class YouTubeLibrary {
         for (String owner : db.sql("SELECT owner_name FROM youtube_grants").query(String.class).list()) {
             Grant g = find(owner);
             if (g == null) continue;
-            Snapshot s = snapshot(g.id);
-            if (!api.configured() || g.minutes == 0 || g.playlist == null
-                    || Set.of("login","disabled","denied","missing").contains(s.problem)) continue;
-            long delay = "quota".equals(s.problem) ? 86400L : g.minutes * 60L;
-            if (s.attempted.plusSeconds(delay).isBefore(Instant.now())) start(g);
+            snapshot(g.id); // Enforce the memory-only TTL even on manual and paused connections.
+            if (!api.configured() || g.minutes == 0 || g.playlist == null || running.contains(g.id)) continue;
+            var plan = activity(g);
+            if (plan.history().isEmpty() || (!cache.containsKey(g.id) && "complete".equals(plan.lastOutcome())
+                    && !plan.due(Instant.now()))) {
+                // Rebuild a memory-only shelf on upgrade or restart without claiming a scheduled pass.
+                start(g, "restore");
+            } else if (plan.due(Instant.now())) {
+                start(g, plan.retrying() ? "retry" : "automatic");
+            }
         }
     }
 
-    private void start(Grant grant) {
+    private void start(Grant grant, String trigger) {
         if (running.add(grant.id)) worker.execute(() -> {
-            try { update(grant); } finally { running.remove(grant.id); }
+            try { update(grant, trigger); } finally { running.remove(grant.id); }
         });
     }
 
-    private void update(Grant g) {
+    private void update(Grant g, String trigger) {
         Snapshot next;
         try {
             String token = api.refresh(decrypt(g));
@@ -177,7 +199,18 @@ class YouTubeLibrary {
         }
         // A disconnect or a new grant during network I/O must invalidate the entire result.
         synchronized (this) {
-            if (g.equals(find(g.owner))) cache.put(g.id,next);
+            if (!g.equals(find(g.owner))) return;
+            if (g.playlist != null) {
+                String outcome = switch (next.problem) {
+                    case "" -> "complete";
+                    case "partial" -> "incomplete";
+                    default -> next.problem;
+                };
+                boolean success = "complete".equals(outcome);
+                history.record(g.owner, "youtube", new SyncHistory.Entry(next.attempted, trigger, outcome,
+                        success ? next.shelf.videos().size() : 0, success ? next.shelf.unavailable() : 0));
+            }
+            cache.put(g.id,next);
         }
     }
 }

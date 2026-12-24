@@ -62,18 +62,24 @@ class YouTubeApi {
     JsonNode send(HttpRequest.Builder request) {
         try {
             var reply = http.send(request.timeout(Duration.ofSeconds(15)).build(), HttpResponse.BodyHandlers.ofString());
+            // Gateways often return an HTML error page rather than JSON.
+            if (reply.statusCode() >= 500 || reply.statusCode() == 429 || reply.statusCode() == 408)
+                checkResponse(reply.statusCode(), json.createObjectNode());
             var node = reply.body().isBlank() ? json.createObjectNode() : json.readTree(reply.body());
             checkResponse(reply.statusCode(), node);
             return node;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Failure("error");
-        } catch (java.io.IOException | tools.jackson.core.JacksonException e) {
+        } catch (java.io.IOException e) {
+            throw new Failure("network");
+        } catch (tools.jackson.core.JacksonException e) {
             throw new Failure("error");
         }
     }
 
     static void checkResponse(int status, JsonNode node) {
+        if (status >= 500 || status == 408) throw new Failure("network");
         if (status == 401 || (node.path("error").isString() && "invalid_grant".equals(node.path("error").asString())))
             throw new Failure("login");
         if (status == 429 || status == 403) {

@@ -39,7 +39,8 @@ async function run(page) {
   page.setDefaultTimeout(5000);
   let connected = false,
     selected = null,
-    minutes = 30;
+    minutes = 30,
+    network = false;
   await page.route('**/*', async (route) => {
     const req = route.request(),
       url = new URL(req.url()),
@@ -78,7 +79,15 @@ async function run(page) {
         minutes,
         syncing: false,
         synced: '2026-12-06T12:00:00Z',
-        problem: '',
+        problem: network ? 'network' : '',
+        activity: {
+          nextSync: '2027-01-06T13:00:00Z', retrying: network,
+          history: [
+            {at:'2026-12-06T12:00:00Z',trigger:'automatic',outcome:network?'network':'complete',count:3,failed:0},
+            {at:'2026-12-05T12:00:00Z',trigger:'restore',outcome:'complete',count:3,failed:0},
+            {at:'2026-12-04T12:00:00Z',trigger:'manual',outcome:'complete',count:3,failed:0},
+          ],
+        },
         unavailable: 0,
         total: selected ? 3 : 0,
         matches: filtered.length,
@@ -116,12 +125,24 @@ async function run(page) {
     await page.locator('.yt-list a').first().getAttribute('href'),
     'https://www.youtube.com/watch?v=abcdefghijk',
   );
+  assert.match(await page.innerText('.sync-log'), /Scheduled/);
+  assert.equal(await page.locator('.sync-log li').count(), 2);
+  await page.click('.sync-log-title button');
+  assert.equal(await page.locator('.sync-log li').count(), 3);
+  await page.click('.sync-log-title button');
   await check(1152, 'playlist');
   await check(320, 'small');
   await page.evaluate(() => localStorage.setItem('memora.language', 'zh'));
   await page.reload();
   await page.waitForSelector('.yt-list a');
+  assert.match(await page.innerText('.sync-log'), /定时同步/);
   await check(390, 'mobile');
+  network = true;
+  await page.reload();
+  await page.waitForSelector('.yt-list a');
+  assert.match(await page.innerText('.sync-log'), /下次重试/);
+  assert.match(await page.innerText('.sync-log'), /网络或服务中断/);
+  await check(320, 'retry');
   await page.fill('.yt-list input', '咖啡');
   await page.waitForFunction(() => document.querySelectorAll('.yt-list a').length === 1);
   page.once('dialog', (d) => d.accept());

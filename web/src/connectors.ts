@@ -1,6 +1,13 @@
 import type { Language } from './types';
 
+export type Activity = {
+  nextSync: string | null;
+  retrying: boolean;
+  history: { at: string; trigger: string; outcome: string; count: number; failed: number }[];
+};
+
 export interface Connector {
+  activity?: Activity | null;
   provider: string;
   name: string;
   connected: boolean;
@@ -15,6 +22,7 @@ export interface Connector {
     | 'login'
     | 'verification'
     | 'wrong-account'
+    | 'network'
     | 'error';
   imported: number;
   images: number;

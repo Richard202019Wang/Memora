@@ -56,7 +56,7 @@ class YouTubeTests {
             if (url.endsWith("/revoke")) { revoked = true; return json.createObjectNode(); }
             if (url.endsWith("/token")) {
                 tokens.incrementAndGet();
-                if (mode.equals("login")) throw new Failure("login");
+                if (Set.of("login","network").contains(mode)) throw new Failure(mode);
                 return json.createObjectNode().put("access_token","access-xyz").put("refresh_token","refresh-xyz")
                         .put("scope",SCOPE);
             }
@@ -84,6 +84,7 @@ class YouTubeTests {
     @Autowired MockMvc mvc;
     @Autowired FixtureApi api;
     @Autowired YouTubeLibrary library;
+    @Autowired SyncHistory history;
     @Autowired ObjectMapper json;
 
     YouTubeLibrary.View ready() throws Exception { return ready(library); }
@@ -102,6 +103,7 @@ class YouTubeTests {
                 {"error":{"errors":[{"reason":"quotaExceeded"}],"message":"sensitive"}}
                 """);
         assertEquals("quota",assertThrows(YouTubeApi.Failure.class,() -> YouTubeApi.checkResponse(403,quota)).getMessage());
+        assertEquals("network",assertThrows(YouTubeApi.Failure.class,() -> YouTubeApi.checkResponse(503,quota)).getMessage());
         var expired = json.createObjectNode().put("error","invalid_grant");
         assertEquals("login",assertThrows(YouTubeApi.Failure.class,() -> YouTubeApi.checkResponse(400,expired)).getMessage());
     }
@@ -142,30 +144,66 @@ class YouTubeTests {
         assertEquals(1,library.view("alice","",1).videos().size());
         assertFalse(mvc.perform(get(API).with(user("alice"))).andReturn().getResponse().getContentAsString().contains("-xyz"));
         assertEquals(0,db.sql("SELECT COUNT(*) FROM memories").query(Integer.class).single());
+        assertEquals("manual",complete.activity().history().getFirst().trigger());
+        assertEquals(1,complete.activity().history().size());
+        assertEquals(1800,java.time.Duration.between(complete.activity().history().getFirst().at(),
+                complete.activity().nextSync()).toSeconds());
+        assertNull(library.view("bob","",0).activity());
         api.mode="quota";
         library.sync("alice");
         assertEquals("quota",ready().problem());
         assertEquals(2,ready().total());
+        var quota = ready().activity();
+        assertEquals(quota.history().getFirst().at().plusSeconds(86400),quota.nextSync());
         api.mode="repeat";
         library.sync("alice");
         assertEquals("partial",ready().problem());
         assertEquals(complete.synced(),ready().synced());
+        assertTrue(ready().activity().retrying());
+        api.mode="network";
+        library.select("alice","PLmine",1440);
+        var failed = ready();
+        assertEquals(2,failed.total());
+        assertEquals("network",failed.problem());
+        assertEquals(failed.activity().history().getFirst().at().plusSeconds(300),failed.activity().nextSync());
+        int before = api.tokens.get();
+        var offline = new YouTubeLibrary(db,api,history,keys.toString());
+        try {
+            offline.scheduled();
+            assertEquals("network",ready(offline).problem());
+            assertEquals(before,api.tokens.get());
+            api.mode="";
+            db.sql("UPDATE sync_history SET finished_at=? WHERE outcome='network'")
+                    .param(java.time.OffsetDateTime.now().minusMinutes(6)).update();
+            offline.scheduled();
+            var recovered = ready(offline);
+            assertEquals("retry",recovered.activity().history().getFirst().trigger());
+            assertEquals(2,recovered.total());
+            assertFalse(recovered.activity().retrying());
+            db.sql("UPDATE sync_history SET finished_at=? WHERE owner_name='alice'")
+                    .param(java.time.OffsetDateTime.now().minusDays(2)).update();
+            offline.scheduled();
+            var daily = ready(offline).activity();
+            assertEquals("automatic",daily.history().getFirst().trigger());
+            assertEquals(daily.history().getFirst().at().plusSeconds(86400),daily.nextSync());
+        } finally { offline.stop(); }
         api.mode="";
         library.sync("alice");
         assertEquals(2,ready().total());
         int count = api.tokens.get();
         library.scheduled();
         assertEquals(count,api.tokens.get());
-        var restart = new YouTubeLibrary(db,api,keys.toString());
+        var restart = new YouTubeLibrary(db,api,history,keys.toString());
         try {
             assertEquals(0,restart.view("alice","",0).total());
             restart.scheduled();
             assertEquals(2,ready(restart).total());
             assertEquals(count + 1,api.tokens.get());
+            assertEquals("restore",ready(restart).activity().history().getFirst().trigger());
             restart.select("alice","PLmine",0);
             assertEquals(0,ready(restart).minutes());
         } finally { restart.stop(); }
-        var manual = new YouTubeLibrary(db,api,keys.toString());
+        var manual = new YouTubeLibrary(db,api,history,keys.toString());
         try {
             manual.scheduled();
             assertFalse(manual.view("alice","",0).syncing());
@@ -174,9 +212,11 @@ class YouTubeTests {
         api.mode="login";
         library.sync("alice");
         assertEquals("login",ready().problem());
+        assertNull(ready().activity().nextSync());
         assertEquals(0,ready().total());
         mvc.perform(delete(API).with(user("alice")).with(csrf())).andExpect(status().isOk());
         assertTrue(api.revoked);
+        assertTrue(history.recent("alice","youtube").isEmpty());
         assertFalse(library.view("alice","",0).connected());
         try (var files = java.nio.file.Files.list(keys)) { assertEquals(0,files.count()); }
     }
