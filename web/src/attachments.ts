@@ -39,9 +39,10 @@ export function moveAsset(items: DraftAsset[], from: number, to: number) {
 }
 export function validateAssets(items: DraftAsset[]) {
   const photos = items.filter((x) => x.kind === 'image');
-  if (photos.some((x) => x.file && !['image/jpeg', 'image/png'].includes(x.file.type))) return 'imageType';
+  if (photos.some((x) => x.file && !['image/jpeg', 'image/png', 'image/webp'].includes(x.file.type)))
+    return 'imageType';
   if (photos.some((x) => x.size > 10 * 1024 * 1024)) return 'imageSize';
-  if (items.length > 14 || photos.length > 10 || items.reduce((n, x) => n + x.size, 0) > 150 * 1024 * 1024)
+  if (items.length > 24 || photos.length > 20 || items.reduce((n, x) => n + x.size, 0) > 150 * 1024 * 1024)
     return 'tooManyFiles';
   if (items.some((a) => a.size > 30 * 1024 * 1024 || (a.file && !a.file.size))) return 'invalidFile';
   return '';

@@ -3,11 +3,15 @@ import type { Note } from './types';
 import { language, photoTitle, text, read, write, endpoint } from './client';
 import { filePath } from './attachments';
 import { PhotoStatus } from './Photo';
-import { ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
+import { Icon, ReminderCenter, TypeFilter, useCustomTypes } from './Organizer';
 import { purposeName } from './organization';
 import { tasks } from './files';
 import { Batch } from './Batch';
 import { Reader, Editor } from './Editor';
+import { SourceFilter } from './Connections';
+import { sourceName, type Connector } from './connectors';
+import { Glyph, label } from './ReaderControls';
+import { Places } from './PrivateMap';
 
 type Page = { notes: Note[]; more: boolean };
 const filters = {
@@ -55,6 +59,9 @@ function Tile({ note, open, toggle }: { note: Note; open: () => void; toggle: ()
   const date = (
     <time dateTime={note.createdAt}>
       {timeFormat[language].format(new Date(note.createdAt))}
+      {note.source && (
+        <span className="tile-purpose">{sourceName(note.source.provider, language)}</span>
+      )}
       {note.purpose && note.purpose !== 'other' && (
         <span className="tile-purpose">{purposeName(note.purpose, language)}</span>
       )}
@@ -184,11 +191,27 @@ function useLayout(notes: Note[], grid: boolean, visible: boolean) {
 }
 
 type Selection = { mode: 'edit'; note?: Note } | { mode: 'read'; note: Note; history?: number[] };
-type Props = { visible: boolean; query: string; clear: () => void; create: number };
-export function Board({ visible, query, clear, create }: Props) {
+type Props = {
+  visible: boolean;
+  places: boolean;
+  query: string;
+  clear: () => void;
+  create: number;
+  providers: Connector[];
+};
+export function Board({ visible, places, query, clear, create, providers }: Props) {
   const [selection, select] = useState<Selection>();
   const [grid, showGrid] = useState(() => localStorage.getItem('memora.view') !== 'list');
   const [purpose, setPurpose] = useState('');
+  const [source, setSource] = useState('local');
+  const scope = source === 'local' || !source ? source : 'imported';
+  function switchSource(next: string) {
+    if (next === source) return;
+    setSource(next);
+    size(20);
+    show({ notes: [], more: false });
+    report('loading');
+  }
   const [filter, setFilter] = useState<Filter>('all');
   const [pageSize, size] = useState(20);
   const [page, show] = useState<Page>({ notes: [], more: false });
@@ -201,10 +224,11 @@ export function Board({ visible, query, clear, create }: Props) {
   const [notice, announce] = useState('');
   const refresh = () => update((v) => v + 1);
   const ref = useLayout(page.notes, grid, visible);
-  function reset() {
+  function reset(next = scope) {
     clear();
     setFilter('all');
     setPurpose('');
+    switchSource(next);
     size(20);
     refresh();
   }
@@ -215,7 +239,7 @@ export function Board({ visible, query, clear, create }: Props) {
   }
   async function visit(id: number, history: number[] = []) {
     const target = await read<Note>(endpoint + '/' + id);
-    if (!visible) location.hash = '#notes';
+    if (!visible && !places) location.hash = '#notes';
     select({ mode: 'read', note: target, history });
   }
   useEffect(() => {
@@ -258,7 +282,7 @@ export function Board({ visible, query, clear, create }: Props) {
       clearTimeout(timer);
     };
   }, [savedId]);
-  const loaded = useRef({ filter, query, purpose, revision, pageSize: 0 });
+  const loaded = useRef({ filter, query, purpose, source, revision, pageSize: 0 });
   useLayoutEffect(() => {
     const controller = new AbortController();
     const prior = loaded.current;
@@ -266,6 +290,7 @@ export function Board({ visible, query, clear, create }: Props) {
     const append =
       prior.filter === filter &&
       prior.purpose === purpose &&
+      prior.source === source &&
       prior.query === query &&
       prior.revision === revision &&
       prior.pageSize < pageSize &&
@@ -276,6 +301,7 @@ export function Board({ visible, query, clear, create }: Props) {
     async function load() {
       const params = new URLSearchParams({ q: query.trim(), type: filter });
       if (purpose) params.set('purpose', purpose);
+      if (source) params.set('source', source);
       const notes: Note[] = [...start];
       start = [];
       let more = false;
@@ -290,7 +316,7 @@ export function Board({ visible, query, clear, create }: Props) {
           notes.push(...result.notes);
           more = result.more && result.notes.length > 0;
         } while (more && notes.length < pageSize);
-        loaded.current = { filter, query, purpose, revision, pageSize };
+        loaded.current = { filter, query, purpose, source, revision, pageSize };
         show({ notes, more });
         report(notes.length ? '' : 'empty');
         if (notes.some((n) => n.analysisStatus === 'pending' || n.organized === false)) {
@@ -309,7 +335,7 @@ export function Board({ visible, query, clear, create }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filter, purpose, query, pageSize, revision]);
+  }, [filter, purpose, source, query, pageSize, revision]);
   async function toggle(note: Note) {
     warn(false);
     try {
@@ -322,9 +348,10 @@ export function Board({ visible, query, clear, create }: Props) {
       warn(true);
     }
   }
-  const filtered = !!(query.trim() || purpose || filter !== 'all');
+  const filtered = !!(query.trim() || purpose || source !== scope || filter !== 'all');
   return (
     <>
+      {places && <Places revision={revision} open={visit} />}
       <section id="workspace" hidden={!visible}>
         <div className="board-heading">
           <h1>
@@ -390,6 +417,19 @@ export function Board({ visible, query, clear, create }: Props) {
           </div>
           <Batch onRefresh={refresh} />
         </div>
+        <div className="library-sections" role="group" aria-label={label('Library sections', '笔记分区')}>
+          {([
+            ['local', label('My notes', '我的笔记')],
+            ['imported', label('Collections', '第三方收藏')],
+            ['', label('All', '全部')],
+          ] as const).map(([value, title]) => (
+            <button key={value} data-scope={value || 'all'} type="button" aria-pressed={scope === value}
+              onClick={() => switchSource(value)}>
+              {title}
+            </button>
+          ))}
+          <span>{label('Ask Memora searches all sources', '问笔记仍会搜索全部来源')}</span>
+        </div>
         <div className="organize-bar">
           <TypeFilter
             value={purpose}
@@ -399,6 +439,17 @@ export function Board({ visible, query, clear, create }: Props) {
               size(20);
             }}
           />
+          {scope === 'imported' ? (
+            <SourceFilter providers={providers} value={source} change={switchSource} />
+          ) : (
+            <a className="type-filter connect-shortcut" href="#connections">
+              <Icon name="link" />{label('Sources', '关联账号')}
+            </a>
+          )}
+          <a id="places-open" href="#places" aria-label={label('My map', '私人地图')}>
+            <Glyph name="place" />
+            <span>{label('My map', '私人地图')}</span>
+          </a>
           <ReminderCenter open={(id) => visit(id)} visible={visible} />
         </div>
         <p id="favorite-error" role="alert">
@@ -422,10 +473,15 @@ export function Board({ visible, query, clear, create }: Props) {
                 <i />
                 <i />
               </div>
-              <h3>{text(filtered ? 'noMatches' : 'noNotes')}</h3>
-              <p>{text(filtered ? 'tryAnother' : 'empty')}</p>
-              <button type="button" onClick={filtered ? reset : () => edit()}>
-                {text(filtered ? 'clearFilters' : 'emptyAction')}
+              <h3>{filtered ? text('noMatches') : scope === 'imported' ? label('No saved items yet', '还没有第三方收藏') : text('noNotes')}</h3>
+              <p>{filtered ? text('tryAnother') : scope === 'imported'
+                ? label('Connect a source to bring your saves here.', '关联来源后，收藏会出现在这里。') : text('empty')}</p>
+              <button type="button" onClick={() => {
+                if (filtered) reset();
+                else if (scope === 'imported') location.hash = '#connections';
+                else edit();
+              }}>
+                {filtered ? text('clearFilters') : scope === 'imported' ? label('Connect a source', '关联来源') : text('emptyAction')}
               </button>
             </>
           ) : status ? (
@@ -467,7 +523,7 @@ export function Board({ visible, query, clear, create }: Props) {
           saved={(id) => {
             select(undefined);
             saved(id);
-            reset();
+            reset(selection.note?.source?.provider ?? 'local');
           }}
         />
       )}

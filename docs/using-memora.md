@@ -39,7 +39,7 @@ Select **Import** beside **New note** to preview up to 50 UTF-8 text or Markdown
 
 ## Photos and screenshots
 
-Choose **New note** and **Add photos or screenshots** or drop or paste one or more PNG or JPEG files. Each note accepts up to ten images, each at most 10 MiB and 24 megapixels. Use the arrows or drag to reorder. Choose **Set cover** to change the board preview. Removing a file from the draft only takes effect when you save. Tap the thumbnails to switch attachments.
+Choose **New note** and **Add photos or screenshots** or drop or paste one or more PNG, JPEG or WebP files. Each note accepts up to 20 images, each at most 10 MiB and 24 megapixels. Use the arrows or drag to reorder. Choose **Set cover** to change the board preview. Removing a file from the draft only takes effect when you save. Tap the thumbnails to switch attachments.
 
 The Mac extracts image text locally and uses Qwen3-VL 2B for automatic descriptions. Leave the title blank for automatic naming. Generated titles can combine the first two distinct file titles and a count of remaining titles. Existing captions have English and Simplified Chinese variants. An edited title takes precedence. A low-resolution overview saves computation and can miss fine details. Processing status remains visible after the original has been saved.
 
@@ -133,3 +133,12 @@ A direct vote records a rating. Only an explicit correction can supply an answer
 Unreviewed notes still go through the ordinary reader. Edited or deleted references make the old correction stale. A free-standing correction without linked sources stays valid until the owner changes it. Feedback can contain personal details and remains in PostgreSQL until deleted. User-written answers keep their original language. Matching can miss a paraphrase or apply an incorrect correction.
 
 See [retrieval and evaluation](retrieval.md) for indexing details, model configuration and benchmarks.
+
+
+## Saved items from other apps
+
+In your profile, open **Connected accounts**. Pair the local helper and choose which source to import. On the board, filter by source, open a saved note and use its original link. Select **Add to my map** in a note to save a place you have confirmed. For scheduling, limitations, storage and disconnection, see [Connected accounts](connectors.md).
+
+## Browse your library and ask nearby
+
+The board opens on **My notes**. Choose **Collections** for connected saves or **All** to combine them. Ask Memora searches your whole notebook. On **My map**, review detected names and confirm the intended location. **Search this area** limits the nearby list and the map question form to pins within the chosen radius. For coverage, street detail and privacy, see [My map](private-map.md).

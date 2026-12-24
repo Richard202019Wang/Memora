@@ -15,6 +15,7 @@ import {
 } from './attachments';
 import { Photo } from './Photo';
 import { Grip } from './ReaderControls';
+import { Origin } from './Connections';
 import { useDialog } from './hooks';
 import type { Note } from './types';
 
@@ -225,7 +226,7 @@ export function Editor({
               type="file"
               id="photo-file"
               multiple
-              accept="image/png,image/jpeg"
+              accept="image/png,image/jpeg,image/webp"
               disabled={busy}
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
@@ -363,6 +364,7 @@ export function Reader({
         </div>
         <div className="reader-page">
           <h2 id="reader-title">{photoTitle(note)}</h2>
+          {note.source && <Origin source={note.source} />}
           <p id="reader-body">
             {link ? (
               <a

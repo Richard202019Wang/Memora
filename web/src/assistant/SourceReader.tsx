@@ -4,6 +4,7 @@ import { urlOf } from '../files';
 import { useDialog } from '../hooks';
 import { Photo } from '../Photo';
 import { Editor } from '../Editor';
+import { Origin } from '../Connections';
 import { Glyph, Grip, Highlight, label } from '../ReaderControls';
 import type { Note, Locator } from '../types';
 
@@ -98,6 +99,7 @@ export function SourceReader({ id, location, match, revision, close, inline }: P
       </div>
       {error && <p role="alert">{text('favoriteError')}</p>}
       <h2 id="source-title">{note ? photoTitle(note) : text(missing ? 'sourceMissing' : 'loading')}</h2>
+      {note?.source && <Origin source={note.source} />}
       {stale && (
         <p role="status">
           {label('This note has changed. Showing the latest version.', '此笔记已更新，以下为最新版本。')}

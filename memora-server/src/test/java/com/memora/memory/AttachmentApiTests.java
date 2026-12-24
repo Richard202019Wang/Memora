@@ -5,6 +5,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +39,7 @@ class AttachmentApiTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient db;
     @Autowired MemoryService service;
+    @Autowired GalleryImport galleries;
     @Autowired ObjectMapper json;
     @Autowired TransactionTemplate transactions;
     private final LocalOcr ocr = mock(LocalOcr.class);
@@ -62,6 +65,81 @@ class AttachmentApiTests {
 
     private static MockMultipartFile file(String name, byte[] bytes) {
         return new MockMultipartFile("files", name, "application/octet-stream", bytes);
+    }
+
+    // Two 8×8 synthetic gradients encoded with cwebp, with and without lossless compression.
+    private static final byte[] WEBP = Base64.getDecoder().decode(
+            "UklGRkIAAABXRUJQVlA4IDYAAACwAQCdASoIAAgAAgA0JagCdAEOp0wAAP7sVaHCWIF7p/5sXX/W1//zv16LH8bQbxN9gBJQAAA=");
+    private static final byte[] LOSSLESS = Base64.getDecoder().decode(
+            "UklGRjQAAABXRUJQVlA4TCgAAAAvB8ABALkKRPQ/dkEgaYu3/dH/OAQCSej7LyAgSUOBJ5qAyAIQIGwD");
+
+    @Test
+    void importedGalleryRetainsOrderOriginalsAndSearchableTextWithoutEnqueuingPhotoJobs() throws Exception {
+        var note = galleries.create("arc", new CreateMemoryRequest("Coast", "North Point"),
+                List.of(file("fake.jpg", WEBP), file("ignored", LOSSLESS), file("duplicate", WEBP)));
+        assertEquals("ready", note.analysisStatus());
+        assertEquals(3, note.attachments().size());
+        assertEquals(2, service.imageUsage("arc").imageCount());
+        assertEquals(note.id(), service.browse("arc", "north point", "photos", null).notes().getFirst().id());
+        assertEquals("photo-1.webp", note.attachments().getFirst().name());
+        assertTrue(note.attachments().getFirst().cover());
+        assertTrue(note.attachments().stream().allMatch(a -> a.analysisStatus().equals("ready")));
+        worker().processNext();
+        verifyNoInteractions(ocr, vision);
+        for (int i = 0; i < note.attachments().size(); i++) {
+            String path = NOTES + "/" + note.id() + "/attachments/" + note.attachments().get(i).id();
+            mvc.perform(get(path)).andExpect(content().contentType("image/webp"))
+                    .andExpect(content().bytes(i == 1 ? LOSSLESS : WEBP));
+            mvc.perform(get(path + "/thumbnail")).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+            mvc.perform(get(path + "/thumbnail").with(user("other"))).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void importedGalleryEnforcesCountAndByteLimitsBeforeReadingFiles() {
+        var text = new CreateMemoryRequest("Coast", "");
+        var photo = file("photo.webp", WEBP);
+        var max = galleries.create("arc", text, Collections.nCopies(20, photo));
+        assertEquals(20, max.attachments().size());
+        var tooMany = assertThrows(ResponseStatusException.class,
+                () -> galleries.create("arc", text, Collections.nCopies(21, photo)));
+        assertEquals(413, tooMany.getStatusCode().value());
+        var large = mock(org.springframework.web.multipart.MultipartFile.class);
+        when(large.getSize()).thenReturn(8L * 1024 * 1024);
+        var tooLarge = assertThrows(ResponseStatusException.class,
+                () -> galleries.create("arc", text, Collections.nCopies(20, large)));
+        assertEquals(413, tooLarge.getStatusCode().value());
+        verify(large, never()).isEmpty();
+    }
+
+    @Test
+    void ordinaryWebpUploadsStillQueueAnalysisAndRejectTruncatedRiffData() throws Exception {
+        mvc.perform(multipart(NOTES).file("image", WEBP).param("title", "Beach").with(csrf()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.analysisStatus").value("pending"))
+                .andExpect(jsonPath("$.attachments[0].name").value("photo.webp"));
+        mvc.perform(multipart(NOTES).file("image", Arrays.copyOf(WEBP, WEBP.length - 8)).with(csrf()))
+                .andExpect(status().is(422));
+        byte[] oversized = WEBP.clone();
+        java.nio.ByteBuffer.wrap(oversized).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putShort(26, (short) 6000).putShort(28, (short) 6000);
+        mvc.perform(multipart(NOTES).file("image", oversized).with(csrf())).andExpect(status().is(413));
+    }
+
+    @Test
+    void editorAcceptsTwentyPhotosAndFourExtraAttachmentsAndRejectsOneMore() throws Exception {
+        var request = multipart(NOTES);
+        var manifest = new java.util.ArrayList<String>();
+        for (int i = 0; i < 20; i++) {
+            request.file(file("photo.webp", WEBP));
+            manifest.add("{\"kind\":\"image\",\"file\":" + i + "}");
+        }
+        String article = "{\"kind\":\"web\",\"url\":\"https://example.test/path\"}";
+        manifest.addAll(Collections.nCopies(4, article));
+        mvc.perform(request.param("attachments", "[" + String.join(",", manifest) + "]").with(csrf()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.attachments.length()").value(24));
+        mvc.perform(multipart(NOTES).param("attachments",
+                "[" + String.join(",", Collections.nCopies(25, article)) + "]").with(csrf()))
+                .andExpect(status().is(413));
     }
 
     @Test

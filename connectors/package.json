@@ -1,0 +1,16 @@
+{
+  "name": "memora-connectors",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node cli.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "parse5": "7.3.0",
+    "playwright-core": "1.65.2"
+  }
+}
