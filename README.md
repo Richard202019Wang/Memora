@@ -192,6 +192,10 @@ The product tour links to the [Privacy Policy](https://richard202019wang.github.
 
 Open **Connected accounts** or **YouTube** to check the next scheduled attempt and the last ten runs. Manual, scheduled, retry and restart events are labeled separately. Network failures back off automatically. Sign-in and verification prompts wait for you. [Scheduling and recovery](docs/sync-activity.md).
 
+## Phase 48 · macOS login
+
+[Start Memora at login](docs/mac-login.md) with an optional per-user LaunchAgent. It reuses the local database and installed models, runs a tested JAR on `127.0.0.1:8080` and keeps YouTube checks independent of an open browser or Terminal. Reinstall the login item after changing credentials or upgrading.
+
 ## Verification
 
 See [Contributing](CONTRIBUTING.md) for local checks and the [acceptance guide](scripts/e2e/README.md) for isolated integration tests. GitHub Actions uses standard Ubuntu runners with synthetic data. The Mac hosts the running application independently.
