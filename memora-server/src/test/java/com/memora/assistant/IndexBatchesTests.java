@@ -88,6 +88,58 @@ class IndexBatchesTests {
     }
 
     @Test
+    void aQuestionWaitsForItsOwnWorkAndWakesWhileAnotherOwnerIsStillIndexing() throws Exception {
+        var aliceStarted = new CountDownLatch(1);
+        var finishAlice = new CountDownLatch(1);
+        var bobStarted = new CountDownLatch(1);
+        var finishBob = new CountDownLatch(1);
+        var batches = new NoteIndex.IndexBatches(owner -> {
+            boolean alice = owner.equals("alice");
+            (alice ? aliceStarted : bobStarted).countDown();
+            try {
+                (alice ? finishAlice : finishBob).await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return false;
+        }, Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory()));
+        try (var callers = Executors.newVirtualThreadPerTaskExecutor()) {
+            batches.request("alice", true);
+            assertThat(aliceStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            batches.request("bob", false);
+            var alice = callers.submit(() -> batches.awaitIdle("alice", 5000));
+            var bob = callers.submit(() -> batches.awaitIdle("bob", 5000));
+            callers.submit(() -> batches.awaitIdle("other", 5000)).get(1, TimeUnit.SECONDS);
+            assertThat(alice.isDone()).isFalse();
+            assertThat(bob.isDone()).isFalse();
+            finishAlice.countDown();
+            assertThat(bobStarted.await(2, TimeUnit.SECONDS)).isTrue();
+            alice.get(1, TimeUnit.SECONDS);
+            assertThat(bob.isDone()).isFalse();
+            finishBob.countDown();
+            bob.get(1, TimeUnit.SECONDS);
+        } finally {
+            finishAlice.countDown();
+            finishBob.countDown();
+            batches.stop();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(3)
+    void aShortWaitLeavesUnfinishedWorkQueued() {
+        var batches = new NoteIndex.IndexBatches(owner -> {
+            processed.add(owner);
+            return false;
+        }, worker);
+        batches.request("alice", true);
+        batches.awaitIdle("alice", 10);
+        assertThat(tasks).hasSize(1);
+        tasks.removeFirst().run();
+        assertThat(processed).containsExactly("alice");
+    }
+
+    @Test
     void oneDelayedRetryPerFailedOwnerAndNoBusyLoopOrBlockingOtherOwners() {
         var batches = new NoteIndex.IndexBatches(owner -> {
             processed.add(owner);

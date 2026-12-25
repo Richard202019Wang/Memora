@@ -141,10 +141,11 @@ class NotebookAssistant {
     }
 
     private Answer scoped(String owner,String question,String language,Progress progress,boolean scanAll,Set<Long> ids) {
+        // Index workers need a background turn. Wait before reserving the shared model or pausing them.
+        if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
         if (!slot.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Assistant is busy");
         try {
             shortReader.foreground(true);
-            if (!index.readyForSearch(owner)) return new Answer("indexing", List.of());
             var match = RequestMetrics.stage(Stage.FEEDBACK, () ->
                     ids != null || feedback == null ? Optional.<AnswerFeedback.Match>empty() : feedback.match(owner, question));
             // Avoid streaming a provisional rejected answer. Corrections never enter the baseline cache.
