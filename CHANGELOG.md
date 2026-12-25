@@ -1,6 +1,14 @@
 # Release notes
 
-## Unreleased
+## 1.0.0-rc.3 · December 25, 2026
+
+[Upgrade and verification](docs/rc3.md) · [Public tour](https://richard202019wang.github.io/Memora/) · [Release files](https://github.com/Richard202019Wang/Memora/releases/tag/v1.0.0-rc.3)
+
+Phase 48 adds [optional macOS login startup](docs/mac-login.md) for local source installations. The per-user job runs a pinned build on loopback and reuses existing containers. Reinstall the login item after changing builds or credentials.
+
+Phase 47 adds [sync activity](docs/sync-activity.md) with per-connection history, scheduled check times and retries for temporary failures. Flyway V31 retains up to ten operational summaries per connection. Authentication and verification prompts require user action.
+
+Phase 46 adds English and Simplified Chinese privacy and terms pages. The downloadable site includes both language versions and their stylesheet. Release tests follow the language links inside the ZIP.
 
 Phase 45 adds a [read-only YouTube playlist](docs/youtube.md) with separate consent, scheduled refresh and bilingual search. Flyway V30 stores encrypted grants and preferences. Grant keys live outside PostgreSQL. Existing Google sign-in scopes stay unchanged.
 
@@ -13,6 +21,8 @@ Phases 40–42 separate the personal board from connected saves and add [local p
 Phases 34–39 add [connected accounts](docs/connectors.md) to the private web client. The optional Mac helper supports visible Rednote posts, browser bookmark exports and public GitHub Stars. Imported notes retain the source and survive replays or disconnection. The private map stores user-confirmed pins. Gallery limits are now 20 PNG, JPEG or WebP images and 24 total attachments per note, with the existing byte and pixel limits. Flyway V25 and V26 add connection records and pins. Back up before upgrading.
 
 Phases 16 and 17 add [note types, related notes and in-app reminders](docs/organization.md) to the private web client. Flyway V23–V24 add organization metadata and reminder storage. Make and verify an encrypted backup before upgrading. The local worker checks existing indexed notes in the background. Automatic detection can miss dates or select irrelevant ones.
+
+Phase 33 adds [continuous delivery](docs/delivery.md). A matching release tag publishes verified files and a multi-platform server image. Private upgrades remain a local decision.
 
 Phase 32 adds [Helm and Argo CD templates](docs/gitops.md) for a disposable web and import lab. Both charts are off by default. No local runtime, release workflow or private data changes are required.
 

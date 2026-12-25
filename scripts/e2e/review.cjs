@@ -48,7 +48,7 @@ async function check(browser, zh) {
         if (path === 'profile/preferences') return route.fulfill({json: {answerLanguage: 'auto'}});
         if (/^memories\/\d+$/.test(path)) return route.fulfill({json:{id:Number(path.split('/')[1]), title:'Sample', content:'Sample note', createdAt:'2026-01-01T00:00:00Z'}});
         if (path === 'memories/browse') return route.fulfill({json: {notes: [], more: false}});
-        if (path === 'reminders' || path === 'purposes') return route.fulfill({json: []});
+        if (path === 'reminders' || path === 'purposes' || path === 'connectors') return route.fulfill({json: []});
         if (path === 'imports/latest') return route.fulfill({status: 204});
       } else if (req.method() === 'POST' && req.headers()['x-csrf-token'] === 'fixture') {
         const input = req.postDataJSON();

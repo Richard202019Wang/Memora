@@ -81,6 +81,7 @@ async function check(browser, mobile) {
     if (path === 'session') return respond({ username: 'Riley', csrfToken: 'fixture' });
     if (path === 'profile/preferences') return respond({ answerLanguage: 'auto' });
     if (path === 'memories/browse') return respond({ notes: [], more: false });
+    if (path === 'connectors' && route.request().method() === 'GET') return respond([]);
     if (path === 'reminders' || path === 'purposes') return respond([]);
     if (path === 'imports/latest') return route.fulfill({ status: 204 });
     if (path === 'assistant/stream')
