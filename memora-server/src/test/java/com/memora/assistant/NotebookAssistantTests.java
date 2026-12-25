@@ -468,10 +468,14 @@ class NotebookAssistantTests {
     void emptyAndPartiallyIndexedNotebooksSkipGeneration() {
         var index = mock(NoteIndex.class);
         var chat = mock(ChatModel.class);
-        var assistant = new NotebookAssistant(index, chat, mock(ShortNoteReader.class), "qwen2.5:3b");
+        var reader = mock(ShortNoteReader.class);
+        var assistant = new NotebookAssistant(index, chat, reader, "qwen2.5:3b");
         when(index.readyForSearch("alice")).thenReturn(false, true);
         assertThat(assistant.ask("alice", "hello", "en").status()).isEqualTo("indexing");
+        verifyNoInteractions(reader);
         assertThat(assistant.ask("alice", "hello", "en").status()).isEqualTo("insufficient");
+        verify(reader).foreground(true);
+        verify(reader).foreground(false);
         verifyNoInteractions(chat);
     }
 }

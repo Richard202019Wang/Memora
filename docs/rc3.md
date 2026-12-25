@@ -22,13 +22,19 @@ Tests used a disposable database, a local mail sink and synthetic content. The u
 
 | Coverage | Observed result |
 | --- | --- |
-| Java service | 211 tests passed in the standard run. The six opt-in cases passed separately, covering PostgreSQL, a synthetic saved-post replay and the local place model. The four PostgreSQL cases also passed with PostGIS available. |
+| Java service | 213 tests passed in the standard run. The six opt-in cases passed separately, covering PostgreSQL, a synthetic saved-post replay and the local place model. The four PostgreSQL cases also passed with PostGIS available. |
 | Clients and connectors | 33 web tests, 25 connector tests including Chrome, four Expo tests and the Go gateway suite passed. Both iOS and Android JavaScript bundles exported. |
 | Signed-in browser | All 19 acceptance groups passed. The 30 acceptance and six gallery accessibility scans reported no violations under their configured rules. Separate tests covered reminders, editing conflicts, keyboard focus, failed saves, stale sources and mobile layouts. |
 | Originals and citations | The local model selected the correct page of a synthetic PDF. The quote and original bytes matched. Local audio transcription and playback passed. Six workers verified 72 originals, denied 72 cross-account reads and committed one of six competing edits. |
 | Stability | Two synthetic accounts completed 200 paced collection requests in about two minutes. Median latency was 13.0 ms and P95 was 26.1 ms. This excludes model inference and does not measure peak throughput. |
 | Site and packaging | Both languages passed at four tour widths and five policy widths. The static tour and policies passed 68 automated accessibility scans. The standalone HTML and the extracted ZIP file list were checked separately. |
 | Operations | A synthetic request reached Tempo. Seven login tests and four offline GitOps checks passed. An isolated Docker run verified two encrypted restores and rollback after an injected migration health failure. |
+
+## Asking during an edit
+
+In the first [mixed workload](soak.md), all 750 collection checks passed, but two of 20 non-streaming questions arrived while the notebook was being indexed. Those requests returned `indexing` immediately. RC3 now gives a recent edit up to one second to finish indexing before reserving the model. It checks the database again before retrieving sources. Larger imports can still return `indexing` and the web client can retry.
+
+In two [paired correction trials](../scripts/e2e/README.md), the assistant returned exactly the expected source IDs for 46 of 50 questions without saved corrections and 48 of 50 with them. None of 20 questions with a different intent reused a correction. Both accounts still missed a source on two questions about translation direction. This comparison measures citations only.
 
 ## Scope and limits
 
