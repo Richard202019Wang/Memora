@@ -23,7 +23,7 @@ By default the server uses the existing Google web client in the private `.memor
 1. Create a regular playlist in YouTube and add a video. [Watch Later and watch history](https://developers.google.com/youtube/v3/docs/playlistItems/list) are unavailable. [Owned playlists](https://developers.google.com/youtube/v3/docs/playlists/list) exclude other people's saved lists.
 2. Sign in to Memora on the Mac at [127.0.0.1:8080](http://127.0.0.1:8080/#youtube). Use that exact origin throughout authorization. Read the privacy notice, consent and choose **Connect YouTube**. Select the Google account or channel that owns the playlist.
 3. Choose the playlist and **Save & sync**. Save another video to it from your phone. Select **Sync now**, search for the video and open the result. Remove it on YouTube and sync again to check that it disappears.
-4. Leave the Mac awake, online and running Memora for automatic updates. The browser and Node helper can be closed. The default is every 30 minutes. Other options are one hour, six hours, one day and manual. A restart refreshes scheduled lists on the first scheduler pass. In manual mode choose **Sync now** to reload after restart.
+4. Leave the Mac awake, online and running Memora for automatic updates. The browser and Node helper can be closed. The default is every 30 minutes. Other options are one hour, six hours, one day and manual. A restart reloads scheduled lists unless a retry delay or authorization pause is active. Check [sync history](sync-activity.md) for the trigger and next attempt. In manual mode choose **Sync now** to reload after restart.
 
 ## Data and recovery
 
@@ -31,7 +31,7 @@ By default the server uses the existing Google web client in the private `.memor
 - Flyway V30 stores one encrypted refresh token, selection and interval per user. The owner-only grant key lives under `~/.memora-connectors/youtube/` outside database backups. Use a single local server with a persistent, private key directory. A database-only restore on another machine requires reconnection. Protect database backups, which include the encrypted grant and playlist ID.
 - A pass reads up to 100 pages of 50 rows per resource, follows page tokens and deduplicates video IDs in playlist order. Missing video metadata is counted separately. Incomplete passes preserve the last complete list for that selection until expiry. A lost grant or playlist clears its results. A quota response delays automatic retry for one day. After fixing API settings use **Sync now**.
 - The server keeps the list in memory for up to 24 hours. It does not download media, create permanent notes, train a model, embed descriptions or send them to the AI assistant. See [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies).
-- **Disconnect YouTube** removes the live grant, its local key and results, then requests revocation from Google. Revocation can affect other Google permissions for the same project. If offline or if revocation fails, remove access under [Google Account connections](https://myaccount.google.com/connections).
+- **Disconnect YouTube** removes the live grant, its local key, results and recent sync history, then requests revocation from Google. Revocation can affect other Google permissions for the same project. If offline or if revocation fails, remove access under [Google Account connections](https://myaccount.google.com/connections).
 
 ## Regression tests
 

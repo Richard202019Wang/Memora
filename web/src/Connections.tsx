@@ -1,3 +1,4 @@
+import { SyncActivity } from './SyncActivity';
 import { useEffect, useRef, useState } from 'react';
 import { language, read, text, write } from './client';
 import { Icon } from './Organizer';
@@ -278,6 +279,7 @@ function statusName(status: Connector['status']) {
     login: label('Sign in required', '需要登录'),
     verification: label('Verification required', '需要验证'),
     'wrong-account': label('Account mismatch', '账号不匹配'),
+    network: label('Connection interrupted', '网络或服务中断'),
     error: label('Sync interrupted', '同步中断'),
   }[status];
 }
@@ -522,6 +524,12 @@ function Connection({
               </select>
             </label>
           )}
+          <SyncActivity
+            activity={item.activity}
+            manual={!item.intervalMinutes}
+            busy={pending}
+            helperOffline={!item.lastSeen || Date.now() - Date.parse(item.lastSeen) > 120000}
+          />
           <div className="connection-foot">
             <div>
               <p>

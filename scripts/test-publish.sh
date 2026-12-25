@@ -50,7 +50,7 @@ grep -q 'Checksum mismatch' "$sandbox/error"
 # Monitoring also constructs a Compose argument list. It must preserve the operator's tags.
 mkdir -p "$sandbox/app/scripts" "$sandbox/app/memora-server"
 cp start.sh "$sandbox/app/"
-cp scripts/release.py "$sandbox/app/scripts/"
+cp scripts/release.py scripts/local-settings.sh "$sandbox/app/scripts/"
 printf 'MEMORA_DB_PASSWORD=synthetic\nMEMORA_METRICS_TOKEN=synthetic\n' > "$sandbox/app/.env"
 for file in start-ai.sh scripts/setup-ocr.sh scripts/media-setup.sh; do
     printf '#!/bin/sh\n: > "$0.done"\n' > "$sandbox/app/$file"

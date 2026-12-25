@@ -1,3 +1,5 @@
+import { SyncActivity } from './SyncActivity';
+import type { Activity } from './connectors';
 import { useEffect, useState } from 'react';
 import { language, read, write } from './client';
 import { Icon } from './Organizer';
@@ -6,6 +8,7 @@ import { label } from './ReaderControls';
 const api = '/api/v1/youtube';
 type Video = { id: string; title: string; author: string; description: string };
 type Library = {
+  activity?: Activity | null;
   configured: boolean;
   connected: boolean;
   playlists: { id: string; title: string }[];
@@ -32,6 +35,7 @@ function message(code: string) {
       '请在 Google Cloud 启用 YouTube Data API v3 后选择“立即同步”。',
     ),
     denied: label('Check your YouTube permissions and API settings.', '请检查 YouTube 权限和 API 配置。'),
+    network: label('Could not reach YouTube. Check your connection.', '暂时无法连接 YouTube，请检查网络。'),
     quota: label(
       'YouTube request limit reached. Retry later. Automatic sync retries after a day.',
       '已达 YouTube 请求上限，请稍后再同步，自动模式会在一天后重试。',
@@ -62,8 +66,8 @@ function Privacy() {
       <strong>{label('Privacy & permissions', '隐私与权限')}</strong>
       <p>
         {label(
-          'Memora uses YouTube API Services to read your playlists and show titles, channels, descriptions and original links. It keeps the list in memory for up to 24 hours and stores the encrypted authorization and playlist setting locally. No ads, AI processing or sharing with other services.',
-          'Memora 通过 YouTube API 只读访问播放列表，展示标题、频道、简介和原链接。列表只在内存保留最多 24 小时，加密授权和列表设置保存在本机。不投放广告，不提交给 AI 或其他服务。',
+          'Memora uses YouTube API Services to read your playlists and show titles, channels, descriptions and original links. It keeps the list in memory for up to 24 hours and stores the encrypted authorization, playlist setting and the last 10 sync summaries locally. No ads, AI processing or sharing with other services.',
+          'Memora 通过 YouTube API 只读访问播放列表，展示标题、频道、简介和原链接。列表只在内存保留最多 24 小时，加密授权、列表设置与最近 10 次同步摘要保存在本机。不投放广告，不提交给 AI 或其他服务。',
         )}
       </p>
       <p>
@@ -281,7 +285,9 @@ export function YouTube() {
             <p role="status" className="connection-copy">
               {s.syncing
                 ? label('Checking YouTube…', '正在读取 YouTube…')
-                : !s.playlists.length
+                : s.problem && !s.synced
+                  ? null
+                  : !s.playlists.length
                   ? label(
                       'Create a regular playlist in YouTube, then sync.',
                       '请在 YouTube 中创建普通播放列表后同步。',
@@ -297,6 +303,9 @@ export function YouTube() {
                   ' · 不可用视频 ' + s.unavailable + ' 个',
                 )}
             </p>
+            {s.selected && (
+              <SyncActivity activity={s.activity} manual={!s.minutes} busy={s.syncing} videos />
+            )}
           </div>
           {s.selected && (
             <div className="yt-list">

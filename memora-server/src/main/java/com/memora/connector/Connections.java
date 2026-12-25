@@ -24,10 +24,12 @@ class Connections {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> PAUSED = Set.of("verification", "login", "wrong-account", "error");
     private final JdbcClient db;
+    private final SyncHistory history;
     private final List<SourceProvider> providers;
 
-    Connections(JdbcClient db, List<SourceProvider> providers) {
+    Connections(JdbcClient db, List<SourceProvider> providers, SyncHistory history) {
         this.db = db;
+        this.history = history;
         this.providers = List.copyOf(providers);
     }
 
@@ -37,12 +39,12 @@ class Connections {
     }
 
     record View(String provider, String name, boolean connected, int intervalMinutes, String status, long imported,
-                long images, Integer expected, int scanned, int failed, Instant lastSync, Instant lastSeen) {}
+                long images, Integer expected, int scanned, int failed, Instant lastSync, Instant lastSeen, SyncHistory.Activity activity) {}
     record Pairing(String code, Instant expiresAt) {}
     record Credentials(String provider, String owner, String token) {}
     record Work(String run, boolean full, boolean interactive, String account) {}
     record Link(String owner, String provider, String account, String state, int minutes, String run,
-                Instant seen, Instant synced, Instant full, Integer expected, int scanned, int failed, boolean partial) {
+                Instant seen, Instant synced, Instant full, Integer expected, int scanned, int failed, boolean partial, String kind) {
         boolean expired() { return seen == null || seen.isBefore(Instant.now().minusSeconds(300)); }
     }
 
@@ -55,21 +57,25 @@ class Connections {
         return new Link(r.getString("owner_name"), r.getString("provider"), r.getString("account_key"),
                 r.getString("state"), r.getInt("interval_minutes"), r.getString("active_run"),
                 instant(r, "last_seen"), instant(r, "last_sync"), instant(r, "last_full"),
-                r.getObject("expected", Integer.class), r.getInt("scanned"), r.getInt("failed"), r.getBoolean("partial_inventory"));
+                r.getObject("expected", Integer.class), r.getInt("scanned"), r.getInt("failed"), r.getBoolean("partial_inventory"), r.getString("run_kind"));
+    }
+
+    private SyncHistory.Activity activity(Link l) {
+        return SyncHistory.plan(l.minutes, l.synced, l.state, history.recent(l.owner, l.provider));
     }
 
     List<View> views(String owner) {
         return providers.stream().map(p -> {
             var link = db.sql("SELECT * FROM source_connections WHERE owner_name=? AND provider=?")
                     .params(owner, p.id()).query(Connections::link).optional().orElse(null);
-            if (link == null) return new View(p.id(), p.name(), false, 0, "disconnected", 0, 0, null, 0, 0, null, null);
+            if (link == null) return new View(p.id(), p.name(), false, 0, "disconnected", 0, 0, null, 0, 0, null, null, null);
             var counts = db.sql("""
                     SELECT COUNT(DISTINCT m.id),COUNT(a.id) FROM memories m
                     LEFT JOIN memory_attachments a ON a.memory_id=m.id AND a.owner_name=m.owner_name AND a.kind='image'
                     WHERE m.owner_name=? AND m.source_provider=?
                     """).params(owner, p.id()).query((r,i) -> new long[]{r.getLong(1), r.getLong(2)}).single();
             return new View(p.id(), p.name(), !link.state.equals("disconnected"), link.minutes, link.state,
-                    counts[0], counts[1], link.expected, link.scanned, link.failed, link.synced, link.seen);
+                    counts[0], counts[1], link.expected, link.scanned, link.failed, link.synced, link.seen, activity(link));
         }).toList();
     }
 
@@ -117,9 +123,11 @@ class Connections {
                 UPDATE source_connections SET pairing_hash=NULL,pairing_until=NULL,token_hash=?,state='queued',
                 active_run=NULL,last_seen=NULL WHERE owner_name=? AND provider=?
                 """).params(hash(token), link.owner, link.provider).update();
+        history.clear(link.owner, link.provider);
         return new Credentials(link.provider, link.owner, token);
     }
 
+    @Transactional
     void disconnect(String owner, String id) {
         provider(id);
         db.sql("""
@@ -128,6 +136,7 @@ class Connections {
                 last_sync=NULL,last_full=NULL,expected=NULL,scanned=0,failed=0,partial_inventory=FALSE
                 WHERE owner_name=? AND provider=?
                 """).params(owner, id).update();
+        history.clear(owner, id);
     }
 
     void settings(String owner, String id, Integer minutes) {
@@ -156,19 +165,21 @@ class Connections {
         if (l.run != null && !l.expired()) return null;
         boolean manual = "queued".equals(l.state);
         Instant now = Instant.now();
-        boolean due = l.minutes > 0 && !PAUSED.contains(l.state)
-                && (l.synced == null || !l.synced.plus(l.minutes, ChronoUnit.MINUTES).isAfter(now));
-        if (!manual && !due && l.run == null) {
+        var plan = activity(l);
+        if (!manual && !plan.due(now) && l.run == null) {
             touch(l);
             return null;
         }
+        if (l.run != null) history.record(l.owner, l.provider,
+                new SyncHistory.Entry(now, l.kind, "interrupted", 0, 0));
+        String kind = manual ? "manual" : l.run != null || plan.retrying() ? "retry" : "automatic";
         boolean full = manual || l.run != null || l.full == null || l.failed > 0
                 || l.full.isBefore(now.minus(1, ChronoUnit.DAYS));
         String run = UUID.randomUUID().toString();
         db.sql("""
-                UPDATE source_connections SET state='syncing',active_run=?,last_seen=CURRENT_TIMESTAMP
+                UPDATE source_connections SET state='syncing',active_run=?,run_kind=?,last_seen=CURRENT_TIMESTAMP
                 WHERE owner_name=? AND provider=?
-                """).params(run, l.owner, l.provider).update();
+                """).params(run, kind, l.owner, l.provider).update();
         return new Work(run, full, manual, l.account);
     }
 
@@ -206,10 +217,10 @@ class Connections {
     void finish(String token, Result result) {
         Link l = requireRun(token, result.run);
         if (result.status == null || result.scanned < 0 || result.failed < 0 || (result.expected != null && result.expected < 0)
-                || !(PAUSED.contains(result.status) || Set.of("complete","partial").contains(result.status))) {
+                || !(PAUSED.contains(result.status) || Set.of("complete","partial","network").contains(result.status))) {
             throw badInput();
         }
-        boolean paused = PAUSED.contains(result.status);
+        boolean paused = PAUSED.contains(result.status) || "network".equals(result.status);
         boolean inventory = !paused && result.full;
         Integer expected = inventory ? result.expected : l.expected;
         int scanned = inventory ? result.scanned : l.scanned;
@@ -222,6 +233,7 @@ class Connections {
                 WHERE owner_name=? AND provider=?
                 """).params(state, expected, scanned, result.failed, timestamp(paused ? l.synced : now),
                 timestamp(inventory ? now : l.full), inventory ? state.equals("partial") : l.partial, l.owner, l.provider).update();
+        history.record(l.owner, l.provider, new SyncHistory.Entry(now, l.kind, state, result.scanned, result.failed));
     }
 
     static ResponseStatusException unauthorized() { return new ResponseStatusException(HttpStatus.UNAUTHORIZED); }

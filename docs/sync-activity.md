@@ -1,0 +1,11 @@
+# Phase 47 · Sync activity
+
+Connected accounts shows the last ten completed attempts for each connection, newest first. Select **View all** to see older entries. Times are displayed in the browser's local time zone.
+
+- **Manual** follows a user action such as Save & sync. **Scheduled** means the configured interval elapsed. **Retry** follows a transient failure or an interrupted helper run. **After restart** rebuilds a scheduled YouTube list from the API after a server restart or upgrade. A successful reload starts a fresh interval.
+- YouTube reports videos in the refreshed list and counts unavailable items separately. A failed refresh never reports the previous list as a fresh success. Helper rows report the number scanned in that pass, including previously seen items. A partial inventory is not a deletion request.
+- The server checks YouTube once a minute. GitHub and Rednote require the paired local helper. The displayed time is the earliest next check, not a guarantee that the computer or helper will be online. A sleeping Mac catches up on the next eligible check after waking. Browser bookmarks and manual connections never start a scheduled run.
+- With scheduling enabled, transient network errors and incomplete YouTube responses retry after 5, 15 and 60 minutes, capped at the selected interval. After three retries the regular interval resumes. A YouTube quota error waits 24 hours. Other errors pause until the user fixes the problem and retries. No retry bypasses an account, permission or verification check.
+- Flyway V31 stores a private, bounded history of times, trigger types, status codes and counts. No titles, URLs, tokens, external IDs, raw errors or content are added to this history. Disconnecting, pairing a replacement helper or changing YouTube playlists clears the corresponding history. Older encrypted database backups can still contain earlier events.
+
+To check an automatic run, add a video to the selected playlist on another device and leave the Mac awake with Memora running. Do not select **Sync now**. After the due time, check for a new **Scheduled** entry and search for the video. A **Manual** or **After restart** entry alone cannot confirm the daily job.

@@ -25,3 +25,5 @@ for filename in Path("docker/monitor").rglob("*.json"):
     assert len({panel["id"] for panel in board["panels"]}) == len(board["panels"]), filename
 print("Compose, diagnostics and dashboards passed.")
 PY
+
+python3 scripts/test-login-agent.py

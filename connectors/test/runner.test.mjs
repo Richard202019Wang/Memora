@@ -94,3 +94,17 @@ test('a lost acknowledgement never recreates an already committed note',async ()
 test('idle polling must not open a browser',async () => {
   assert.equal(await synchronize({request:async () => null,open:()=>assert.fail()}),null);
 });
+
+test('only transient transport failures invite an automatic retry', async () => {
+  for (const [detail, status] of [
+    [{cause:{code:'ECONNRESET'}}, 'network'], [{name:'TimeoutError'}, 'network'],
+    [{status:503}, 'network'], [{status:403}, 'error'], [{code:'limit'}, 'verification'],
+    [{code:'login'}, 'login'], [{code:'wrong-account'}, 'wrong-account']
+  ]) {
+    const f = setup();
+    const open = async () => { throw Object.assign(new Error('private payload'), detail); };
+    await synchronize({request:f.request, open});
+    assert.equal(f.results[0].status,status);
+    assert.ok(!JSON.stringify(f.results).includes('private payload'));
+  }
+});

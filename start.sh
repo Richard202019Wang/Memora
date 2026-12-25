@@ -17,27 +17,12 @@ if [ "$mode" = deploy ] && [ ! -s .env ]; then
     echo "Delivery requires an existing local installation." >&2
     exit 1
 fi
-# Keep Spring Boot and the Ollama warmup on the same reader.
-export MEMORA_GROUP_READER="${MEMORA_GROUP_READER:-true}"
-if [ "$MEMORA_GROUP_READER" = false ]; then
-    export SPRING_AI_OLLAMA_CHAT_MODEL="${SPRING_AI_OLLAMA_CHAT_MODEL:-qwen2.5:3b}"
-fi
 if [ ! -f .env ]; then
     umask 077
     secret=$(openssl rand -hex 32)
     printf 'MEMORA_DB_PASSWORD=%s\n' "$secret" > .env
 fi
-MEMORA_DB_PASSWORD=$(sed -n 's/^MEMORA_DB_PASSWORD=//p' .env)
-export MEMORA_DB_PASSWORD
-MEMORA_ONLINE_PLACES="${MEMORA_ONLINE_PLACES:-$(sed -n 's/^MEMORA_ONLINE_PLACES=//p' .env)}"
-export MEMORA_ONLINE_PLACES="${MEMORA_ONLINE_PLACES:-true}"
-export MEMORA_GEOAPIFY_KEY="${MEMORA_GEOAPIFY_KEY:-$(sed -n 's/^MEMORA_GEOAPIFY_KEY=//p' .env)}"
-MEMORA_CACHE_PASSWORD=${MEMORA_CACHE_PASSWORD:-$(sed -n 's/^MEMORA_CACHE_PASSWORD=//p' .env)}
-MEMORA_IMAGE_QUOTA_BYTES=${MEMORA_IMAGE_QUOTA_BYTES:-$(sed -n 's/^MEMORA_IMAGE_QUOTA_BYTES=//p' .env)}
-export MEMORA_CACHE_PASSWORD
-export MEMORA_METRICS_TOKEN="${MEMORA_METRICS_TOKEN:-$(sed -n 's/^MEMORA_METRICS_TOKEN=//p' .env)}"
-export MEMORA_IMAGE_QUOTA_BYTES="${MEMORA_IMAGE_QUOTA_BYTES:-5368709120}"
-: "${MEMORA_DB_PASSWORD:?Missing MEMORA_DB_PASSWORD in .env}"
+. ./scripts/local-settings.sh
 if [ "${1:-}" = "--mailpit" ]; then
     if [ -f .memora.properties ] && grep -q '^spring.mail.host=' .memora.properties; then
         echo "A mail server is already configured. Use ./start.sh for real delivery." >&2
