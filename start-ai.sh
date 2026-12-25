@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
+# Login mode is invoked from the installation root with a pinned copy of this script.
+if [ "${1:-}" != --installed ]; then cd "$(dirname "$0")"; fi
 ready() { curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; }
 
 if ! ready; then
@@ -27,7 +28,11 @@ if ! ready; then
             sleep 1
         done
     else
-        docker compose --profile ai up -d --build ollama
+        if [ "${1:-}" = --installed ]; then
+            docker compose --profile ai start ollama
+        else
+            docker compose --profile ai up -d --build ollama
+        fi
         attempts=0
         until ready; do
             attempts=$((attempts + 1))
@@ -36,9 +41,10 @@ if ! ready; then
         done
     fi
 fi
-python3 - <<'PY'
+python3 - "${1:-}" <<'PY'
 import json
 import os
+import sys
 import urllib.request
 
 base = "http://127.0.0.1:11434/api/"
@@ -47,6 +53,9 @@ with urllib.request.urlopen(base + "tags", timeout=10) as response:
 chat = os.environ.get("SPRING_AI_OLLAMA_CHAT_MODEL", "qwen3:4b-instruct")
 for model in (chat, "qwen3-embedding:0.6b", "qwen3-vl:2b"):
     if model in installed:
+        continue
+    if sys.argv[1] == "--installed":
+        print("Local model missing. Run ./start-ai.sh to install " + model, flush=True)
         continue
     print("Downloading " + model, flush=True)
     request = urllib.request.Request(base + "pull", json.dumps({"model": model}).encode())
