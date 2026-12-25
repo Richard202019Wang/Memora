@@ -25,6 +25,8 @@ async function run(browser, zh) {
     if (name.endsWith('/session')) return route.fulfill({json: {username: 'reader', providers: {}, mailMode: 'preview'}});
     if (name.endsWith('/preferences')) return route.fulfill({json: {answerLanguage: 'auto'}});
     if (name.endsWith('/browse')) return route.fulfill({json: {notes: [], more: false}});
+    if (['/api/v1/connectors', '/api/v1/reminders', '/api/v1/purposes'].includes(name))
+      return route.fulfill({json: []});
     if (name.endsWith('/stream')) {
       attempts++;
       const data = retrying ? {status: 'indexing', findings: []} :
@@ -65,8 +67,12 @@ async function run(browser, zh) {
     retrying = false;
     await ask.click();
     await el('.answer-source').click();
-    await page.getByRole('dialog', {name: zh ? /已无法打开/ : /no longer available/}).waitFor();
+    const reader = page.getByRole(page.viewportSize().width >= 901 ? 'complementary' : 'dialog', {
+      name: zh ? /已无法打开/ : /no longer available/,
+    });
+    await reader.waitFor();
     await page.keyboard.press('Escape');
+    await reader.waitFor({state: 'hidden'});
     await el('#notes-link').click();
     await el(zh ? '#mobile-create' : '#new-note').click();
     for (const field of ['title', 'content']) {

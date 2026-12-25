@@ -21,7 +21,7 @@ The [server image](../docker/server.Dockerfile) needs a PostgreSQL service with 
 
 This is a maintenance window. Use a trusted checkout with the matching launcher, Java 21, Python 3.10+, GitHub CLI, Docker Compose and OpenSSL 3. Stay on the same checkout and local Compose project. Stop the foreground server, other writers, workers and database clients first. Leave PostgreSQL running. Allow space for the encrypted snapshot, its temporary dump and verification database, another full database copy and both JARs. Keep the [recovery key](backup.md) protected separately.
 
-The first managed upgrade needs the exact tag currently installed. The example assumes a future RC3 already exists and RC2 is installed. RC2 predates the traffic gate and can only be the fallback. Never reuse an existing tag to publish a different binary.
+The first managed upgrade needs the exact tag currently installed. The example assumes the published RC2 JAR is installed and the installation uses the RC3 launcher. A development build may have a different database schema even if it carries an RC2 version string. RC2 predates the traffic gate and can only be the fallback. Never reuse an existing tag to publish a different binary.
 
 ```sh
 ./start.sh --deploy v1.0.0-rc.3 --from v1.0.0-rc.2

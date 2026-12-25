@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 JAR = "memora-server.jar"
 TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?", re.ASCII)
 SITE = ("index.html", "site.css", "site.js", "credits.txt", "mark.svg",
+        "privacy.html", "privacy.zh.html", "terms.html", "terms.zh.html", "policies.css",
         "caveat-license.txt", "dm-sans-license.txt", "fraunces-license.txt",
         *(f"photos/{key}.webp" for key in ("clay", "coffee", "fuji", "shop", "street", "sushi")))
 

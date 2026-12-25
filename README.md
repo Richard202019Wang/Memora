@@ -4,7 +4,7 @@
 
 **Find the original behind an answer.** Memora is a bilingual, self-hosted AI notebook built by [Richard Wang](https://github.com/Richard202019Wang). Ask where a photograph was taken or what a meeting decided. Open the matching photo, PDF page, recording timestamp or saved paragraph to check the answer.
 
-**[Try the live demo](https://richard202019wang.github.io/Memora/#demo)** · [Product tour](https://richard202019wang.github.io/Memora/) · [Engineering](#engineering) · [Evaluation](docs/evaluation/README.md) · [Run locally](#quick-start) · [Releases](https://github.com/Richard202019Wang/Memora/releases) · [RC2 checks](docs/rc2.md)
+**[Try the live demo](https://richard202019wang.github.io/Memora/#demo)** · [Product tour](https://richard202019wang.github.io/Memora/) · [Engineering](#engineering) · [Evaluation](docs/evaluation/README.md) · [Run locally](#quick-start) · [Releases](https://github.com/Richard202019Wang/Memora/releases) · [RC3 checks](docs/rc3.md)
 
 ![The signed-in web reader with an example Mount Fuji question, two citations and the selected photograph](docs/images/reader-desktop.png)
 
@@ -69,7 +69,7 @@ The [mobile web app](docs/phone.md) uses the same React client. Tap a source to 
 
 ## The private notebook
 
-**Upgrading from RC2?** Verify an [encrypted backup](docs/backup.md) first. Migrations V23–V24 add local [organization and reminders](docs/organization.md). Background processing includes older indexed notes. The signed-in web app shows reminders when open and on return.
+**Upgrading from RC2?** Verify an [encrypted backup](docs/backup.md) first. Migrations V23–V31 add [organization and reminders](docs/organization.md), [connected accounts](docs/connectors.md), [private places](docs/private-map.md), [YouTube](docs/youtube.md) and [sync history](docs/sync-activity.md). See the [upgrade notes](docs/rc3.md#upgrade-a-private-notebook) before starting a new server.
 
 **Updating from v1.0.0-rc.1?** Stop older writers and verify a private backup before the first launch. The current server applies [attachment migrations V20–V22](docs/attachments.md). New imports can keep their originals. Older extracted text survives, but discarded originals cannot be recreated automatically.
 

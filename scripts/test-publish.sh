@@ -9,6 +9,23 @@ export GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 GH_TOKEN=test-only
 export GITHUB_OUTPUT="$sandbox/output" GITHUB_STEP_SUMMARY="$sandbox/summary"
 cp -R "$1" "$sandbox/bundle"
 tag=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import release; print(release.jar_tag(release.Path(sys.argv[1])))' "$sandbox/bundle/memora-server.jar")
+# Check the extracted site contract, independently of the packager's allowlist.
+python3 - "$sandbox/bundle/Memora-${tag#v}-site.zip" <<'PYTHON'
+from sys import argv
+from zipfile import ZipFile
+
+with ZipFile(argv[1]) as site:
+    assert site.testzip() is None
+    home = site.read("index.html")
+    for name in ("privacy", "terms"):
+        en, zh = f"{name}.html", f"{name}.zh.html"
+        assert en.encode() in home
+        for page, alternate in ((en, zh), (zh, en)):
+            content = site.read(page)
+            assert b"./policies.css" in content
+            assert f'href="./{alternate}"'.encode() in content
+    assert site.read("policies.css")
+PYTHON
 export GITHUB_REF_NAME=$tag GITHUB_REF="refs/tags/$tag"
 cat > "$sandbox/gh" <<'EOF'
 #!/bin/sh
