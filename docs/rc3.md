@@ -22,7 +22,7 @@ Tests used a disposable database, a local mail sink and synthetic content. The u
 
 | Coverage | Observed result |
 | --- | --- |
-| Java service | 213 tests passed in the standard run. The six opt-in cases passed separately, covering PostgreSQL, a synthetic saved-post replay and the local place model. The four PostgreSQL cases also passed with PostGIS available. |
+| Java service | 214 tests passed in the standard run. The six opt-in cases passed separately, covering PostgreSQL, a synthetic saved-post replay and the local place model. The four PostgreSQL cases also passed with PostGIS available. |
 | Clients and connectors | 33 web tests, 25 connector tests including Chrome, four Expo tests and the Go gateway suite passed. Both iOS and Android JavaScript bundles exported. |
 | Signed-in browser | All 19 acceptance groups passed. The 30 acceptance and six gallery accessibility scans reported no violations under their configured rules. Separate tests covered reminders, editing conflicts, keyboard focus, failed saves, stale sources and mobile layouts. |
 | Originals and citations | The local model selected the correct page of a synthetic PDF. The quote and original bytes matched. Local audio transcription and playback passed. Six workers verified 72 originals, denied 72 cross-account reads and committed one of six competing edits. |
@@ -32,7 +32,9 @@ Tests used a disposable database, a local mail sink and synthetic content. The u
 
 ## Asking during an edit
 
-In the first [mixed workload](soak.md), all 750 collection checks passed, but two of 20 non-streaming questions arrived while the notebook was being indexed. Those requests returned `indexing` immediately. RC3 now gives a recent edit up to one second to finish indexing before reserving the model. It checks the database again before retrieving sources. Larger imports can still return `indexing` and the web client can retry.
+In the first [mixed workload](soak.md), all 750 collection checks passed, but two of 20 non-streaming questions returned `indexing` immediately. A one-second wait reduced this to one of 20. The same limit interrupted the third of six consecutive edit-and-ask checks.
+
+RC3 now checks for up to four pending notes. An indexed notebook proceeds immediately. Up to three notes fit one worker batch, so the question can wait for completion for up to five seconds before reserving the model. The assistant checks the database again before retrieving sources. Larger backlogs return `indexing` immediately and the web client can retry.
 
 In two [paired correction trials](../scripts/e2e/README.md), the assistant returned exactly the expected source IDs for 46 of 50 questions without saved corrections and 48 of 50 with them. None of 20 questions with a different intent reused a correction. Both accounts still missed a source on two questions about translation direction. This comparison measures citations only.
 

@@ -4,7 +4,7 @@
 
 [Upgrade and verification](docs/rc3.md) · [Public tour](https://richard202019wang.github.io/Memora/) · [Release files](https://github.com/Richard202019Wang/Memora/releases/tag/v1.0.0-rc.3)
 
-Questions submitted just after a save now give the notebook up to one second to finish indexing. The assistant checks the database again and returns `indexing` if work remains. This wait leaves the shared reader available to other accounts.
+Questions submitted just after a save can now wait for a small update to finish indexing. The assistant checks the database again and returns `indexing` if work remains. This wait leaves the shared reader available to other accounts. Larger backlogs show progress immediately.
 
 Phase 48 adds [optional macOS login startup](docs/mac-login.md) for local source installations. The per-user job runs a pinned build on loopback and reuses existing containers. Reinstall the login item after changing builds or credentials.
 

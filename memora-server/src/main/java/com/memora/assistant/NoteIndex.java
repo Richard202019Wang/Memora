@@ -112,19 +112,28 @@ class NoteIndex {
     }
 
     boolean readyForSearch(String owner) {
-        if (!hasPendingNotes(owner)) return true;
+        int pending = pendingSample(owner);
+        if (pending == 0) return true;
         if (!batches.request(owner, true)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Local indexing unavailable");
         }
-        // Let a recent edit finish. A wakeup alone cannot prove that every revision was indexed.
-        batches.awaitIdle(owner, 1000);
-        return !Thread.currentThread().isInterrupted() && !hasPendingNotes(owner);
+        // Report bulk work immediately. A single batch can finish within the current request.
+        if (pending > BATCH_SIZE) return false;
+        long start = System.nanoTime();
+        batches.awaitIdle(owner, TimeUnit.SECONDS.toMillis(5));
+        // A wakeup cannot prove that every revision was indexed. Recheck the durable queue.
+        boolean ready = !Thread.currentThread().isInterrupted() && pendingSample(owner) == 0;
+        log.debug("Index wait pending={} elapsedMs={} ready={}", pending,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), ready);
+        return ready;
     }
 
-    private boolean hasPendingNotes(String owner) {
-        return db.sql("SELECT EXISTS (SELECT 1 " + PENDING + ")").param("owner", owner)
-                .param("model", model).query(Boolean.class).single();
+    private int pendingSample(String owner) {
+        // One extra row distinguishes a single batch from a backlog without counting the entire import.
+        return db.sql("SELECT count(*) FROM (SELECT 1 " + PENDING + " LIMIT :cap) AS backlog")
+                .param("owner", owner).param("model", model).param("cap", BATCH_SIZE + 1)
+                .query(Integer.class).single();
     }
 
     // The database holds the durable backlog. Keep one wakeup per owner, even when a save
